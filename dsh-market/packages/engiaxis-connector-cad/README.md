@@ -1,6 +1,6 @@
 # EngiAxis Connector — CAD Edition — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · CAD 版 · `@engiaxis/dsh-connector-cad` · `v1.1.8` · SKU `EA-CONN-CAD`
+EngiAxis 工程连接器 · CAD 版 · `@engiaxis/dsh-connector-cad` · `v1.1.9` · SKU `EA-CONN-CAD`
 
 ## Install into DeepSeek Harness / 安装方式
 
