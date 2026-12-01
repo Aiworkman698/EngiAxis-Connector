@@ -1,6 +1,6 @@
 # EngiAxis Connector — All-in-One Suite (CAD + CAE + EDA)
 
-> Version `v1.1.9` · SKU `EA-CONN-SUITE` · Package `@engiaxis/dsh-connector-suite`
+> Version `v1.1.10` · SKU `EA-CONN-SUITE` · Package `@engiaxis/dsh-connector-suite`
 
 EngiAxis Connector integrates local industrial CAD, CAE, and EDA engineering software directly into **DeepSeek Harness** (Web & Desktop) through a native sidebar workspace, live `mcp-manager` fleet orchestration, in-process agent tools, and curated reproducible Case Space workflows.
 
