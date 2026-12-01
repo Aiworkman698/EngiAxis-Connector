@@ -6793,7 +6793,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             <div class="lic-form">
               <input id="inlineLicenseInput" class="text-input" type="text" placeholder="\u8F93\u5165\u6FC0\u6D3B\u5361\u5BC6\uFF08EA-CAD-XXXX-XXXX-XXXX\uFF09\u6216\u79BB\u7EBF\u6388\u6743\u7801\uFF08EA1.xxx\uFF09" />
               <button type="button" class="btn primary" id="btnActivateInline">\u6FC0\u6D3B\u6388\u6743</button>
-              <button type="button" class="btn buy-btn" id="btnBuyLicenseInline">\u8D2D\u4E70\u6FC0\u6D3B\u7801</button>
+              <button type="button" class="btn buy-btn" id="btnBuyLicenseInline">\u83B7\u53D6\u6FC0\u6D3B\u7801</button>
             </div>
           </div>
 
@@ -6869,7 +6869,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <div class="lic-form">
                 <input id="settingsLicenseInput" class="text-input" type="text" placeholder="\u8F93\u5165\u6FC0\u6D3B\u5361\u5BC6\uFF08EA-CAD-XXXX-XXXX-XXXX\uFF09\u6216\u79BB\u7EBF\u6388\u6743\u7801\uFF08EA1.xxx\uFF09" />
                 <button type="button" class="btn primary" id="btnActivateSettings">\u6FC0\u6D3B\u6388\u6743</button>
-                <button type="button" class="btn buy-btn" id="btnBuyLicenseSettings">\u8D2D\u4E70\u6FC0\u6D3B\u7801</button>
+                <button type="button" class="btn buy-btn" id="btnBuyLicenseSettings">\u83B7\u53D6\u6FC0\u6D3B\u7801</button>
                 <button type="button" class="btn" id="btnCopyFpSettings">\u590D\u5236\u673A\u5668\u7801</button>
               </div>
             </div>
@@ -7060,7 +7060,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           editionMismatch: '\u5F53\u524D\u6388\u6743\u7248\u672C\u4E0D\u5339\u914D',
           perpetual: '\u6C38\u4E45 / Perpetual',
           activate: '\u6FC0\u6D3B\u6388\u6743',
-          buyLicense: '\u8D2D\u4E70\u6FC0\u6D3B\u7801',
+          buyLicense: '\u83B7\u53D6\u6FC0\u6D3B\u7801',
           purchaseTitle: '\u83B7\u53D6\u5546\u4E1A\u6FC0\u6D3B\u7801',
           purchaseSub: '\u5FAE\u4FE1 / \u54D4\u54E9\u54D4\u54E9\u626B\u7801\u8FDB\u5165\u300C\u53BB\u98DEGoFly\u7684\u5C0F\u5E97\u300D\u8D2D\u4E70\u5361\u5BC6',
           purchaseTip: '\u4E0B\u5355\u83B7\u53D6\u5361\u5BC6\uFF08EA-...\uFF09\u540E\uFF0C\u56DE\u5230\u6B64\u5904\u7C98\u8D34\u5E76\u70B9\u51FB\u300C\u6FC0\u6D3B\u6388\u6743\u300D\u5373\u53EF\u6C38\u4E45\u751F\u6548\uFF0C\u540C\u4E00\u53F0\u7535\u8111\u56DB\u7AEF\u5171\u7528\u3002',
@@ -7179,7 +7179,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           editionMismatch: 'License Edition Mismatch',
           perpetual: 'Perpetual',
           activate: 'Activate',
-          buyLicense: 'Buy License',
+          buyLicense: 'Get License',
           purchaseTitle: 'Get Commercial License',
           purchaseSub: 'Scan the QR code to purchase a redeem code from GoFly Store',
           purchaseTip: 'After receiving your redeem code (EA-...), paste it here and click Activate for permanent offline use across all 4 hosts.',
