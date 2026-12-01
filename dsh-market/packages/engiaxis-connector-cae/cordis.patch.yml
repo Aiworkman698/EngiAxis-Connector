@@ -1,0 +1,7 @@
+# EngiAxis Connector — CAE Edition — DeepSeek Harness external dual-face bundle
+# Install with: dsh plugin --profile web add <path-or-git-url>
+- insert:
+    - id: engiaxis-connector-cae
+      name: '@engiaxis/dsh-connector-cae'
+      config:
+        edition: cae

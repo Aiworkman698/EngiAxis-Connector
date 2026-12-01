@@ -1,0 +1,7 @@
+# EngiAxis Connector — CAD Edition — DeepSeek Harness external dual-face bundle
+# Install with: dsh plugin --profile web add <path-or-git-url>
+- insert:
+    - id: engiaxis-connector-cad
+      name: '@engiaxis/dsh-connector-cad'
+      config:
+        edition: cad

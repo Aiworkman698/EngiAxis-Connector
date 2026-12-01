@@ -1,0 +1,66 @@
+{
+  "name": "@engiaxis/dsh-connector-cae",
+  "version": "1.1.8",
+  "description": "Connect Abaqus, Ansys (Workbench / Fluent / AEDT), COMSOL, CST, ANSA, HyperWorks, Adams, CalculiX, and planned CAE solvers (STAR-CCM+, FloTHERM, FLAC3D).",
+  "type": "module",
+  "license": "Commercial",
+  "author": "EngiAxis",
+  "homepage": "https://github.com/Cai-aa/EngiAxis-Connector",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Cai-aa/EngiAxis-Connector.git"
+  },
+  "icon": "./assets/logo.png",
+  "main": "./host/index.js",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-bundle",
+    "engineering",
+    "mcp",
+    "cae"
+  ],
+  "engines": {
+    "node": ">=20.17.0",
+    "dsh": ">=0.2.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": [
+        "./cordis.patch.yml"
+      ]
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "exports": {
+    ".": "./host/index.js",
+    "./client": "./client/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/logo.png"
+  },
+  "files": [
+    "host/**",
+    "client/**",
+    "runtime/**",
+    "skills/**",
+    "assets/**",
+    "docs/**",
+    "locale/**",
+    "bundled-mcp/**",
+    "cordis.patch.yml",
+    "README.md",
+    "Install-DSH.ps1",
+    "Uninstall-DSH.ps1",
+    "install.sh",
+    "uninstall.sh"
+  ]
+}
