@@ -1,6 +1,6 @@
 # EngiAxis Connector — EDA Edition — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · EDA 版 · `engiaxis-connector-eda` · `v1.1.14` · SKU `EA-CONN-EDA`
+EngiAxis 工程连接器 · EDA 版 · `engiaxis-connector-eda` · `v1.1.15` · SKU `EA-CONN-EDA`
 
 ## Install into DeepSeek Harness / 安装方式
 

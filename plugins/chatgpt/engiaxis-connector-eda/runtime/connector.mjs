@@ -171,8 +171,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/UG`,
     bridgePort: 48161,
-    prerequisitesEn: "Licensed Siemens NX with the NXOpen Remoting bridge running on loopback port 48161 (NX_MCP_ALLOW_EXECUTE defaults to 0).",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Siemens NX \u5E76\u5728 NX \u5185\u542F\u52A8 NXOpen Remoting \u6865\u63A5\uFF08\u7AEF\u53E3 48161\uFF09\uFF1B\u9ED8\u8BA4\u5173\u95ED\u4EFB\u610F\u4EE3\u7801\u6267\u884C\u3002",
+    prerequisitesEn: "Licensed Siemens NX. One-Click Connect automatically deploys the user-level NX auto-start remoting DLL (UGII_USER_DIR, port 48161); restart NX once to activate.",
+    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Siemens NX\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 NX \u81EA\u542F\u52A8\u6865\u63A5 DLL\uFF08\u7AEF\u53E3 48161\uFF09\uFF0C\u91CD\u542F NX \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\uFF1B\u9ED8\u8BA4\u5173\u95ED\u4EFB\u610F\u4EE3\u7801\u6267\u884C\u3002",
     capabilities: ["NXOpen modeling", "Assemblies", "Expressions & features", "STEP / JT export"],
     iconFile: "nx.png",
     source: {
@@ -330,8 +330,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: false,
     sourceUrl: `${CAE_REPO}/Abaqus`,
     bridgePort: 48152,
-    prerequisitesEn: "Licensed Abaqus/CAE with the Abaqus MCP GUI plugin or kernel bridge listening on loopback TCP 48152.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Abaqus/CAE \u5E76\u52A0\u8F7D Abaqus MCP \u63D2\u4EF6/\u5185\u6838\u6865\u63A5\uFF08\u9ED8\u8BA4\u7AEF\u53E3 48152\uFF09\u3002",
+    prerequisitesEn: "Licensed Abaqus/CAE. One-Click Connect automatically installs the user-level Abaqus MCP plugin into ~/abaqus_plugins and ~/abaqus_v6.env (port 48152); restart Abaqus/CAE to enable.",
+    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Abaqus/CAE\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 Abaqus \u8F6F\u4EF6\u5185\u63D2\u4EF6\uFF08~/abaqus_plugins \u4E0E ~/abaqus_v6.env\uFF0C\u7AEF\u53E3 48152\uFF09\uFF0C\u91CD\u542F Abaqus/CAE \u5373\u53EF\u751F\u6548\u3002",
     capabilities: ["Geometry & mesh", "Materials & BCs", "Job submission", "ODB field/history extraction"],
     iconFile: "abaqus.png",
     source: {
@@ -363,8 +363,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/Ansys/Workbench%20MCP`,
     bridgePort: 9885,
-    prerequisitesEn: "Licensed Ansys Workbench/Mechanical with the ACT/Workbench bridge running on loopback TCP 9885.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Ansys Workbench/Mechanical \u5E76\u542F\u52A8 ACT/Workbench \u6865\u63A5\uFF08\u9ED8\u8BA4\u7AEF\u53E3 9885\uFF09\u3002",
+    prerequisitesEn: "Licensed Ansys Workbench/Mechanical. One-Click Connect automatically deploys the WorkbenchMCP ACT extension into %APPDATA%\\Ansys\\<ver>\\ACT\\extensions (port 9885); restart Mechanical to load.",
+    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Ansys Workbench/Mechanical\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u5C06 WorkbenchMCP ACT \u6269\u5C55\u90E8\u7F72\u5230 %APPDATA%\\Ansys\\<\u7248\u672C>\\ACT\\extensions\uFF08\u9ED8\u8BA4\u7AEF\u53E3 9885\uFF09\uFF0C\u91CD\u542F Mechanical \u81EA\u52A8\u52A0\u8F7D\u3002",
     capabilities: ["Project schematic", "Mechanical mesh & loads", "Static/modal/thermal solve", "Result probes"],
     iconFile: "ansys-workbench.png",
     source: {
@@ -739,8 +739,8 @@ var SOFTWARE_CATALOG = [
     sourceUrl: `${EDA_REPO}/ADS`,
     bridgePort: 48326,
     requiresBridgeTokenConfig: true,
-    prerequisitesEn: "Licensed Keysight ADS (HPEESOF_DIR) with the ADS MCP loopback token bridge running on TCP 48326.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Keysight ADS\uFF08\u914D\u7F6E HPEESOF_DIR\uFF09\u5E76\u542F\u52A8\u672C\u5730 ADS MCP \u4EE4\u724C\u6865\u63A5\uFF08\u7AEF\u53E3 48326\uFF09\u3002",
+    prerequisitesEn: "Licensed Keysight ADS. One-Click Connect automatically registers the user-level ADS MCP Bridge Addon in ~/hpeesof/config/eesof_addons.xml with a shared token (port 48326); restart ADS to load.",
+    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Keysight ADS\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u6CE8\u518C\u7528\u6237\u7EA7 ADS Addon \u5230 ~/hpeesof/config/eesof_addons.xml \u5E76\u540C\u6B65\u5171\u4EAB\u4EE4\u724C\uFF08\u7AEF\u53E3 48326\uFF09\uFF0C\u91CD\u542F ADS \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\u3002",
     capabilities: ["RF / Microwave schematic", "Harmonic balance & S-param", "Layout & EM co-simulation"],
     iconFile: null,
     source: {
@@ -1939,12 +1939,12 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
 }
 function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve3) => {
+  return new Promise((resolve4) => {
     const socket = createConnection({ host, port });
     const done = (ok) => {
       socket.removeAllListeners();
       socket.destroy();
-      resolve3(ok);
+      resolve4(ok);
     };
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => done(true));
@@ -2738,7 +2738,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     reqHeaders["content-length"] = String(bodyBuf.byteLength);
   }
   if (target.protocol === "http:") {
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve4, reject) => {
       const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
       const headers = {
         ...reqHeaders,
@@ -2757,7 +2757,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () => {
           const status = res.statusCode ?? 0;
-          resolve3({
+          resolve4({
             ok: status >= 200 && status < 300,
             status,
             text: Buffer.concat(chunks).toString("utf8"),
@@ -2774,7 +2774,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     });
   }
   const targetPort = target.port ? Number(target.port) : 443;
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve4, reject) => {
     let settled = false;
     const done = (err, res) => {
       if (settled)
@@ -2784,7 +2784,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
       if (err)
         reject(err);
       else
-        resolve3(res);
+        resolve4(res);
     };
     const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
     const connectReq = connectReqFn({
@@ -2892,7 +2892,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
     "}",
     "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
   ].join("\n");
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve4, reject) => {
     execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
       encoding: "utf8",
       timeout: timeoutMs + 5e3,
@@ -2918,7 +2918,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
           throw new Error("Empty WinINet response");
         const parsed = JSON.parse(line);
         const status = Number(parsed.status) || 0;
-        resolve3({
+        resolve4({
           ok: status >= 200 && status < 300,
           status,
           text: typeof parsed.text === "string" ? parsed.text : "",
@@ -3251,8 +3251,8 @@ async function withMcpSession(launch, timeoutMs, action, signal) {
   };
   const rpc = (method, params) => {
     const id = nextId++;
-    return new Promise((resolve3, reject) => {
-      pending.set(id, { resolve: resolve3, reject });
+    return new Promise((resolve4, reject) => {
+      pending.set(id, { resolve: resolve4, reject });
       try {
         sendMessage({ jsonrpc: "2.0", id, method, ...params ? { params } : {} });
       } catch (err) {
@@ -3353,10 +3353,10 @@ async function callMcpStdioTool(launch, toolName, args, options = {}) {
 // packages/core/dist/provisioner.js
 import { randomBytes } from "node:crypto";
 import { spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync7 } from "node:fs";
+import { existsSync as existsSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
 import { cp, mkdir as mkdir2, readdir, readFile, rename, rm } from "node:fs/promises";
-import { homedir as homedir5 } from "node:os";
-import { dirname as dirname11, isAbsolute as isAbsolute4, join as join10 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+import { dirname as dirname12, isAbsolute as isAbsolute4, join as join11 } from "node:path";
 
 // packages/core/dist/bridges/creoson.js
 import { execFile as execFile3, spawn as spawn2 } from "node:child_process";
@@ -4074,20 +4074,550 @@ function renderCreoMcpLauncherPy(bridgeConfigPath, defaultPort = CREOSON_DEFAULT
   ].join("\n");
 }
 
+// packages/core/dist/bridges/in-app-plugins.js
+import { execFile as execFile4 } from "node:child_process";
+import { cpSync, existsSync as existsSync6, mkdirSync as mkdirSync3, readdirSync as readdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir } from "node:os";
+import { dirname as dirname7, join as join6, resolve as resolve3 } from "node:path";
+import { promisify as promisify3 } from "node:util";
+var execFileAsync3 = promisify3(execFile4);
+var IN_APP_PLUGIN_IDS = /* @__PURE__ */ new Set(["abaqus", "ansys-workbench", "nx", "ads"]);
+function hasManagedInAppPlugin(id) {
+  return IN_APP_PLUGIN_IDS.has(id);
+}
+var ABAQUS_ENV_BEGIN = "# >>> engiaxis-abaqus-mcp >>>";
+var ABAQUS_ENV_END = "# <<< engiaxis-abaqus-mcp <<<";
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+}
+function resolveUserHome(ctx) {
+  return ctx.userHome ?? ctx.env?.USERPROFILE ?? ctx.env?.HOME ?? homedir();
+}
+function resolveAppData(ctx) {
+  if (ctx.appDataDir)
+    return ctx.appDataDir;
+  const fromEnv = ctx.env?.APPDATA ?? process.env.APPDATA;
+  if (fromEnv)
+    return fromEnv;
+  return join6(resolveUserHome(ctx), "AppData", "Roaming");
+}
+function upsertAbaqusEnvBlock(existingContent, pluginFilePath) {
+  const blockPattern = new RegExp(`\\n?${escapeRegExp(ABAQUS_ENV_BEGIN)}[\\s\\S]*?${escapeRegExp(ABAQUS_ENV_END)}\\n?`, "g");
+  const cleaned = existingContent.replace(/\r\n/g, "\n").replace(blockPattern, "").trimEnd();
+  const escapedPluginPath = JSON.stringify(pluginFilePath);
+  const managedBlock = [
+    ABAQUS_ENV_BEGIN,
+    "import os as _ea_os",
+    '_ea_prev_onCaeStartup = globals().get("onCaeStartup")',
+    "def onCaeStartup():",
+    "    if callable(_ea_prev_onCaeStartup):",
+    "        _ea_prev_onCaeStartup()",
+    `    _ea_plugin = _ea_os.path.join(_ea_os.environ.get("ABAQUS_MCP_HOME", "").strip() or _ea_os.path.expanduser("~/.abaqus-mcp"), "abaqus_mcp_plugin.py")`,
+    `    if not _ea_os.path.exists(_ea_plugin):`,
+    `        _ea_plugin = ${escapedPluginPath}`,
+    "    if _ea_os.path.exists(_ea_plugin):",
+    "        import __main__",
+    '        if not getattr(__main__, "_ABAQUS_MCP_MENU_REGISTERED", False):',
+    '            with open(_ea_plugin, "r") as _ea_h:',
+    '                exec(compile(_ea_h.read(), _ea_plugin, "exec"), __main__.__dict__)',
+    ABAQUS_ENV_END
+  ].join("\n");
+  return cleaned ? `${cleaned}
+
+${managedBlock}
+` : `${managedBlock}
+`;
+}
+function removeAbaqusEnvBlock(existingContent) {
+  const blockPattern = new RegExp(`\\n?${escapeRegExp(ABAQUS_ENV_BEGIN)}[\\s\\S]*?${escapeRegExp(ABAQUS_ENV_END)}\\n?`, "g");
+  const normalized = existingContent.replace(/\r\n/g, "\n");
+  if (!blockPattern.test(normalized))
+    return { content: existingContent, changed: false };
+  const cleaned = normalized.replace(blockPattern, "").trim();
+  return { content: cleaned ? `${cleaned}
+` : "", changed: true };
+}
+function installAbaqusPlugin(ctx) {
+  const userHome = resolveUserHome(ctx);
+  const srcMain = join6(ctx.sourceDir, "abaqus_mcp_plugin.py");
+  const srcStop = join6(ctx.sourceDir, "stop_mcp.py");
+  const srcLoaderDir = join6(ctx.sourceDir, "abaqus_plugins", "mcp_control");
+  if (!existsSync6(srcMain)) {
+    return {
+      ok: false,
+      id: "abaqus",
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u672A\u5728 Abaqus MCP \u6E90\u7801\u76EE\u5F55\u627E\u5230 abaqus_mcp_plugin.py\uFF1A${srcMain}`
+    };
+  }
+  const installedPaths = [];
+  const dotHome = join6(userHome, ".abaqus-mcp");
+  mkdirSync3(dotHome, { recursive: true });
+  const dstMain = join6(dotHome, "abaqus_mcp_plugin.py");
+  cpSync(srcMain, dstMain);
+  installedPaths.push(dstMain);
+  if (existsSync6(srcStop)) {
+    const dstStop = join6(dotHome, "stop_mcp.py");
+    cpSync(srcStop, dstStop);
+    installedPaths.push(dstStop);
+  }
+  if (existsSync6(srcLoaderDir)) {
+    const dstLoaderDir = join6(userHome, "abaqus_plugins", "mcp_control");
+    mkdirSync3(dirname7(dstLoaderDir), { recursive: true });
+    cpSync(srcLoaderDir, dstLoaderDir, { recursive: true });
+    installedPaths.push(dstLoaderDir);
+  }
+  const envFile = join6(userHome, "abaqus_v6.env");
+  const existingEnv = existsSync6(envFile) ? readFileSync5(envFile, "utf8") : "";
+  writeFileSync3(envFile, upsertAbaqusEnvBlock(existingEnv, dstMain), "utf8");
+  installedPaths.push(envFile);
+  return {
+    ok: true,
+    id: "abaqus",
+    installedPaths,
+    restartRequired: true,
+    message: `\u5DF2\u81EA\u52A8\u5B89\u88C5 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u5230 ${dotHome} \u4E0E ~/abaqus_plugins/mcp_control \u5E76\u5199\u5165 ~/abaqus_v6.env\u3002\u91CD\u542F Abaqus/CAE \u540E\u5728 Plug-ins \u83DC\u5355\u5373\u53EF\u542F\u7528\u7AEF\u53E3 48152\u3002`
+  };
+}
+function uninstallAbaqusPlugin(ctx) {
+  const userHome = resolveUserHome(ctx);
+  const removed = [];
+  const dstLoaderDir = join6(userHome, "abaqus_plugins", "mcp_control");
+  if (existsSync6(dstLoaderDir)) {
+    rmSync2(dstLoaderDir, { recursive: true, force: true });
+    removed.push(dstLoaderDir);
+  }
+  const dstMain = join6(userHome, ".abaqus-mcp", "abaqus_mcp_plugin.py");
+  if (existsSync6(dstMain)) {
+    rmSync2(dstMain, { force: true });
+    removed.push(dstMain);
+  }
+  const envFile = join6(userHome, "abaqus_v6.env");
+  if (existsSync6(envFile)) {
+    const res = removeAbaqusEnvBlock(readFileSync5(envFile, "utf8"));
+    if (res.changed) {
+      writeFileSync3(envFile, res.content, "utf8");
+      removed.push(envFile);
+    }
+  }
+  return {
+    ok: true,
+    id: "abaqus",
+    installedPaths: removed,
+    restartRequired: removed.length > 0,
+    message: removed.length > 0 ? "\u5DF2\u6E05\u7406 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u914D\u7F6E\u3002" : "\u672A\u53D1\u73B0\u5DF2\u5B89\u88C5\u7684 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002"
+  };
+}
+function inspectAbaqusPlugin(ctx) {
+  const userHome = resolveUserHome(ctx);
+  const dstMain = join6(userHome, ".abaqus-mcp", "abaqus_mcp_plugin.py");
+  const dstLoader = join6(userHome, "abaqus_plugins", "mcp_control", "mcp_control_plugin.py");
+  const envFile = join6(userHome, "abaqus_v6.env");
+  const hasEnvHook = existsSync6(envFile) && readFileSync5(envFile, "utf8").includes(ABAQUS_ENV_BEGIN);
+  const paths = [dstMain, dstLoader].filter(existsSync6);
+  if (hasEnvHook)
+    paths.push(envFile);
+  const installed = existsSync6(dstMain) && (existsSync6(dstLoader) || hasEnvHook);
+  return {
+    supported: true,
+    installed,
+    installedPaths: paths,
+    detail: installed ? `\u5DF2\u5B89\u88C5 (${dstMain})` : "\u5C1A\u672A\u90E8\u7F72 Abaqus \u8F6F\u4EF6\u5185\u63D2\u4EF6"
+  };
+}
+function detectAnsysVersionTags(discoveredExecutable, appDataDir) {
+  const versions = /* @__PURE__ */ new Set();
+  if (discoveredExecutable) {
+    const match = /[\\/](v\d{3})(?:[\\/]|$)/i.exec(discoveredExecutable);
+    if (match)
+      versions.add(match[1].toLowerCase());
+  }
+  const ansysAppData = join6(appDataDir, "Ansys");
+  if (existsSync6(ansysAppData)) {
+    try {
+      for (const name of readdirSync3(ansysAppData)) {
+        if (/^v\d{3}$/i.test(name))
+          versions.add(name.toLowerCase());
+      }
+    } catch {
+    }
+  }
+  return [...versions].sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
+}
+function installAnsysWorkbenchPlugin(ctx) {
+  const srcPluginDir = join6(ctx.sourceDir, "workbench_plugin");
+  const srcXml = join6(srcPluginDir, "WorkbenchMCP.xml");
+  if (!existsSync6(srcXml)) {
+    return {
+      ok: false,
+      id: "ansys-workbench",
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u672A\u5728 Ansys Workbench MCP \u6E90\u7801\u76EE\u5F55\u627E\u5230 workbench_plugin/WorkbenchMCP.xml\uFF1A${srcXml}`
+    };
+  }
+  const appData = resolveAppData(ctx);
+  const versions = detectAnsysVersionTags(ctx.discoveredExecutable, appData);
+  if (versions.length === 0) {
+    return {
+      ok: false,
+      id: "ansys-workbench",
+      installedPaths: [],
+      restartRequired: false,
+      message: "\u672A\u68C0\u6D4B\u5230\u672C\u673A Ansys \u7248\u672C\u53F7\uFF08\u5982 v241 / v251 / v261\uFF09\uFF0C\u8BF7\u5148\u5B89\u88C5\u6216\u542F\u52A8\u4E00\u6B21 Ansys Workbench \u540E\u91CD\u8BD5\u3002"
+    };
+  }
+  const pyFiles = readdirSync3(srcPluginDir).filter((name) => name.toLowerCase().endsWith(".py"));
+  const installedPaths = [];
+  for (const ver of versions) {
+    const extRoot = join6(appData, "Ansys", ver, "ACT", "extensions");
+    const extPkgDir = join6(extRoot, "WorkbenchMCP");
+    mkdirSync3(extPkgDir, { recursive: true });
+    const dstXml = join6(extRoot, "WorkbenchMCP.xml");
+    cpSync(srcXml, dstXml);
+    installedPaths.push(dstXml);
+    for (const py of pyFiles) {
+      cpSync(join6(srcPluginDir, py), join6(extPkgDir, py));
+    }
+    installedPaths.push(extPkgDir);
+  }
+  return {
+    ok: true,
+    id: "ansys-workbench",
+    installedPaths,
+    restartRequired: true,
+    message: `\u5DF2\u81EA\u52A8\u90E8\u7F72 Ansys Mechanical ACT \u6269\u5C55 WorkbenchMCP \u5230\u7248\u672C ${versions.join(", ")}\uFF08%APPDATA%\\Ansys\\<\u7248\u672C>\\ACT\\extensions\uFF09\u3002\u91CD\u542F Workbench / Mechanical \u540E\u9ED8\u8BA4\u52A0\u8F7D\u5E76\u5F00\u653E\u7AEF\u53E3 9885\u3002`
+  };
+}
+function uninstallAnsysWorkbenchPlugin(ctx) {
+  const appData = resolveAppData(ctx);
+  const versions = detectAnsysVersionTags(void 0, appData);
+  const removed = [];
+  for (const ver of versions) {
+    const extRoot = join6(appData, "Ansys", ver, "ACT", "extensions");
+    const dstXml = join6(extRoot, "WorkbenchMCP.xml");
+    const dstDir = join6(extRoot, "WorkbenchMCP");
+    if (existsSync6(dstXml)) {
+      rmSync2(dstXml, { force: true });
+      removed.push(dstXml);
+    }
+    if (existsSync6(dstDir)) {
+      rmSync2(dstDir, { recursive: true, force: true });
+      removed.push(dstDir);
+    }
+  }
+  return {
+    ok: true,
+    id: "ansys-workbench",
+    installedPaths: removed,
+    restartRequired: removed.length > 0,
+    message: removed.length > 0 ? "\u5DF2\u79FB\u9664 Ansys Workbench ACT \u6269\u5C55 WorkbenchMCP\u3002" : "\u672A\u53D1\u73B0\u5DF2\u5B89\u88C5\u7684 WorkbenchMCP ACT \u6269\u5C55\u3002"
+  };
+}
+function inspectAnsysWorkbenchPlugin(ctx) {
+  const appData = resolveAppData(ctx);
+  const versions = detectAnsysVersionTags(ctx.discoveredExecutable, appData);
+  const paths = [];
+  for (const ver of versions) {
+    const dstXml = join6(appData, "Ansys", ver, "ACT", "extensions", "WorkbenchMCP.xml");
+    const dstMain = join6(appData, "Ansys", ver, "ACT", "extensions", "WorkbenchMCP", "main.py");
+    if (existsSync6(dstXml) && existsSync6(dstMain)) {
+      paths.push(dstXml);
+    }
+  }
+  return {
+    supported: true,
+    installed: paths.length > 0,
+    installedPaths: paths,
+    detail: paths.length > 0 ? `\u5DF2\u5B89\u88C5 ACT \u6269\u5C55 (${paths.join(", ")})` : "\u5C1A\u672A\u90E8\u7F72 Ansys Mechanical ACT \u6269\u5C55"
+  };
+}
+var ADS_ADDON_NAME = "ADS MCP Bridge";
+function escapeXmlAttr(value) {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function upsertAdsAddonXml(existingXml, addonName, startupFilePath) {
+  const attrName = escapeXmlAttr(addonName);
+  const attrPath = escapeXmlAttr(startupFilePath);
+  const entryLine = `    <Addon Name="${attrName}" FilePath="${attrPath}" Enabled="1" />`;
+  const trimmed = existingXml.trim();
+  if (!trimmed || !trimmed.includes("<EESof_Addons")) {
+    return `<?xml version='1.0' encoding='utf-8'?>
+<EESof_Addons>
+${entryLine}
+</EESof_Addons>
+`;
+  }
+  const existingPattern = new RegExp(`[ \\t]*<Addon\\b[^>]*\\bName="${escapeRegExp(attrName)}"[^>]*/?>\\r?\\n?`, "g");
+  let updated = trimmed.replace(existingPattern, "");
+  if (/<EESof_Addons\s*\/>/.test(updated)) {
+    updated = updated.replace(/<EESof_Addons\s*\/>/, `<EESof_Addons>
+${entryLine}
+</EESof_Addons>`);
+  } else if (updated.includes("</EESof_Addons>")) {
+    updated = updated.replace(/<\/EESof_Addons>/, `${entryLine}
+</EESof_Addons>`);
+  } else {
+    updated = `${updated}
+${entryLine}
+`;
+  }
+  return `${updated.replace(/\r\n/g, "\n").trimEnd()}
+`;
+}
+function removeAdsAddonXml(existingXml, addonName) {
+  const attrName = escapeXmlAttr(addonName);
+  const existingPattern = new RegExp(`[ \\t]*<Addon\\b[^>]*\\bName="${escapeRegExp(attrName)}"[^>]*/?>\\r?\\n?`, "g");
+  if (!existingPattern.test(existingXml)) {
+    return { content: existingXml, removed: false };
+  }
+  const updated = existingXml.replace(existingPattern, "");
+  return { content: `${updated.replace(/\r\n/g, "\n").trimEnd()}
+`, removed: true };
+}
+function installAdsPlugin(ctx) {
+  const startupFile = resolve3(ctx.sourceDir, "ads_addon", "ads_mcp_addon", "__init__.py");
+  if (!existsSync6(startupFile)) {
+    return {
+      ok: false,
+      id: "ads",
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u672A\u5728 Keysight ADS MCP \u6E90\u7801\u76EE\u5F55\u627E\u5230 Addon \u5165\u53E3\uFF1A${startupFile}`
+    };
+  }
+  const installedPaths = [];
+  if (ctx.runtimeConfigPath && existsSync6(ctx.runtimeConfigPath)) {
+    const sharedRuntimeCfg = join6(ctx.sourceDir, ".runtime", "bridge_config.json");
+    mkdirSync3(dirname7(sharedRuntimeCfg), { recursive: true });
+    cpSync(ctx.runtimeConfigPath, sharedRuntimeCfg);
+    installedPaths.push(sharedRuntimeCfg);
+  }
+  const userHome = resolveUserHome(ctx);
+  const registryPath = join6(userHome, "hpeesof", "config", "eesof_addons.xml");
+  mkdirSync3(dirname7(registryPath), { recursive: true });
+  const existing = existsSync6(registryPath) ? readFileSync5(registryPath, "utf8") : "";
+  writeFileSync3(registryPath, upsertAdsAddonXml(existing, ADS_ADDON_NAME, startupFile), "utf8");
+  installedPaths.push(registryPath);
+  return {
+    ok: true,
+    id: "ads",
+    installedPaths,
+    restartRequired: true,
+    message: `\u5DF2\u81EA\u52A8\u6CE8\u518C Keysight ADS Addon \u5230 ${registryPath} \u5E76\u540C\u6B65\u5171\u4EAB\u4EE4\u724C\u914D\u7F6E\u3002\u91CD\u542F Keysight ADS \u540E\u5C06\u81EA\u52A8\u52A0\u8F7D\u5E76\u76D1\u542C\u7AEF\u53E3 48326\u3002`
+  };
+}
+function uninstallAdsPlugin(ctx) {
+  const userHome = resolveUserHome(ctx);
+  const registryPath = join6(userHome, "hpeesof", "config", "eesof_addons.xml");
+  if (!existsSync6(registryPath)) {
+    return {
+      ok: true,
+      id: "ads",
+      installedPaths: [],
+      restartRequired: false,
+      message: "\u672A\u53D1\u73B0 Keysight ADS Addon \u6CE8\u518C\u8BB0\u5F55\u3002"
+    };
+  }
+  const res = removeAdsAddonXml(readFileSync5(registryPath, "utf8"), ADS_ADDON_NAME);
+  if (res.removed) {
+    writeFileSync3(registryPath, res.content, "utf8");
+  }
+  return {
+    ok: true,
+    id: "ads",
+    installedPaths: res.removed ? [registryPath] : [],
+    restartRequired: res.removed,
+    message: res.removed ? `\u5DF2\u4ECE ${registryPath} \u79FB\u9664 Keysight ADS Addon \u6CE8\u518C\u3002` : "\u672A\u53D1\u73B0 Keysight ADS Addon \u6CE8\u518C\u8BB0\u5F55\u3002"
+  };
+}
+function inspectAdsPlugin(ctx) {
+  const userHome = resolveUserHome(ctx);
+  const registryPath = join6(userHome, "hpeesof", "config", "eesof_addons.xml");
+  const installed = existsSync6(registryPath) && readFileSync5(registryPath, "utf8").includes(`Name="${ADS_ADDON_NAME}"`);
+  return {
+    supported: true,
+    installed,
+    installedPaths: installed ? [registryPath] : [],
+    detail: installed ? `\u5DF2\u6CE8\u518C ADS Addon (${registryPath})` : "\u5C1A\u672A\u6CE8\u518C Keysight ADS \u7528\u6237 Addon"
+  };
+}
+function inferNxRoot(discoveredExecutable, env = process.env) {
+  if (discoveredExecutable) {
+    const parent = dirname7(discoveredExecutable);
+    if (/[\\/](?:NXBIN|UGII)$/i.test(parent))
+      return dirname7(parent);
+    return parent;
+  }
+  const fromEnv = env.UGII_BASE_DIR?.trim();
+  return fromEnv || void 0;
+}
+async function installNxPlugin(ctx) {
+  const platform2 = ctx.platform ?? process.platform;
+  if (platform2 !== "win32") {
+    return {
+      ok: false,
+      id: "nx",
+      installedPaths: [],
+      restartRequired: false,
+      message: "Siemens NX \u81EA\u52A8\u542F\u52A8\u63D2\u4EF6\u4EC5\u652F\u6301 Windows \u5E73\u53F0\u3002"
+    };
+  }
+  const installScript = join6(ctx.sourceDir, "install_nx_autostart.ps1");
+  if (!existsSync6(installScript)) {
+    return {
+      ok: false,
+      id: "nx",
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u672A\u5728 Siemens NX MCP \u6E90\u7801\u76EE\u5F55\u627E\u5230 install_nx_autostart.ps1\uFF1A${installScript}`
+    };
+  }
+  const nxRoot = inferNxRoot(ctx.discoveredExecutable, ctx.env ?? process.env);
+  if (!nxRoot) {
+    return {
+      ok: false,
+      id: "nx",
+      installedPaths: [],
+      restartRequired: false,
+      message: "\u672A\u68C0\u6D4B\u5230 Siemens NX \u5B89\u88C5\u76EE\u5F55\uFF08UGII_BASE_DIR\uFF09\uFF0C\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 NX \u540E\u91CD\u8BD5\u3002"
+    };
+  }
+  try {
+    await execFileAsync3("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", installScript, "-NXRoot", nxRoot], {
+      cwd: ctx.sourceDir,
+      timeout: 9e4,
+      windowsHide: true,
+      env: { ...process.env, ...ctx.env ?? {} }
+    });
+    const dllPath = join6(ctx.sourceDir, "nx_user", "startup", "NXMcPRemotingServer.dll");
+    return {
+      ok: true,
+      id: "nx",
+      installedPaths: existsSync6(dllPath) ? [dllPath] : [join6(ctx.sourceDir, "nx_user", "startup")],
+      restartRequired: true,
+      message: "\u5DF2\u81EA\u52A8\u7F16\u8BD1\u5E76\u5B89\u88C5 Siemens NX \u81EA\u542F\u52A8\u6865\u63A5 DLL\uFF08UGII_USER_DIR -> nx_user\uFF09\u3002\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00 NX \u540E\u5C06\u81EA\u52A8\u76D1\u542C\u7AEF\u53E3 48161\uFF0C\u65E0\u9700\u624B\u52A8\u64AD\u653E Journal\u3002"
+    };
+  } catch (err) {
+    const raw = err instanceof Error ? err.message : String(err);
+    const stderr = typeof Reflect.get(Object(err), "stderr") === "string" ? String(Reflect.get(Object(err), "stderr")).trim() : "";
+    const detail = stderr || raw;
+    return {
+      ok: false,
+      id: "nx",
+      installedPaths: [],
+      restartRequired: false,
+      message: `Siemens NX \u81EA\u542F\u52A8\u63D2\u4EF6\u5B89\u88C5\u672A\u5B8C\u6210\uFF1A${detail}`
+    };
+  }
+}
+async function uninstallNxPlugin(ctx) {
+  if ((ctx.platform ?? process.platform) !== "win32" || !ctx.sourceDir) {
+    return { ok: true, id: "nx", installedPaths: [], restartRequired: false, message: "\u65E0\u9700\u6E05\u7406 Siemens NX \u81EA\u542F\u52A8\u8BBE\u7F6E\u3002" };
+  }
+  const uninstallScript = join6(ctx.sourceDir, "uninstall_nx_autostart.ps1");
+  if (!existsSync6(uninstallScript)) {
+    return { ok: true, id: "nx", installedPaths: [], restartRequired: false, message: "\u672A\u627E\u5230 NX \u5378\u8F7D\u811A\u672C\u3002" };
+  }
+  try {
+    await execFileAsync3("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", uninstallScript], { cwd: ctx.sourceDir, timeout: 3e4, windowsHide: true });
+    return {
+      ok: true,
+      id: "nx",
+      installedPaths: [join6(ctx.sourceDir, "nx_user")],
+      restartRequired: true,
+      message: "\u5DF2\u5B89\u5168\u79FB\u9664\u7528\u6237\u73AF\u5883\u53D8\u91CF\u4E2D\u7684 Siemens NX MCP \u81EA\u542F\u52A8\u9879\uFF08UGII_USER_DIR\uFF09\u3002"
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      id: "nx",
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u6E05\u7406 Siemens NX \u81EA\u542F\u52A8\u8BBE\u7F6E\u8DF3\u8FC7\uFF1A${err instanceof Error ? err.message : String(err)}`
+    };
+  }
+}
+function inspectNxPlugin(ctx) {
+  const dllPath = ctx.sourceDir ? join6(ctx.sourceDir, "nx_user", "startup", "NXMcPRemotingServer.dll") : "";
+  const installed = Boolean(dllPath && existsSync6(dllPath));
+  return {
+    supported: true,
+    installed,
+    installedPaths: installed ? [dllPath] : [],
+    detail: installed ? `\u5DF2\u90E8\u7F72 NX \u81EA\u542F\u52A8 DLL (${dllPath})` : "\u5C1A\u672A\u90E8\u7F72 Siemens NX \u81EA\u542F\u52A8 DLL"
+  };
+}
+function inspectInAppPlugin(id, ctx = {}) {
+  switch (id) {
+    case "abaqus":
+      return inspectAbaqusPlugin(ctx);
+    case "ansys-workbench":
+      return inspectAnsysWorkbenchPlugin(ctx);
+    case "ads":
+      return inspectAdsPlugin(ctx);
+    case "nx":
+      return inspectNxPlugin(ctx);
+    default:
+      return { supported: false, installed: false, detail: "not-required", installedPaths: [] };
+  }
+}
+async function installInAppPlugin(id, ctx) {
+  switch (id) {
+    case "abaqus":
+      return installAbaqusPlugin(ctx);
+    case "ansys-workbench":
+      return installAnsysWorkbenchPlugin(ctx);
+    case "ads":
+      return installAdsPlugin(ctx);
+    case "nx":
+      return installNxPlugin(ctx);
+    default:
+      return {
+        ok: false,
+        id,
+        installedPaths: [],
+        restartRequired: false,
+        message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u5355\u72EC\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
+      };
+  }
+}
+async function uninstallInAppPlugin(id, ctx = {}) {
+  switch (id) {
+    case "abaqus":
+      return uninstallAbaqusPlugin(ctx);
+    case "ansys-workbench":
+      return uninstallAnsysWorkbenchPlugin(ctx);
+    case "ads":
+      return uninstallAdsPlugin(ctx);
+    case "nx":
+      return uninstallNxPlugin(ctx);
+    default:
+      return {
+        ok: true,
+        id,
+        installedPaths: [],
+        restartRequired: false,
+        message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u6E05\u7406\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
+      };
+  }
+}
+
 // packages/core/dist/hosts/agent-hosts.js
-import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { dirname as dirname10, isAbsolute as isAbsolute3, join as join9 } from "node:path";
+import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync7 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { dirname as dirname11, isAbsolute as isAbsolute3, join as join10 } from "node:path";
 
 // packages/core/dist/hosts/chatgpt-desktop.js
-import { existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
-import { homedir } from "node:os";
-import { dirname as dirname7, isAbsolute, join as join6 } from "node:path";
+import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname8, isAbsolute, join as join7 } from "node:path";
 function resolveChatGptConfigTomlPath() {
   const codexHome = process.env.CODEX_HOME?.trim();
   if (codexHome)
-    return join6(codexHome, "config.toml");
-  return join6(homedir(), ".codex", "config.toml");
+    return join7(codexHome, "config.toml");
+  return join7(homedir2(), ".codex", "config.toml");
 }
 function tomlLiteralString(value) {
   if (!value.includes("'") && !value.includes("\n") && !value.includes("\r")) {
@@ -4224,7 +4754,7 @@ function isCommandExecutableAvailable(command) {
   const trimmed = command.trim();
   const looksLikePath = isAbsolute(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.includes("/") || trimmed.includes("\\");
   if (looksLikePath) {
-    return existsSync6(trimmed);
+    return existsSync7(trimmed);
   }
   return true;
 }
@@ -4324,11 +4854,11 @@ function parseCodexConfigTomlMcpServers(content) {
   return out;
 }
 function readChatGptDesktopMcpServers(configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync6(configPath)) {
+  if (!existsSync7(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   try {
-    const raw = readFileSync5(configPath, "utf8");
+    const raw = readFileSync6(configPath, "utf8");
     return { exists: true, configPath, servers: parseCodexConfigTomlMcpServers(raw) };
   } catch {
     return { exists: true, configPath, servers: [] };
@@ -4377,12 +4907,12 @@ function setCodexMcpServerEnabled(existingContent, serverName, enabled) {
   return { updated: true, content: joined };
 }
 function toggleChatGptDesktopServer(serverName, enabled, configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync6(configPath))
+  if (!existsSync7(configPath))
     return { updated: false, configPath };
-  const existing = readFileSync5(configPath, "utf8");
+  const existing = readFileSync6(configPath, "utf8");
   const res = setCodexMcpServerEnabled(existing, serverName, enabled);
   if (res.updated) {
-    writeFileSync3(configPath, res.content, "utf8");
+    writeFileSync4(configPath, res.content, "utf8");
   }
   return { updated: res.updated, configPath };
 }
@@ -4415,12 +4945,12 @@ function removeCodexConfigTomlServers(existingContent, serverNames) {
   };
 }
 function removeChatGptDesktopServers(serverNames, configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync6(configPath))
+  if (!existsSync7(configPath))
     return { removed: [], configPath };
-  const existing = readFileSync5(configPath, "utf8");
+  const existing = readFileSync6(configPath, "utf8");
   const res = removeCodexConfigTomlServers(existing, serverNames);
   if (res.removed.length > 0) {
-    writeFileSync3(configPath, res.content, "utf8");
+    writeFileSync4(configPath, res.content, "utf8");
   }
   return { removed: res.removed, configPath };
 }
@@ -4437,25 +4967,25 @@ ${additions}
 `;
 }
 function syncChatGptDesktopConfig(servers, configPath = resolveChatGptConfigTomlPath()) {
-  const existing = existsSync6(configPath) ? readFileSync5(configPath, "utf8") : "";
+  const existing = existsSync7(configPath) ? readFileSync6(configPath, "utf8") : "";
   const next = upsertCodexConfigToml(existing, servers);
-  mkdirSync3(dirname7(configPath), { recursive: true });
-  writeFileSync3(configPath, next, "utf8");
+  mkdirSync4(dirname8(configPath), { recursive: true });
+  writeFileSync4(configPath, next, "utf8");
   return { configPath, updatedServers: servers.map((s) => s.name) };
 }
 
 // packages/core/dist/hosts/dsh.js
-import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname as dirname8, join as join7 } from "node:path";
+import { existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { dirname as dirname9, join as join8 } from "node:path";
 function resolveDshHomeDir() {
   const fromEnv = process.env.DSH_HOME?.trim();
   if (fromEnv)
     return fromEnv;
-  return join7(homedir2(), ".dsh");
+  return join8(homedir3(), ".dsh");
 }
 function resolveDshProfilePatchPath(profile = "desktop") {
-  return join7(resolveDshHomeDir(), "profiles", profile, "cordis.patch.yml");
+  return join8(resolveDshHomeDir(), "profiles", profile, "cordis.patch.yml");
 }
 function yamlQuote(value) {
   return JSON.stringify(value);
@@ -4506,28 +5036,28 @@ ${managedBlock}
 `;
 }
 function syncDshProfileConfig(servers, profile = "desktop", patchPath = resolveDshProfilePatchPath(profile)) {
-  const existing = existsSync7(patchPath) ? readFileSync6(patchPath, "utf8") : "";
+  const existing = existsSync8(patchPath) ? readFileSync7(patchPath, "utf8") : "";
   const next = upsertDshCordisPatchYml(existing, servers);
-  mkdirSync4(dirname8(patchPath), { recursive: true });
-  writeFileSync4(patchPath, next, "utf8");
+  mkdirSync5(dirname9(patchPath), { recursive: true });
+  writeFileSync5(patchPath, next, "utf8");
   return { configPath: patchPath, updatedServers: servers.map((s) => s.name) };
 }
 
 // packages/core/dist/hosts/workbuddy.js
-import { existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { dirname as dirname9, isAbsolute as isAbsolute2, join as join8 } from "node:path";
+import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { dirname as dirname10, isAbsolute as isAbsolute2, join as join9 } from "node:path";
 function resolveWorkBuddyHomeDir() {
   const override = process.env.WORKBUDDY_HOME?.trim();
   if (override)
     return override;
-  const modernDir = join8(homedir3(), ".workbuddy-ai");
-  const legacyDir = join8(homedir3(), ".workbuddy");
-  if (existsSync8(join8(modernDir, "mcp.json")))
+  const modernDir = join9(homedir4(), ".workbuddy-ai");
+  const legacyDir = join9(homedir4(), ".workbuddy");
+  if (existsSync9(join9(modernDir, "mcp.json")))
     return modernDir;
-  if (existsSync8(legacyDir))
+  if (existsSync9(legacyDir))
     return legacyDir;
-  if (existsSync8(modernDir))
+  if (existsSync9(modernDir))
     return modernDir;
   return legacyDir;
 }
@@ -4535,13 +5065,13 @@ function resolveWorkBuddyMcpJsonPath() {
   const override = process.env.WORKBUDDY_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(resolveWorkBuddyHomeDir(), "mcp.json");
+  return join9(resolveWorkBuddyHomeDir(), "mcp.json");
 }
 function readJsonObject(filePath) {
-  if (!existsSync8(filePath))
+  if (!existsSync9(filePath))
     return {};
   try {
-    const parsed = JSON.parse(readFileSync7(filePath, "utf8"));
+    const parsed = JSON.parse(readFileSync8(filePath, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed;
     }
@@ -4550,7 +5080,7 @@ function readJsonObject(filePath) {
   return {};
 }
 function readWorkBuddyMcpServers(configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync8(configPath)) {
+  if (!existsSync9(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   const root = readJsonObject(configPath);
@@ -4576,7 +5106,7 @@ function readWorkBuddyMcpServers(configPath = resolveWorkBuddyMcpJsonPath()) {
       }
     }
     const transport = url && !command ? "http" : "stdio";
-    const commandValid = transport === "http" ? Boolean(url) : Boolean(command && (!isAbsolute2(command) || existsSync8(command)));
+    const commandValid = transport === "http" ? Boolean(url) : Boolean(command && (!isAbsolute2(command) || existsSync9(command)));
     servers.push({
       name,
       transport,
@@ -4619,14 +5149,14 @@ function upsertWorkBuddyMcpJson(existingContent, servers) {
 `;
 }
 function syncWorkBuddyDesktopConfig(servers, configPath = resolveWorkBuddyMcpJsonPath()) {
-  const existing = existsSync8(configPath) ? readFileSync7(configPath, "utf8") : "";
+  const existing = existsSync9(configPath) ? readFileSync8(configPath, "utf8") : "";
   const next = upsertWorkBuddyMcpJson(existing, servers);
-  mkdirSync5(dirname9(configPath), { recursive: true });
-  writeFileSync5(configPath, next, "utf8");
+  mkdirSync6(dirname10(configPath), { recursive: true });
+  writeFileSync6(configPath, next, "utf8");
   return { configPath, updatedServers: servers.map((s) => s.name) };
 }
 function toggleWorkBuddyMcpServer(serverName, enabled, configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync8(configPath))
+  if (!existsSync9(configPath))
     return { updated: false, configPath };
   const root = readJsonObject(configPath);
   const map = root.mcpServers;
@@ -4645,12 +5175,12 @@ function toggleWorkBuddyMcpServer(serverName, enabled, configPath = resolveWorkB
   }
   servers[serverName] = nextEntry;
   root.mcpServers = servers;
-  writeFileSync5(configPath, `${JSON.stringify(root, null, 2)}
+  writeFileSync6(configPath, `${JSON.stringify(root, null, 2)}
 `, "utf8");
   return { updated: true, configPath };
 }
 function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync8(configPath) || serverNames.length === 0) {
+  if (!existsSync9(configPath) || serverNames.length === 0) {
     return { removed: [], configPath };
   }
   const root = readJsonObject(configPath);
@@ -4668,7 +5198,7 @@ function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcp
   }
   if (removed.length > 0) {
     root.mcpServers = servers;
-    writeFileSync5(configPath, `${JSON.stringify(root, null, 2)}
+    writeFileSync6(configPath, `${JSON.stringify(root, null, 2)}
 `, "utf8");
   }
   return { removed, configPath };
@@ -4677,25 +5207,25 @@ function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcp
 // packages/core/dist/hosts/agent-hosts.js
 function platformUserConfigRoot(platform2 = process.platform) {
   if (platform2 === "win32") {
-    return process.env.APPDATA?.trim() || join9(homedir4(), "AppData", "Roaming");
+    return process.env.APPDATA?.trim() || join10(homedir5(), "AppData", "Roaming");
   }
   if (platform2 === "darwin") {
-    return join9(homedir4(), "Library", "Application Support");
+    return join10(homedir5(), "Library", "Application Support");
   }
-  return process.env.XDG_CONFIG_HOME?.trim() || join9(homedir4(), ".config");
+  return process.env.XDG_CONFIG_HOME?.trim() || join10(homedir5(), ".config");
 }
 function resolveAntigravityV2McpConfigPath() {
-  return join9(homedir4(), ".gemini", "config", "mcp_config.json");
+  return join10(homedir5(), ".gemini", "config", "mcp_config.json");
 }
 function resolveAntigravityIdeMcpConfigPath() {
-  return join9(homedir4(), ".gemini", "antigravity", "mcp_config.json");
+  return join10(homedir5(), ".gemini", "antigravity", "mcp_config.json");
 }
 function resolveAntigravityMcpConfigPath() {
   const override = process.env.ANTIGRAVITY_MCP_CONFIG?.trim();
   if (override)
     return override;
   const v2Path = resolveAntigravityV2McpConfigPath();
-  if (existsSync9(v2Path) || existsSync9(dirname10(v2Path)))
+  if (existsSync10(v2Path) || existsSync10(dirname11(v2Path)))
     return v2Path;
   return resolveAntigravityIdeMcpConfigPath();
 }
@@ -4709,43 +5239,43 @@ function resolveAntigravityMirrorMcpConfigPaths(explicitConfigPath) {
   const v2Path = resolveAntigravityV2McpConfigPath();
   const idePath = resolveAntigravityIdeMcpConfigPath();
   const secondary = primary === v2Path ? idePath : v2Path;
-  return existsSync9(dirname10(secondary)) ? [primary, secondary] : [primary];
+  return existsSync10(dirname11(secondary)) ? [primary, secondary] : [primary];
 }
 function resolveCursorMcpJsonPath() {
   const override = process.env.CURSOR_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join9(homedir4(), ".cursor", "mcp.json");
+  return join10(homedir5(), ".cursor", "mcp.json");
 }
 function resolveVsCodeMcpJsonPath() {
   const override = process.env.VSCODE_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join9(platformUserConfigRoot(), "Code", "User", "mcp.json");
+  return join10(platformUserConfigRoot(), "Code", "User", "mcp.json");
 }
 function resolveClaudeDesktopConfigPath() {
   const override = process.env.CLAUDE_DESKTOP_CONFIG?.trim();
   if (override)
     return override;
-  return join9(platformUserConfigRoot(), "Claude", "claude_desktop_config.json");
+  return join10(platformUserConfigRoot(), "Claude", "claude_desktop_config.json");
 }
 function resolveClaudeCodeConfigPath() {
   const override = process.env.CLAUDE_CODE_CONFIG?.trim();
   if (override)
     return override;
-  return join9(homedir4(), ".claude.json");
+  return join10(homedir5(), ".claude.json");
 }
 function resolveWindsurfMcpConfigPath() {
   const override = process.env.WINDSURF_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join9(homedir4(), ".codeium", "windsurf", "mcp_config.json");
+  return join10(homedir5(), ".codeium", "windsurf", "mcp_config.json");
 }
 function resolveTraeMcpJsonPath() {
   const override = process.env.TRAE_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join9(platformUserConfigRoot(), "Trae", "User", "mcp.json");
+  return join10(platformUserConfigRoot(), "Trae", "User", "mcp.json");
 }
 var ALL_AGENT_HOSTS = [
   "chatgpt",
@@ -4768,7 +5298,7 @@ var AGENT_HOST_SPECS = {
     format: "toml",
     shortPathHint: "~/.codex/config.toml",
     resolveConfigPath: (opts) => opts?.codexConfigPath ?? resolveChatGptConfigTomlPath(),
-    resolveDetectDirs: (opts) => [dirname10(opts?.codexConfigPath ?? resolveChatGptConfigTomlPath())]
+    resolveDetectDirs: (opts) => [dirname11(opts?.codexConfigPath ?? resolveChatGptConfigTomlPath())]
   },
   workbuddy: {
     id: "workbuddy",
@@ -4782,9 +5312,9 @@ var AGENT_HOST_SPECS = {
     shortPathHint: "~/.workbuddy/mcp.json",
     resolveConfigPath: () => resolveWorkBuddyMcpJsonPath(),
     resolveDetectDirs: () => [
-      dirname10(resolveWorkBuddyMcpJsonPath()),
-      join9(homedir4(), ".workbuddy"),
-      join9(homedir4(), ".workbuddy-ai")
+      dirname11(resolveWorkBuddyMcpJsonPath()),
+      join10(homedir5(), ".workbuddy"),
+      join10(homedir5(), ".workbuddy-ai")
     ]
   },
   antigravity: {
@@ -4799,9 +5329,9 @@ var AGENT_HOST_SPECS = {
     shortPathHint: "~/.gemini/config/mcp_config.json",
     resolveConfigPath: () => resolveAntigravityMcpConfigPath(),
     resolveDetectDirs: () => [
-      dirname10(resolveAntigravityMcpConfigPath()),
-      dirname10(resolveAntigravityV2McpConfigPath()),
-      dirname10(resolveAntigravityIdeMcpConfigPath())
+      dirname11(resolveAntigravityMcpConfigPath()),
+      dirname11(resolveAntigravityV2McpConfigPath()),
+      dirname11(resolveAntigravityIdeMcpConfigPath())
     ]
   },
   cursor: {
@@ -4815,7 +5345,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "~/.cursor/mcp.json",
     resolveConfigPath: () => resolveCursorMcpJsonPath(),
-    resolveDetectDirs: () => [dirname10(resolveCursorMcpJsonPath())]
+    resolveDetectDirs: () => [dirname11(resolveCursorMcpJsonPath())]
   },
   vscode: {
     id: "vscode",
@@ -4828,7 +5358,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "Code/User/mcp.json",
     resolveConfigPath: () => resolveVsCodeMcpJsonPath(),
-    resolveDetectDirs: () => [dirname10(resolveVsCodeMcpJsonPath())]
+    resolveDetectDirs: () => [dirname11(resolveVsCodeMcpJsonPath())]
   },
   "claude-desktop": {
     id: "claude-desktop",
@@ -4841,7 +5371,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "unsupported",
     shortPathHint: "Claude/claude_desktop_config.json",
     resolveConfigPath: () => resolveClaudeDesktopConfigPath(),
-    resolveDetectDirs: () => [dirname10(resolveClaudeDesktopConfigPath())]
+    resolveDetectDirs: () => [dirname11(resolveClaudeDesktopConfigPath())]
   },
   "claude-code": {
     id: "claude-code",
@@ -4854,7 +5384,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "~/.claude.json",
     resolveConfigPath: () => resolveClaudeCodeConfigPath(),
-    resolveDetectDirs: () => [join9(homedir4(), ".claude")]
+    resolveDetectDirs: () => [join10(homedir5(), ".claude")]
   },
   dsh: {
     id: "dsh",
@@ -4877,7 +5407,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "serverUrl",
     shortPathHint: "~/.codeium/windsurf/mcp_config.json",
     resolveConfigPath: () => resolveWindsurfMcpConfigPath(),
-    resolveDetectDirs: () => [dirname10(resolveWindsurfMcpConfigPath())]
+    resolveDetectDirs: () => [dirname11(resolveWindsurfMcpConfigPath())]
   },
   trae: {
     id: "trae",
@@ -4890,7 +5420,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "Trae/User/mcp.json",
     resolveConfigPath: () => resolveTraeMcpJsonPath(),
-    resolveDetectDirs: () => [dirname10(resolveTraeMcpJsonPath())]
+    resolveDetectDirs: () => [dirname11(resolveTraeMcpJsonPath())]
   }
 };
 function isAgentHostId(value) {
@@ -5020,7 +5550,7 @@ function syncAgentHost(hostId, servers, options = {}) {
     };
   }
   if (hostId === "workbuddy") {
-    const existing2 = existsSync9(configPath) ? readFileSync8(configPath, "utf8") : "";
+    const existing2 = existsSync10(configPath) ? readFileSync9(configPath, "utf8") : "";
     const hasHttp = servers.some((s) => s.transport === "http" || !s.command && Boolean(s.url));
     if (!hasHttp) {
       const res = syncWorkBuddyDesktopConfig(toStdioServers(servers), configPath);
@@ -5037,8 +5567,8 @@ function syncAgentHost(hostId, servers, options = {}) {
       httpUrlField: "url",
       configPathForError: configPath
     });
-    mkdirSync6(dirname10(configPath), { recursive: true });
-    writeFileSync6(configPath, merged2.content, "utf8");
+    mkdirSync7(dirname11(configPath), { recursive: true });
+    writeFileSync7(configPath, merged2.content, "utf8");
     return {
       host: hostId,
       configPath,
@@ -5047,29 +5577,29 @@ function syncAgentHost(hostId, servers, options = {}) {
       containerKey: merged2.containerKey
     };
   }
-  const existing = existsSync9(configPath) ? readFileSync8(configPath, "utf8") : "";
+  const existing = existsSync10(configPath) ? readFileSync9(configPath, "utf8") : "";
   const merged = upsertJsonMcpConfig(existing, servers, {
     containerKey: spec.containerKey ?? "mcpServers",
     includeTypeField: spec.includeTypeField,
     httpUrlField: spec.httpUrlField,
     configPathForError: configPath
   });
-  mkdirSync6(dirname10(configPath), { recursive: true });
-  writeFileSync6(configPath, merged.content, "utf8");
+  mkdirSync7(dirname11(configPath), { recursive: true });
+  writeFileSync7(configPath, merged.content, "utf8");
   if (hostId === "antigravity" && !options.configPath && !process.env.ANTIGRAVITY_MCP_CONFIG?.trim()) {
     for (const mirrorPath of resolveAntigravityMirrorMcpConfigPaths()) {
       if (mirrorPath === configPath)
         continue;
       try {
-        const mirrorExisting = existsSync9(mirrorPath) ? readFileSync8(mirrorPath, "utf8") : "";
+        const mirrorExisting = existsSync10(mirrorPath) ? readFileSync9(mirrorPath, "utf8") : "";
         const mirrorMerged = upsertJsonMcpConfig(mirrorExisting, servers, {
           containerKey: "mcpServers",
           includeTypeField: false,
           httpUrlField: "serverUrl",
           configPathForError: mirrorPath
         });
-        mkdirSync6(dirname10(mirrorPath), { recursive: true });
-        writeFileSync6(mirrorPath, mirrorMerged.content, "utf8");
+        mkdirSync7(dirname11(mirrorPath), { recursive: true });
+        writeFileSync7(mirrorPath, mirrorMerged.content, "utf8");
       } catch {
       }
     }
@@ -5087,14 +5617,14 @@ function isCommandAvailable(command) {
     return false;
   const trimmed = command.trim();
   const looksLikePath = isAbsolute3(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.includes("/") || trimmed.includes("\\");
-  return looksLikePath ? existsSync9(trimmed) : true;
+  return looksLikePath ? existsSync10(trimmed) : true;
 }
 function readAntigravityMcpServers(configPath = resolveAntigravityMcpConfigPath()) {
-  if (!existsSync9(configPath)) {
+  if (!existsSync10(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   try {
-    const parsed = JSON.parse(readFileSync8(configPath, "utf8"));
+    const parsed = JSON.parse(readFileSync9(configPath, "utf8"));
     if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers)) {
       return { exists: true, configPath, servers: [] };
     }
@@ -5137,10 +5667,10 @@ function toggleAntigravityMcpServer(serverName, enabled, explicitConfigPath) {
   const primary = targets[0] ?? resolveAntigravityMcpConfigPath();
   let updatedAny = false;
   for (const target of targets) {
-    if (!existsSync9(target))
+    if (!existsSync10(target))
       continue;
     try {
-      const parsed = JSON.parse(readFileSync8(target, "utf8"));
+      const parsed = JSON.parse(readFileSync9(target, "utf8"));
       if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers))
         continue;
       const entry = parsed.mcpServers[serverName];
@@ -5158,7 +5688,7 @@ function toggleAntigravityMcpServer(serverName, enabled, explicitConfigPath) {
           [serverName]: nextEntry
         }
       };
-      writeFileSync6(target, `${JSON.stringify(nextRoot, null, 2)}
+      writeFileSync7(target, `${JSON.stringify(nextRoot, null, 2)}
 `, "utf8");
       updatedAny = true;
     } catch {
@@ -5171,10 +5701,10 @@ function removeAntigravityMcpServers(serverNames, explicitConfigPath) {
   const primary = targets[0] ?? resolveAntigravityMcpConfigPath();
   const removed = /* @__PURE__ */ new Set();
   for (const target of targets) {
-    if (!existsSync9(target))
+    if (!existsSync10(target))
       continue;
     try {
-      const parsed = JSON.parse(readFileSync8(target, "utf8"));
+      const parsed = JSON.parse(readFileSync9(target, "utf8"));
       if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers))
         continue;
       const nextMap = { ...parsed.mcpServers };
@@ -5188,7 +5718,7 @@ function removeAntigravityMcpServers(serverNames, explicitConfigPath) {
       }
       if (changed) {
         const nextRoot = { ...parsed, mcpServers: nextMap };
-        writeFileSync6(target, `${JSON.stringify(nextRoot, null, 2)}
+        writeFileSync7(target, `${JSON.stringify(nextRoot, null, 2)}
 `, "utf8");
       }
     } catch {
@@ -5201,15 +5731,15 @@ function syncCustomMcpJsonFile(configPath, servers, containerKey = "auto") {
   if (!trimmedPath || !isAbsolute3(trimmedPath)) {
     throw new Error("Custom MCP config path must be an absolute path to a JSON file.");
   }
-  const existing = existsSync9(trimmedPath) ? readFileSync8(trimmedPath, "utf8") : "";
+  const existing = existsSync10(trimmedPath) ? readFileSync9(trimmedPath, "utf8") : "";
   const merged = upsertJsonMcpConfig(existing, servers, {
     containerKey,
     includeTypeField: containerKey === "servers",
     httpUrlField: "url",
     configPathForError: trimmedPath
   });
-  mkdirSync6(dirname10(trimmedPath), { recursive: true });
-  writeFileSync6(trimmedPath, merged.content, "utf8");
+  mkdirSync7(dirname11(trimmedPath), { recursive: true });
+  writeFileSync7(trimmedPath, merged.content, "utf8");
   return {
     host: "custom",
     configPath: trimmedPath,
@@ -5219,7 +5749,7 @@ function syncCustomMcpJsonFile(configPath, servers, containerKey = "auto") {
   };
 }
 function readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) {
-  if (!existsSync9(configPath))
+  if (!existsSync10(configPath))
     return [];
   const aliasToCanonical = /* @__PURE__ */ new Map();
   for (const id of allowedAdapters) {
@@ -5229,7 +5759,7 @@ function readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) {
   }
   const matched = /* @__PURE__ */ new Set();
   try {
-    const raw = readFileSync8(configPath, "utf8");
+    const raw = readFileSync9(configPath, "utf8");
     if (spec.format === "toml") {
       for (const srv of parseCodexConfigTomlMcpServers(raw)) {
         if (!srv.enabled)
@@ -5273,8 +5803,8 @@ function detectAgentHosts(allowedAdapters, options = {}) {
   return ALL_AGENT_HOSTS.map((id) => {
     const spec = AGENT_HOST_SPECS[id];
     const configPath = spec.resolveConfigPath(options);
-    const configExists = existsSync9(configPath);
-    const detected = configExists || spec.resolveDetectDirs(options).some((dir) => existsSync9(dir));
+    const configExists = existsSync10(configPath);
+    const detected = configExists || spec.resolveDetectDirs(options).some((dir) => existsSync10(dir));
     const syncedServers = configExists ? readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) : [];
     return {
       id: spec.id,
@@ -5298,7 +5828,7 @@ function defaultConnectorHomeDir() {
   const fromEnv = process.env.ENGIAXIS_CONNECTOR_HOME?.trim();
   if (fromEnv)
     return fromEnv;
-  return join10(homedir5(), ".engiaxis-connector");
+  return join11(homedir6(), ".engiaxis-connector");
 }
 function createDefaultConfig(overrides = {}) {
   const homeDir = overrides.homeDir ?? defaultConnectorHomeDir();
@@ -5323,6 +5853,7 @@ function createDefaultConfig(overrides = {}) {
     activationApiUrl: overrides.activationApiUrl,
     allowDevBypass: overrides.allowDevBypass ?? false,
     autoStartBridge: overrides.autoStartBridge ?? true,
+    autoInstallInAppPlugins: overrides.autoInstallInAppPlugins ?? true,
     primaryHost: overrides.primaryHost ?? (process.env.ENGIAXIS_PRIMARY_HOST === "antigravity" ? "antigravity" : process.env.ENGIAXIS_PRIMARY_HOST === "dsh" ? "dsh" : process.env.ENGIAXIS_PRIMARY_HOST === "workbuddy" ? "workbuddy" : "chatgpt"),
     codexConfigPath: overrides.codexConfigPath !== void 0 ? overrides.codexConfigPath : overrides.homeDir === void 0 ? resolveChatGptConfigTomlPath() : null,
     antigravityConfigPath: overrides.antigravityConfigPath !== void 0 ? overrides.antigravityConfigPath : overrides.homeDir === void 0 ? resolveAntigravityMcpConfigPath() : null,
@@ -5330,7 +5861,7 @@ function createDefaultConfig(overrides = {}) {
   };
 }
 function runtimePythonPath(runtimesDir, id, platform2 = process.platform) {
-  return platform2 === "win32" ? join10(runtimesDir, id, "Scripts", "python.exe") : join10(runtimesDir, id, "bin", "python");
+  return platform2 === "win32" ? join11(runtimesDir, id, "Scripts", "python.exe") : join11(runtimesDir, id, "bin", "python");
 }
 async function readAllPythonSources(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -5338,7 +5869,7 @@ async function readAllPythonSources(dir) {
   for (const entry of entries) {
     if (entry.name === ".venv" || entry.name === "__pycache__" || entry.name === ".git" || entry.name === "node_modules")
       continue;
-    const full = join10(dir, entry.name);
+    const full = join11(dir, entry.name);
     if (entry.isDirectory()) {
       out.push(...await readAllPythonSources(full));
     } else if (entry.name.endsWith(".py")) {
@@ -5348,10 +5879,10 @@ async function readAllPythonSources(dir) {
   return out;
 }
 function runSubprocess(argv, cwd, timeoutMs, signal) {
-  return new Promise((resolve3) => {
+  return new Promise((resolve4) => {
     const [cmd, ...args] = argv;
     if (!cmd) {
-      resolve3({ ok: false, notFound: true, diagnostic: "Empty command." });
+      resolve4({ ok: false, notFound: true, diagnostic: "Empty command." });
       return;
     }
     const child = spawn3(cmd, args, {
@@ -5378,7 +5909,7 @@ function runSubprocess(argv, cwd, timeoutMs, signal) {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      resolve3(res);
+      resolve4(res);
     };
     const onAbort = () => {
       try {
@@ -5419,60 +5950,60 @@ function validateSourceDir(dir, spec) {
   if (!launch)
     return { checkOk: false, launchArgs: [] };
   if (launch.kind === "python-module") {
-    const hasPyproject = existsSync10(join10(dir, "pyproject.toml"));
-    const hasModuleEntry = existsSync10(join10(dir, ...launch.checkFile.split("/")));
+    const hasPyproject = existsSync11(join11(dir, "pyproject.toml"));
+    const hasModuleEntry = existsSync11(join11(dir, ...launch.checkFile.split("/")));
     if (hasPyproject && hasModuleEntry) {
       return {
         checkOk: true,
         launchArgs: ["-m", launch.module],
-        pythonPath: join10(dir, launch.pythonPathSubdir)
+        pythonPath: join11(dir, launch.pythonPathSubdir)
       };
     }
-    if (hasPyproject && existsSync10(join10(dir, "server.py"))) {
+    if (hasPyproject && existsSync11(join11(dir, "server.py"))) {
       return {
         checkOk: true,
-        launchArgs: [join10(dir, "server.py")],
+        launchArgs: [join11(dir, "server.py")],
         pythonPath: dir
       };
     }
     return {
       checkOk: false,
       launchArgs: ["-m", launch.module],
-      pythonPath: join10(dir, launch.pythonPathSubdir)
+      pythonPath: join11(dir, launch.pythonPathSubdir)
     };
   }
   if (launch.kind === "python-script") {
-    if (!existsSync10(join10(dir, "pyproject.toml")))
+    if (!existsSync11(join11(dir, "pyproject.toml")))
       return { checkOk: false, launchArgs: [] };
     for (const script of launch.scripts) {
-      if (existsSync10(join10(dir, script))) {
-        return { checkOk: true, launchArgs: [join10(dir, script)], pythonPath: dir };
+      if (existsSync11(join11(dir, script))) {
+        return { checkOk: true, launchArgs: [join11(dir, script)], pythonPath: dir };
       }
     }
     return { checkOk: false, launchArgs: [] };
   }
-  const entry = join10(dir, ...launch.entryScript.split("/"));
-  const pkgJson = launch.packageDir ? join10(dir, launch.packageDir, "package.json") : join10(dir, "package.json");
-  const ok = existsSync10(entry) || launch.buildCommand !== void 0 && existsSync10(pkgJson);
+  const entry = join11(dir, ...launch.entryScript.split("/"));
+  const pkgJson = launch.packageDir ? join11(dir, launch.packageDir, "package.json") : join11(dir, "package.json");
+  const ok = existsSync11(entry) || launch.buildCommand !== void 0 && existsSync11(pkgJson);
   return { checkOk: ok, launchArgs: [entry] };
 }
 function readSourcePackageVersion(dir, spec) {
   if (spec.runtime === "python") {
-    const pyproject = join10(dir, "pyproject.toml");
-    if (!existsSync10(pyproject))
+    const pyproject = join11(dir, "pyproject.toml");
+    if (!existsSync11(pyproject))
       return void 0;
     try {
-      return parsePyprojectVersion(readFileSync9(pyproject, "utf8"));
+      return parsePyprojectVersion(readFileSync10(pyproject, "utf8"));
     } catch {
       return void 0;
     }
   }
-  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join10(dir, spec.launch.packageDir) : dir;
-  const pkgJson = join10(pkgDir, "package.json");
-  if (!existsSync10(pkgJson))
+  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join11(dir, spec.launch.packageDir) : dir;
+  const pkgJson = join11(pkgDir, "package.json");
+  if (!existsSync11(pkgJson))
     return void 0;
   try {
-    const parsed = JSON.parse(readFileSync9(pkgJson, "utf8"));
+    const parsed = JSON.parse(readFileSync10(pkgJson, "utf8"));
     return typeof parsed.version === "string" && parsed.version.trim() ? parsed.version.trim() : void 0;
   } catch {
     return void 0;
@@ -5486,21 +6017,21 @@ function sourceVersionSatisfies(actual, minimum) {
   return compareSemver(actual, minimum) >= 0;
 }
 function ensureAdsBridgeConfig(runtimeDir, homeDir) {
-  const configPath = join10(runtimeDir, "bridge_config.json");
-  mkdirSync7(runtimeDir, { recursive: true });
-  if (existsSync10(configPath))
+  const configPath = join11(runtimeDir, "bridge_config.json");
+  mkdirSync8(runtimeDir, { recursive: true });
+  if (existsSync11(configPath))
     return configPath;
   const token = randomBytes(32).toString("hex");
   const payload = {
     host: "127.0.0.1",
     port: 48326,
     token,
-    workspace_root: join10(homeDir, "workspaces", "ads"),
+    workspace_root: join11(homeDir, "workspaces", "ads"),
     timeout: 60,
     max_message_bytes: 16777216
   };
-  mkdirSync7(payload.workspace_root, { recursive: true });
-  writeFileSync7(configPath, `${JSON.stringify(payload, null, 2)}
+  mkdirSync8(payload.workspace_root, { recursive: true });
+  writeFileSync8(configPath, `${JSON.stringify(payload, null, 2)}
 `, "utf8");
   return configPath;
 }
@@ -5535,17 +6066,17 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   runtimesDir;
   constructor(config) {
     this.config = config;
-    this.registryPath = join10(config.homeDir, "provisioned.json");
-    this.probeCachePath = join10(config.homeDir, "host-probe-cache.json");
-    this.settingsPath = join10(config.homeDir, "settings.json");
-    this.sourcesDir = join10(config.homeDir, "sources");
-    this.runtimesDir = join10(config.homeDir, "runtimes");
+    this.registryPath = join11(config.homeDir, "provisioned.json");
+    this.probeCachePath = join11(config.homeDir, "host-probe-cache.json");
+    this.settingsPath = join11(config.homeDir, "settings.json");
+    this.sourcesDir = join11(config.homeDir, "sources");
+    this.runtimesDir = join11(config.homeDir, "runtimes");
   }
   readUserSettings() {
-    if (!existsSync10(this.settingsPath))
+    if (!existsSync11(this.settingsPath))
       return { executablePaths: {} };
     try {
-      const parsed = JSON.parse(readFileSync9(this.settingsPath, "utf8"));
+      const parsed = JSON.parse(readFileSync10(this.settingsPath, "utf8"));
       if (parsed && typeof parsed === "object" && parsed.executablePaths && typeof parsed.executablePaths === "object" && !Array.isArray(parsed.executablePaths)) {
         const cleaned = {};
         for (const [k, v] of Object.entries(parsed.executablePaths)) {
@@ -5572,8 +6103,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     } else {
       current.executablePaths[id] = trimmed;
     }
-    mkdirSync7(dirname11(this.settingsPath), { recursive: true });
-    writeFileSync7(this.settingsPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync8(dirname12(this.settingsPath), { recursive: true });
+    writeFileSync8(this.settingsPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return { saved: true, ...trimmed ? { path: trimmed } : {} };
   }
@@ -5581,10 +6112,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     return JSON.stringify([launch.command, launch.args]);
   }
   readProbeCache() {
-    if (!existsSync10(this.probeCachePath))
+    if (!existsSync11(this.probeCachePath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync9(this.probeCachePath, "utf8"));
+      const parsed = JSON.parse(readFileSync10(this.probeCachePath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -5600,8 +6131,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       toolNames: [...toolNames],
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    mkdirSync7(dirname11(this.probeCachePath), { recursive: true });
-    writeFileSync7(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync8(dirname12(this.probeCachePath), { recursive: true });
+    writeFileSync8(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeProbeCache(id) {
@@ -5609,8 +6140,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync7(dirname11(this.probeCachePath), { recursive: true });
-    writeFileSync7(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync8(dirname12(this.probeCachePath), { recursive: true });
+    writeFileSync8(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -5621,10 +6152,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     return this.config.homeDir;
   }
   readRegistry() {
-    if (!existsSync10(this.registryPath))
+    if (!existsSync11(this.registryPath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync9(this.registryPath, "utf8"));
+      const parsed = JSON.parse(readFileSync10(this.registryPath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -5635,8 +6166,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   saveRecord(record) {
     const current = this.readRegistry();
     current[record.id] = record;
-    mkdirSync7(dirname11(this.registryPath), { recursive: true });
-    writeFileSync7(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync8(dirname12(this.registryPath), { recursive: true });
+    writeFileSync8(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeRecord(id) {
@@ -5644,8 +6175,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync7(dirname11(this.registryPath), { recursive: true });
-    writeFileSync7(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync8(dirname12(this.registryPath), { recursive: true });
+    writeFileSync8(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -5656,7 +6187,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const app = await detectSoftwareExecutable(id, this.getExecutablePath(id));
     const registry = this.readRegistry();
     const record = registry[id];
-    const provisioned = Boolean(record && existsSync10(record.command));
+    const provisioned = Boolean(record && existsSync11(record.command));
     let hostServers = null;
     if (preloadedHostServers !== void 0) {
       hostServers = preloadedHostServers;
@@ -5701,6 +6232,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const bridgeReady = effectiveBridgePort ? await probeTcpPort(effectiveBridgePort) : null;
     const bridgeDetail = effectiveBridgePort ? `127.0.0.1:${effectiveBridgePort} TCP ${bridgeReady ? "open" : "unreachable"}` : matched?.transport === "http" && matched.url ? matched.url : "not-required";
     const sourceVersion = (recordMatchesLaunch && record?.sourceVersion) ?? (recordMatchesLaunch && record?.sourceDir ? readSourcePackageVersion(record.sourceDir, spec) : void 0) ?? (matched?.cwd ? readSourcePackageVersion(matched.cwd, spec) : void 0);
+    const inAppStatus = hasManagedInAppPlugin(id) ? inspectInAppPlugin(id, {
+      sourceDir: record?.sourceDir ?? matched?.cwd,
+      discoveredExecutable: app.installed && isAbsolute4(app.detail) ? app.detail : void 0
+    }) : void 0;
     return {
       id: spec.id,
       title: spec.title,
@@ -5724,6 +6259,11 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       bridgeReady,
       bridgeDetail,
       ...id === "creo" ? { bridgeManaged: true } : {},
+      ...inAppStatus?.supported ? {
+        inAppPluginSupported: true,
+        inAppPluginInstalled: inAppStatus.installed,
+        inAppPluginDetail: inAppStatus.detail
+      } : {},
       provisioned,
       connected,
       hostConfigured,
@@ -5786,6 +6326,42 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       return { stopped: false };
     return stopCreosonBridge(this.config.homeDir);
   }
+  async installAdapterInAppPlugin(id) {
+    if (!hasManagedInAppPlugin(id)) {
+      return { ok: false, id, installedPaths: [], restartRequired: false, message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u5355\u72EC\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002` };
+    }
+    const spec = adapterById(id);
+    const record = this.readRegistry()[id];
+    let sourceDir = record?.sourceDir;
+    if (!sourceDir && spec) {
+      const resolved = await this.resolveSource(spec);
+      if (resolved.ok)
+        sourceDir = resolved.sourceDir;
+    }
+    if (!sourceDir || !existsSync11(sourceDir)) {
+      return {
+        ok: false,
+        id,
+        installedPaths: [],
+        restartRequired: false,
+        message: `\u5C1A\u672A\u627E\u5230 ${id} \u7684\u672C\u5730 MCP \u6E90\u7801\u76EE\u5F55\uFF0C\u8BF7\u5148\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u6216\u300C\u91CD\u65B0\u914D\u7F6E\u300D\u3002`
+      };
+    }
+    const detected = await detectSoftwareExecutable(id, this.getExecutablePath(id));
+    const runtimeConfigPath = spec?.requiresBridgeTokenConfig ? ensureAdsBridgeConfig(record?.runtimeDir ?? join11(this.runtimesDir, id), this.config.homeDir) : void 0;
+    return installInAppPlugin(id, {
+      sourceDir,
+      discoveredExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
+      runtimeConfigPath
+    });
+  }
+  async uninstallAdapterInAppPlugin(id) {
+    if (!hasManagedInAppPlugin(id)) {
+      return { ok: true, id, installedPaths: [], restartRequired: false, message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u6E05\u7406\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002` };
+    }
+    const record = this.readRegistry()[id];
+    return uninstallInAppPlugin(id, { sourceDir: record?.sourceDir });
+  }
   async setup(id, options = {}) {
     const spec = adapterById(id);
     if (!spec) {
@@ -5843,8 +6419,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     let bridgeResult;
     if (id === "creo") {
       const bridgeConfigPath = resolveCreosonConfigPath(this.config.homeDir);
-      const launcherPath = join10(runtime.runtimeDir, "engiaxis_creo_launcher.py");
-      writeFileSync7(launcherPath, renderCreoMcpLauncherPy(bridgeConfigPath, spec.bridgePort ?? CREOSON_DEFAULT_PORT), "utf8");
+      const launcherPath = join11(runtime.runtimeDir, "engiaxis_creo_launcher.py");
+      writeFileSync8(launcherPath, renderCreoMcpLauncherPy(bridgeConfigPath, spec.bridgePort ?? CREOSON_DEFAULT_PORT), "utf8");
       env.ENGIAXIS_CREOSON_CONFIG = bridgeConfigPath;
       launchArgs = [launcherPath, ...extraArgs];
       if (this.config.autoStartBridge !== false) {
@@ -5855,6 +6431,14 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
           port: spec.bridgePort ?? CREOSON_DEFAULT_PORT
         });
       }
+    }
+    let inAppPluginResult;
+    if (hasManagedInAppPlugin(id) && this.config.autoInstallInAppPlugins !== false) {
+      inAppPluginResult = await installInAppPlugin(id, {
+        sourceDir: resolvedSource.sourceDir,
+        discoveredExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
+        runtimeConfigPath
+      });
     }
     const launch = {
       command: runtime.command,
@@ -5892,7 +6476,14 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     this.saveRecord(record);
-    return { ok: true, id, record, probe, ...bridgeResult ? { bridgeResult } : {} };
+    return {
+      ok: true,
+      id,
+      record,
+      probe,
+      ...bridgeResult ? { bridgeResult } : {},
+      ...inAppPluginResult ? { inAppPluginResult } : {}
+    };
   }
   async resolveSource(spec, signal, forceRefresh = false) {
     const source = spec.source;
@@ -5903,8 +6494,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const repoNames = [source.repo, ...source.localRepoAliases ?? []];
     for (const root of this.config.hubRoots) {
       const candidates = [
-        join10(root, ...source.repoSubpath.split("/")),
-        ...repoNames.map((repo) => join10(root, repo, ...source.repoSubpath.split("/")))
+        join11(root, ...source.repoSubpath.split("/")),
+        ...repoNames.map((repo) => join11(root, repo, ...source.repoSubpath.split("/")))
       ];
       for (const candidate of candidates) {
         const checked = validateSourceDir(candidate, spec);
@@ -5922,17 +6513,17 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
     }
     if (this.config.bundledMcpDir) {
-      const bundledSource = join10(this.config.bundledMcpDir, spec.source.bundledDir);
+      const bundledSource = join11(this.config.bundledMcpDir, spec.source.bundledDir);
       const checked = validateSourceDir(bundledSource, spec);
       if (checked.checkOk) {
         const bundledVersion = readSourcePackageVersion(bundledSource, spec);
-        const writableCopy = join10(this.sourcesDir, "bundled", spec.id);
-        const existingCheck = existsSync10(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
+        const writableCopy = join11(this.sourcesDir, "bundled", spec.id);
+        const existingCheck = existsSync11(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
         const existingVersion = existingCheck?.checkOk ? readSourcePackageVersion(writableCopy, spec) : void 0;
         const needsCopy = !existingCheck?.checkOk || forceRefresh || !sourceVersionSatisfies(existingVersion, minVersion) || Boolean(bundledVersion && (!existingVersion || compareSemver(bundledVersion, existingVersion) > 0));
         if (needsCopy) {
           await rm(writableCopy, { recursive: true, force: true });
-          await mkdir2(dirname11(writableCopy), { recursive: true });
+          await mkdir2(dirname12(writableCopy), { recursive: true });
           await cp(bundledSource, writableCopy, { recursive: true });
         }
         const copiedCheck = validateSourceDir(writableCopy, spec);
@@ -5947,7 +6538,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         };
       }
     }
-    const cachedDir = join10(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
+    const cachedDir = join11(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
     const cachedCheck = validateSourceDir(cachedDir, spec);
     const cachedVersion = cachedCheck.checkOk ? readSourcePackageVersion(cachedDir, spec) : void 0;
     const cacheSatisfiesMinimum = cachedCheck.checkOk && sourceVersionSatisfies(cachedVersion, minVersion);
@@ -5993,7 +6584,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         return { ok: false, detail: `Subpath ${spec.source.repoSubpath} not found in ${archiveUrl}.` };
       }
       await rm(cachedDir, { recursive: true, force: true });
-      await mkdir2(dirname11(cachedDir), { recursive: true });
+      await mkdir2(dirname12(cachedDir), { recursive: true });
       await rename(stagingDir, cachedDir);
       const finalCheck = validateSourceDir(cachedDir, spec);
       const finalVersion = readSourcePackageVersion(cachedDir, spec);
@@ -6021,37 +6612,37 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     }
   }
   async provisionRuntime(spec, sourceDir, signal) {
-    const runtimeDir = join10(this.runtimesDir, spec.id);
+    const runtimeDir = join11(this.runtimesDir, spec.id);
     await mkdir2(runtimeDir, { recursive: true });
     if (spec.runtime === "node") {
       const launch = spec.launch;
       if (!launch || launch.kind !== "node-script") {
         return { ok: false, code: "invalid-recipe", detail: "Node runtime requires a node-script launch spec." };
       }
-      const pkgDir = launch.packageDir ? join10(sourceDir, launch.packageDir) : sourceDir;
-      if (existsSync10(join10(pkgDir, "package.json")) && !existsSync10(join10(pkgDir, "node_modules"))) {
-        const installCmd = existsSync10(join10(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
+      const pkgDir = launch.packageDir ? join11(sourceDir, launch.packageDir) : sourceDir;
+      if (existsSync11(join11(pkgDir, "package.json")) && !existsSync11(join11(pkgDir, "node_modules"))) {
+        const installCmd = existsSync11(join11(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
         const res = await runSubprocess(installCmd, pkgDir, this.config.installTimeoutMs, signal);
         if (!res.ok)
           return { ok: false, code: "dependency-failed", detail: res.diagnostic };
       }
-      const entry = join10(sourceDir, ...launch.entryScript.split("/"));
-      if (!existsSync10(entry) && launch.buildCommand) {
+      const entry = join11(sourceDir, ...launch.entryScript.split("/"));
+      if (!existsSync11(entry) && launch.buildCommand) {
         const buildRes = await runSubprocess(launch.buildCommand, pkgDir, this.config.installTimeoutMs, signal);
         if (!buildRes.ok)
           return { ok: false, code: "build-failed", detail: buildRes.diagnostic };
       }
-      if (!existsSync10(entry)) {
+      if (!existsSync11(entry)) {
         return { ok: false, code: "entry-missing", detail: `Node MCP entry script not found: ${entry}` };
       }
       return { ok: true, command: process.execPath, runtimeDir };
     }
-    const toml = await readFile(join10(sourceDir, "pyproject.toml"), "utf8");
+    const toml = await readFile(join11(sourceDir, "pyproject.toml"), "utf8");
     const pySources = await readAllPythonSources(sourceDir);
     const deps = constrainFastMcpDependencies(parsePyprojectDependencies(toml), pySources);
     const venvPython = runtimePythonPath(this.runtimesDir, spec.id);
     let provisionedWithUv = false;
-    if (!existsSync10(venvPython)) {
+    if (!existsSync11(venvPython)) {
       const uvVenv = await runSubprocess([this.config.uvExecutable, "venv", runtimeDir], sourceDir, this.config.installTimeoutMs, signal);
       if (uvVenv.ok)
         provisionedWithUv = true;
@@ -6067,7 +6658,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
       return { ok: true, command: venvPython, runtimeDir };
     }
-    if (!existsSync10(venvPython)) {
+    if (!existsSync11(venvPython)) {
       let created = false;
       const errors = [];
       for (const candidate of this.config.pythonCandidates) {
@@ -6099,7 +6690,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
 };
 
 // packages/mcp-server/src/mcp-server.ts
-import { existsSync as existsSync11 } from "node:fs";
+import { existsSync as existsSync12 } from "node:fs";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/src/case-covers.ts
@@ -6169,7 +6760,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.1.14";
+var CONNECTOR_VERSION = "1.1.15";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -8453,6 +9044,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           btnReconfigure: '\u91CD\u65B0\u914D\u7F6E',
           btnProbe: '\u6D4B\u8BD5\u8FDE\u63A5',
           btnStartBridge: '\u542F\u52A8\u6865\u63A5',
+          btnInstallInApp: '\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6',
+          inAppInstalled: '\u8F6F\u4EF6\u5185\u63D2\u4EF6\u5DF2\u5B89\u88C5',
+          inAppMissing: '\u8F6F\u4EF6\u5185\u63D2\u4EF6\u672A\u5B89\u88C5',
           btnTools: '\u67E5\u770B\u5DE5\u5177',
           btnUseInChat: '\u5728\u5BF9\u8BDD\u4E2D\u4F7F\u7528',
           btnEnable: '\u542F\u7528\u8FDE\u63A5',
@@ -8573,6 +9167,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           btnReconfigure: 'Reconfigure',
           btnProbe: 'Test Connection',
           btnStartBridge: 'Start Bridge',
+          btnInstallInApp: 'Install In-App Plugin',
+          inAppInstalled: 'In-App Plugin Installed',
+          inAppMissing: 'In-App Plugin Missing',
           btnTools: 'View Tools',
           btnUseInChat: 'Use in Chat',
           btnEnable: 'Enable',
@@ -9234,6 +9831,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         } else if (a.bridgeReady === false) {
           badgesHtml += '<span class="badge warn">' + esc(t('bridgeOffline')) + (a.bridgePort ? ' :' + esc(a.bridgePort) : '') + '</span>';
         }
+        if (a.inAppPluginSupported) {
+          badgesHtml += a.inAppPluginInstalled
+            ? '<span class="badge ok">' + esc(t('inAppInstalled')) + '</span>'
+            : '<span class="badge warn">' + esc(t('inAppMissing')) + '</span>';
+        }
 
         const detailText = a.appDetail || a.bridgeDetail || '';
         const pathHtml = detailText ? ('<div class="modal-path">' + esc(detailText) + '</div>') : '';
@@ -9253,6 +9855,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             + '</div>')
           : '';
         const canStartBridge = Boolean((a.bridgeManaged || a.id === 'creo') && a.bridgeReady === false);
+        const canInstallInApp = Boolean(a.inAppPluginSupported && (!a.inAppPluginInstalled || a.bridgeReady === false));
 
         let actionsHtml = '';
         if (on) {
@@ -9261,6 +9864,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           ];
           if (canStartBridge) {
             btns.push('<button type="button" class="btn" data-modal-action="start-bridge" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnStartBridge')) + '</button>');
+          }
+          if (canInstallInApp) {
+            btns.push('<button type="button" class="btn" data-modal-action="install-plugin" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnInstallInApp')) + '</button>');
           }
           btns.push('<button type="button" class="btn" data-modal-action="probe" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnProbe')) + '</button>');
           if (a.hostTransport !== 'http') {
@@ -9905,7 +10511,16 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               if (names.length > 0) {
                 toolsBySoftware[id] = names;
               }
-              toast(id + ' \u5DF2\u8FDE\u63A5 (' + names.length + ' ' + t('toolsUnit') + ')');
+              const pluginRes = res.data.inAppPluginResult;
+              const bridgeRes = res.data.bridgeResult;
+              if (pluginRes && pluginRes.message) {
+                bridgeFeedbackBySoftware[id] = { ok: Boolean(pluginRes.ok), message: pluginRes.message };
+                appendLog(id + ' \u8F6F\u4EF6\u5185\u63D2\u4EF6: ' + pluginRes.message);
+              } else if (bridgeRes && bridgeRes.message) {
+                bridgeFeedbackBySoftware[id] = { ok: Boolean(bridgeRes.ok), message: bridgeRes.message };
+                appendLog(id + ' \u6865\u63A5: ' + bridgeRes.message);
+              }
+              toast(id + ' \u5DF2\u8FDE\u63A5 (' + names.length + ' ' + t('toolsUnit') + ')' + (pluginRes && pluginRes.ok ? ' \xB7 \u5DF2\u81EA\u52A8\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6' : ''));
               appendLog(id + ' \u914D\u7F6E\u6210\u529F\uFF0C\u63A2\u6D4B\u5230 ' + names.length + ' \u4E2A MCP \u5DE5\u5177\u3002');
               await refreshStatus(true);
             }
@@ -9961,6 +10576,19 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             }
             toast(msg);
             appendLog(id + ' \u8DEF\u5F84\u4E0E\u6865\u63A5: ' + msg);
+          } else if (action === 'install-plugin') {
+            appendLog('\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6 ' + id + ' ...');
+            const res = await callTool('connector_install_in_app_plugin', { software_id: id });
+            const pluginRes = res.data && res.data.inAppPluginResult;
+            const msg = (pluginRes && pluginRes.message) || (res.data && (res.data.error || res.data.message)) || (res.isError ? '\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6\u5931\u8D25' : '\u8F6F\u4EF6\u5185\u63D2\u4EF6\u5DF2\u5B89\u88C5');
+            bridgeFeedbackBySoftware[id] = { ok: Boolean(pluginRes && pluginRes.ok), message: msg };
+            if (Array.isArray(res.data && res.data.adapters)) {
+              setState(res.data);
+            } else {
+              await refreshStatus(true);
+            }
+            toast(msg);
+            appendLog(id + ' \u8F6F\u4EF6\u5185\u63D2\u4EF6: ' + msg);
           } else if (action === 'start-bridge') {
             appendLog('\u542F\u52A8\u672C\u5730\u6865\u63A5 ' + id + ' ...');
             const res = await callTool('connector_start_bridge', { software_id: id });
@@ -10493,9 +11121,9 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   });
   server.requestTimeout = 0;
   server.headersTimeout = 0;
-  await new Promise((resolve3, reject) => {
+  await new Promise((resolve4, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve3());
+    server.listen(0, "127.0.0.1", () => resolve4());
   });
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
@@ -10506,7 +11134,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
     origin,
     url,
     token,
-    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
+    close: () => new Promise((resolve4, reject) => server.close((err) => err ? reject(err) : resolve4()))
   };
 }
 function escapeHtmlAttr(value) {
@@ -10820,6 +11448,23 @@ var ConnectorMcpServer = class {
         name: "connector_start_bridge",
         title: "Start Local Software Bridge",
         description: "Auto-discover or provision and silently start a managed local bridge service (such as Creo CREOSON on 127.0.0.1:9056).",
+        inputSchema: {
+          type: "object",
+          required: ["software_id"],
+          properties: {
+            software_id: {
+              type: "string",
+              enum: adapterIds,
+              description: "Canonical software adapter identifier."
+            }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "connector_install_in_app_plugin",
+        title: "Install In-App Software Plugin",
+        description: "Automatically install or repair the user-level in-app bridge plugin for Abaqus, Ansys Workbench, UG/Siemens NX, or Keysight ADS.",
         inputSchema: {
           type: "object",
           required: ["software_id"],
@@ -11203,7 +11848,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync11(record.command)) continue;
+        if (!allowed.has(record.id) || !existsSync12(record.command)) continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
         if (!includeDisabled && !enabled) continue;
@@ -11219,11 +11864,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync11(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync11(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync11(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync12(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync12(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync12(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync11(record.command)) continue;
+      if (!allowed.has(record.id) || !existsSync12(record.command)) continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
       if (existingHost && !existingEntry) continue;
@@ -11281,7 +11926,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync11(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync12(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -11443,7 +12088,15 @@ var ConnectorMcpServer = class {
         { command: outcome.record.command, args: outcome.record.args, cwd: outcome.record.cwd, env: outcome.record.env },
         outcome.probe.toolNames
       );
-      return jsonText({ ok: true, stages, record: outcome.record, probe: outcome.probe, ...hostSync ? { hostSync } : {} });
+      return jsonText({
+        ok: true,
+        stages,
+        record: outcome.record,
+        probe: outcome.probe,
+        ...outcome.bridgeResult ? { bridgeResult: outcome.bridgeResult } : {},
+        ...outcome.inAppPluginResult ? { inAppPluginResult: outcome.inAppPluginResult } : {},
+        ...hostSync ? { hostSync } : {}
+      });
     }
     if (name === "connector_toggle") {
       const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
@@ -11462,7 +12115,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync11(record.command)) {
+          if (!record || !existsSync12(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -11476,7 +12129,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync11(record.command)) {
+          if (!record || !existsSync12(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -11494,7 +12147,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync11(record.command)) {
+          if (!record || !existsSync12(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -11513,7 +12166,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync11(record.command)) {
+          if (!record || !existsSync12(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -11540,6 +12193,7 @@ var ConnectorMcpServer = class {
       }
       const id = softwareId;
       this.provisioner.stopBridge(id);
+      const inAppCleanup = await this.provisioner.uninstallAdapterInAppPlugin(id);
       if (this.isDshPrimary() && this.dshBridge) {
         const removed = await this.dshBridge.removeServer(id);
         if (!removed.ok) {
@@ -11555,14 +12209,24 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync11(targetConfigPath)) {
+        if (existsSync12(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
       this.provisioner.removeRecord(id);
       this.provisioner.removeProbeCache(id);
       const payload = await this.buildStatusPayload();
-      return jsonText({ ok: true, software_id: id, ...payload });
+      return jsonText({ ok: true, software_id: id, inAppCleanup, ...payload });
+    }
+    if (name === "connector_install_in_app_plugin") {
+      const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
+      if (!adapterById(softwareId) || !isAdapterInEdition(softwareId, this.config.edition)) {
+        return jsonText({ ok: false, error: `Software "${softwareId}" is not included in this edition.` }, true);
+      }
+      const id = softwareId;
+      const pluginResult = await this.provisioner.installAdapterInAppPlugin(id);
+      const payload = await this.buildStatusPayload();
+      return jsonText({ ok: pluginResult.ok, software_id: id, inAppPluginResult: pluginResult, ...payload }, !pluginResult.ok);
     }
     if (name === "connector_set_executable_path") {
       const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
@@ -11849,10 +12513,10 @@ var ConnectorMcpServer = class {
 // packages/mcp-server/src/sidecar-server.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { existsSync as existsSync12, readFileSync as readFileSync10 } from "node:fs";
+import { existsSync as existsSync13, readFileSync as readFileSync11 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
-import { homedir as homedir6 } from "node:os";
-import { join as join11 } from "node:path";
+import { homedir as homedir7 } from "node:os";
+import { join as join12 } from "node:path";
 var MAX_BODY_BYTES2 = 128 * 1024;
 var FALLBACK_PRELOAD_JS = [
   "(function(){",
@@ -11870,13 +12534,13 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 function loadOfficialPreloadJs(env) {
   const candidates = [
-    env.ANTIGRAVITY_APP_DATA_DIR ? join11(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
-    join11(homedir6(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
+    env.ANTIGRAVITY_APP_DATA_DIR ? join12(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
+    join12(homedir7(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
   ].filter(Boolean);
   for (const candidate of candidates) {
-    if (existsSync12(candidate)) {
+    if (existsSync13(candidate)) {
       try {
-        return readFileSync10(candidate, "utf8");
+        return readFileSync11(candidate, "utf8");
       } catch {
       }
     }
@@ -12033,16 +12697,16 @@ async function startSidecarServer(config, options = {}) {
       }
     })();
   });
-  await new Promise((resolve3, reject) => {
+  await new Promise((resolve4, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve3());
+    server.listen(port, host, () => resolve4());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     port: actualPort,
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
+    close: () => new Promise((resolve4, reject) => server.close((err) => err ? reject(err) : resolve4()))
   };
 }
 
@@ -12326,15 +12990,15 @@ async function startWizardServer(config, options = {}) {
   });
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 48760;
-  await new Promise((resolve3, reject) => {
+  await new Promise((resolve4, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve3());
+    server.listen(port, host, () => resolve4());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
+    close: () => new Promise((resolve4, reject) => server.close((err) => err ? reject(err) : resolve4()))
   };
 }
 
