@@ -1655,6 +1655,123 @@ function environmentCandidates(id, env) {
   const expanded = roots.flatMap((root) => root ? rule.relativePaths.map((rel) => win32.join(root, rel)) : []);
   return [...direct, ...expanded];
 }
+function creoParametricCandidatesFromRoot(root) {
+  const clean = root.replace(/[\\/]+$/u, "");
+  if (!clean)
+    return [];
+  const base = win32.basename(clean).toLowerCase();
+  const out = [];
+  if (base === "parametric.exe") {
+    out.push(clean);
+    return out;
+  }
+  if (base === "xtop.exe") {
+    const creoRoot = win32.dirname(win32.dirname(win32.dirname(win32.dirname(clean))));
+    out.push(win32.join(creoRoot, "Parametric", "bin", "parametric.exe"));
+    const creoRootDatecode = win32.dirname(creoRoot);
+    out.push(win32.join(creoRootDatecode, "Parametric", "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "common files") {
+    out.push(win32.join(win32.dirname(clean), "Parametric", "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "parametric") {
+    out.push(win32.join(clean, "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "bin") {
+    out.push(win32.join(clean, "parametric.exe"));
+    return out;
+  }
+  out.push(win32.join(clean, "Parametric", "bin", "parametric.exe"), win32.join(clean, "bin", "parametric.exe"), win32.join(clean, "parametric.exe"));
+  return out;
+}
+function parsePtcRegistryOutput(raw) {
+  const parametricSet = /* @__PURE__ */ new Set();
+  const commonSet = /* @__PURE__ */ new Set();
+  const rawPaths = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const match = /^\s*(InstallLocation|InstallDir|CommonFilesLocation|[0-9a-f]{16,}|\(Default\))\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/i.exec(line);
+    if (!match)
+      continue;
+    const key = match[1].toLowerCase();
+    const val = match[2].trim().replace(/^"+|"+$/g, "").replace(/[\\/]+$/u, "");
+    if (!val || !/^[a-z]:\\/i.test(val))
+      continue;
+    if (/\\program files\\common files\\ptc\\creo\\/i.test(val))
+      continue;
+    rawPaths.push(`${key}|${val}`);
+  }
+  rawPaths.sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
+  for (const entry of rawPaths) {
+    const sep = entry.indexOf("|");
+    const key = entry.slice(0, sep);
+    const val = entry.slice(sep + 1);
+    if (key === "commonfileslocation" || /\\common files$/i.test(val)) {
+      commonSet.add(val);
+      for (const p of creoParametricCandidatesFromRoot(val))
+        parametricSet.add(p);
+    } else {
+      for (const p of creoParametricCandidatesFromRoot(val))
+        parametricSet.add(p);
+      commonSet.add(win32.join(val, "Common Files"));
+      if (/\\parametric$/i.test(val)) {
+        commonSet.add(win32.join(win32.dirname(val), "Common Files"));
+      }
+    }
+  }
+  return {
+    parametricCandidates: [...parametricSet],
+    commonFilesCandidates: [...commonSet]
+  };
+}
+async function detectCreoFromWindowsRegistry(timeoutMs = 3e3) {
+  if (process.platform !== "win32") {
+    return { parametricCandidates: [], commonFilesCandidates: [] };
+  }
+  try {
+    const { stdout } = await execFileAsync("reg.exe", ["query", "HKLM\\SOFTWARE\\PTC", "/s"], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: timeoutMs,
+      maxBuffer: 2 * 1024 * 1024
+    });
+    return parsePtcRegistryOutput(stdout);
+  } catch {
+    return { parametricCandidates: [], commonFilesCandidates: [] };
+  }
+}
+async function detectRunningCreoExecutables(timeoutMs = 3e3) {
+  if (process.platform !== "win32")
+    return [];
+  try {
+    const { stdout } = await execFileAsync("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "Get-Process -Name parametric,xtop -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} } | Where-Object { $_ } | Select-Object -Unique"
+    ], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: timeoutMs
+    });
+    const out = [];
+    for (const line of stdout.split(/\r?\n/)) {
+      const p = line.trim();
+      if (!p)
+        continue;
+      out.push(p);
+      for (const derived of creoParametricCandidatesFromRoot(p)) {
+        if (!out.includes(derived))
+          out.push(derived);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 function standardWindowsCandidates(id, drives = defaultWindowsDrives()) {
   return drives.flatMap((drive) => {
     const programs = win32.join(drive, "Program Files");
@@ -1665,8 +1782,25 @@ function standardWindowsCandidates(id, drives = defaultWindowsDrives()) {
         return subdirectories(win32.join(programs, "Dassault Systemes")).map((root) => win32.join(root, "win_b64", "code", "bin", "CNEXT.exe"));
       case "nx":
         return subdirectories(win32.join(programs, "Siemens")).map((root) => win32.join(root, "NXBIN", "ugraf.exe"));
-      case "creo":
-        return [win32.join(programs, "PTC"), win32.join(drive, "PTC")].flatMap(subdirectories).sort((a, b) => b.localeCompare(a, void 0, { numeric: true })).map((root) => win32.join(root, "Parametric", "bin", "parametric.exe"));
+      case "creo": {
+        const ptcParents = [
+          win32.join(programs, "PTC"),
+          win32.join(drive, "PTC"),
+          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].map((folder) => win32.join(drive, folder, "PTC"))
+        ];
+        const directCreoRoots = [
+          ...subdirectories(drive).filter((dir) => /creo|ptc/i.test(win32.basename(dir))),
+          ...subdirectories(programs).filter((dir) => /creo/i.test(win32.basename(dir))),
+          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].flatMap((folder) => subdirectories(win32.join(drive, folder))).filter((dir) => /creo|ptc/i.test(win32.basename(dir)))
+        ];
+        const firstLevel = [...ptcParents.flatMap(subdirectories), ...directCreoRoots];
+        const secondLevel = firstLevel.flatMap((dir) => subdirectories(dir).filter((sub) => /creo/i.test(win32.basename(sub))));
+        const allRoots = [.../* @__PURE__ */ new Set([...firstLevel, ...secondLevel])].sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
+        return allRoots.flatMap((root) => [
+          win32.join(root, "Parametric", "bin", "parametric.exe"),
+          win32.join(root, "bin", "parametric.exe")
+        ]);
+      }
       case "inventor":
         return subdirectories(win32.join(programs, "Autodesk")).filter((dir) => /inventor/i.test(dir)).map((root) => win32.join(root, "Bin", "Inventor.exe"));
       case "autocad":
@@ -1765,7 +1899,19 @@ var PATH_COMMANDS = {
 };
 async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   if (explicitPath) {
-    return { installed: isFile(explicitPath), detail: explicitPath };
+    const trimmed = explicitPath.trim().replace(/^"+|"+$/g, "");
+    if (isFile(trimmed)) {
+      return { installed: true, detail: trimmed };
+    }
+    if (id === "creo" && trimmed) {
+      const resolved = creoParametricCandidatesFromRoot(trimmed).find(isFile);
+      if (resolved)
+        return { installed: true, detail: resolved };
+      if (existsSync(win32.join(trimmed, "x86e_win64", "obj", "pro_comm_msg.exe"))) {
+        return { installed: true, detail: trimmed };
+      }
+    }
+    return { installed: false, detail: trimmed };
   }
   const candidates = environmentCandidates(id, process.env);
   const command = PATH_COMMANDS[id];
@@ -1780,6 +1926,13 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   } catch {
   }
   if (process.platform === "win32") {
+    if (id === "creo") {
+      const [regInfo, running] = await Promise.all([
+        detectCreoFromWindowsRegistry(Math.min(timeoutMs, 3e3)),
+        detectRunningCreoExecutables(Math.min(timeoutMs, 3e3))
+      ]);
+      candidates.push(...running, ...regInfo.parametricCandidates);
+    }
     candidates.push(...standardWindowsCandidates(id));
   }
   const matched = candidates.find(isFile);
@@ -3253,25 +3406,52 @@ function isDirectory(p) {
     return false;
   }
 }
+function resolveCreoCommonNativeLayout(dir) {
+  if (!dir || !isDirectory(dir))
+    return void 0;
+  const directExe = join5(dir, "x86e_win64", "obj", "pro_comm_msg.exe");
+  if (existsSync5(directExe)) {
+    return {
+      baseDir: dir,
+      proCommMsgExe: directExe,
+      nativeLib: join5(dir, "x86e_win64", "lib"),
+      nativeObj: join5(dir, "x86e_win64", "obj")
+    };
+  }
+  for (const child of safeReaddir(dir).sort((a, b) => b.localeCompare(a, void 0, { numeric: true }))) {
+    const sub = join5(dir, child);
+    const nestedExe = join5(sub, "x86e_win64", "obj", "pro_comm_msg.exe");
+    if (existsSync5(nestedExe)) {
+      return {
+        baseDir: sub,
+        proCommMsgExe: nestedExe,
+        nativeLib: join5(sub, "x86e_win64", "lib"),
+        nativeObj: join5(sub, "x86e_win64", "obj")
+      };
+    }
+  }
+  return void 0;
+}
 function isValidCreoCommonDir(dir) {
   if (!dir || !isDirectory(dir))
     return false;
-  return existsSync5(join5(dir, "x86e_win64", "obj", "pro_comm_msg.exe")) || existsSync5(join5(dir, "text"));
+  return Boolean(resolveCreoCommonNativeLayout(dir)) || existsSync5(join5(dir, "text"));
 }
-function discoverCreoCommonFiles(creoExecutable, env = process.env) {
-  for (const key of ["CREO_COMMON_FILES", "PROE_COMMON", "PRO_DIRECTORY"]) {
-    const raw = env[key]?.trim();
-    if (!raw)
-      continue;
-    if (isValidCreoCommonDir(raw))
-      return raw;
-    const nested = join5(raw, "Common Files");
+function discoverCreoCommonFiles(creoExecutable, env = process.env, extraCandidates = []) {
+  const tryRoot = (raw) => {
+    const trimmed = raw?.trim().replace(/^"+|"+$/g, "");
+    if (!trimmed)
+      return void 0;
+    if (isValidCreoCommonDir(trimmed)) {
+      if (basename(trimmed).toLowerCase() === "common files" || Boolean(resolveCreoCommonNativeLayout(trimmed))) {
+        return trimmed;
+      }
+    }
+    const nested = join5(trimmed, "Common Files");
     if (isValidCreoCommonDir(nested))
       return nested;
-  }
-  if (creoExecutable) {
-    let cur = dirname6(creoExecutable);
-    for (let depth = 0; depth < 5; depth += 1) {
+    let cur = isDirectory(trimmed) ? trimmed : dirname6(trimmed);
+    for (let depth = 0; depth < 6; depth += 1) {
       if (basename(cur).toLowerCase() === "common files" && isValidCreoCommonDir(cur)) {
         return cur;
       }
@@ -3283,6 +3463,20 @@ function discoverCreoCommonFiles(creoExecutable, env = process.env) {
         break;
       cur = parent;
     }
+    return void 0;
+  };
+  for (const key of ["CREO_COMMON_FILES", "PROE_COMMON", "PRO_DIRECTORY", "CREO_ROOT", "PTC_CREO_ROOT"]) {
+    const hit = tryRoot(env[key]);
+    if (hit)
+      return hit;
+  }
+  const fromExe = tryRoot(creoExecutable);
+  if (fromExe)
+    return fromExe;
+  for (const extra of extraCandidates) {
+    const hit = tryRoot(extra);
+    if (hit)
+      return hit;
   }
   return void 0;
 }
@@ -3310,17 +3504,21 @@ function discoverPfcAsyncJar(creoCommonDir, options) {
   if (explicit && existsSync5(explicit))
     return explicit;
   if (creoCommonDir) {
-    const standard = join5(creoCommonDir, "text", "java", "pfcasync.jar");
-    if (existsSync5(standard))
-      return standard;
-    const otkJavaDir = join5(creoCommonDir, "otk", "otk_java");
-    for (const child of safeReaddir(otkJavaDir)) {
-      const candidate = join5(otkJavaDir, child, "pfcasync.jar");
-      if (existsSync5(candidate))
-        return candidate;
-      const nested = join5(otkJavaDir, child, "text", "java", "pfcasync.jar");
-      if (existsSync5(nested))
-        return nested;
+    const layout = resolveCreoCommonNativeLayout(creoCommonDir);
+    const searchBases = layout && layout.baseDir !== creoCommonDir ? [creoCommonDir, layout.baseDir] : [creoCommonDir];
+    for (const base of searchBases) {
+      const standard = join5(base, "text", "java", "pfcasync.jar");
+      if (existsSync5(standard))
+        return standard;
+      const otkJavaDir = join5(base, "otk", "otk_java");
+      for (const child of safeReaddir(otkJavaDir)) {
+        const candidate = join5(otkJavaDir, child, "pfcasync.jar");
+        if (existsSync5(candidate))
+          return candidate;
+        const nested = join5(otkJavaDir, child, "text", "java", "pfcasync.jar");
+        if (existsSync5(nested))
+          return nested;
+      }
     }
   }
   const cached = join5(resolveCreosonHomeDir(options.homeDir), "pfcasync.jar");
@@ -3526,7 +3724,18 @@ async function ensureCreosonRunning(options) {
   const pidFile = join5(creosonHome, "creoson.pid");
   const logFile = join5(creosonHome, "creoson.log");
   const alreadyOpen = await probePort(port);
-  const creoCommonDir = discoverCreoCommonFiles(options.creoExecutable, env);
+  let creoCommonDir = discoverCreoCommonFiles(options.creoExecutable, env);
+  if (!creoCommonDir && options.includeDefaultCodeRoots !== false) {
+    const [regInfo, running] = await Promise.all([
+      detectCreoFromWindowsRegistry(3e3),
+      detectRunningCreoExecutables(3e3)
+    ]);
+    creoCommonDir = discoverCreoCommonFiles(options.creoExecutable, env, [
+      ...running,
+      ...regInfo.commonFilesCandidates,
+      ...regInfo.parametricCandidates
+    ]);
+  }
   const pfcAsyncJar = discoverPfcAsyncJar(creoCommonDir, {
     homeDir: options.homeDir,
     hubRoots: options.hubRoots,
@@ -3539,31 +3748,27 @@ async function ensureCreosonRunning(options) {
     includeDefaultCodeRoots: options.includeDefaultCodeRoots,
     env
   });
+  const nativeLayout = creoCommonDir ? resolveCreoCommonNativeLayout(creoCommonDir) : void 0;
   if (alreadyOpen) {
-    if (creoCommonDir && pfcAsyncJar && runtime) {
-      const proCommMsgExe2 = join5(creoCommonDir, "x86e_win64", "obj", "pro_comm_msg.exe");
-      const nativeLib2 = join5(creoCommonDir, "x86e_win64", "lib");
-      const nativeObj2 = join5(creoCommonDir, "x86e_win64", "obj");
-      if (existsSync5(proCommMsgExe2)) {
-        const cfg2 = {
-          version: 1,
-          port,
-          creosonDir: runtime.creosonDir,
-          javaExe: runtime.javaExe,
-          mainClass: runtime.hasLoopbackClass && port === 9056 ? "LoopbackCreoson" : "com.simplifiedlogic.nitro.jshell.MainServer",
-          classpath: buildCreosonClasspath(runtime.creosonDir, pfcAsyncJar),
-          creoCommonDir,
-          proCommMsgExe: proCommMsgExe2,
-          pathPrepend: [nativeLib2, nativeObj2],
-          pfcAsyncJar,
-          pidFile,
-          logFile,
-          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-        };
-        mkdirSync2(creosonHome, { recursive: true });
-        writeFileSync2(configPath, `${JSON.stringify(cfg2, null, 2)}
+    if (creoCommonDir && nativeLayout && pfcAsyncJar && runtime) {
+      const cfg2 = {
+        version: 1,
+        port,
+        creosonDir: runtime.creosonDir,
+        javaExe: runtime.javaExe,
+        mainClass: runtime.hasLoopbackClass && port === 9056 ? "LoopbackCreoson" : "com.simplifiedlogic.nitro.jshell.MainServer",
+        classpath: buildCreosonClasspath(runtime.creosonDir, pfcAsyncJar),
+        creoCommonDir,
+        proCommMsgExe: nativeLayout.proCommMsgExe,
+        pathPrepend: [nativeLayout.nativeLib, nativeLayout.nativeObj],
+        pfcAsyncJar,
+        pidFile,
+        logFile,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      mkdirSync2(creosonHome, { recursive: true });
+      writeFileSync2(configPath, `${JSON.stringify(cfg2, null, 2)}
 `, "utf8");
-      }
     }
     return {
       ok: true,
@@ -3584,22 +3789,20 @@ async function ensureCreosonRunning(options) {
       ready: false,
       port,
       code: "creo-not-found",
-      message: "\u672A\u627E\u5230 PTC Creo \u7684 Common Files \u76EE\u5F55\uFF0C\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 Creo Parametric \u6216\u8BBE\u7F6E CREO_COMMON_FILES \u73AF\u5883\u53D8\u91CF\u3002"
+      message: "\u672A\u81EA\u52A8\u627E\u5230 PTC Creo \u7684\u5B89\u88C5\u76EE\u5F55\u6216 Common Files \u76EE\u5F55\u3002\u8BF7\u5728\u4E0B\u65B9\u586B\u5165 Creo \u5B89\u88C5\u8DEF\u5F84\uFF08\u5982 D:\\PTC\\Creo 10.0.0.0\uFF09\u540E\u70B9\u300C\u4FDD\u5B58\u8DEF\u5F84\u5E76\u542F\u52A8\u300D\uFF0C\u6216\u5148\u6253\u5F00 Creo \u518D\u91CD\u8BD5\u3002"
     };
   }
-  const proCommMsgExe = join5(creoCommonDir, "x86e_win64", "obj", "pro_comm_msg.exe");
-  const nativeLib = join5(creoCommonDir, "x86e_win64", "lib");
-  const nativeObj = join5(creoCommonDir, "x86e_win64", "obj");
-  if (!existsSync5(proCommMsgExe)) {
+  if (!nativeLayout) {
     return {
       ok: false,
       ready: false,
       port,
       creoCommonDir,
       code: "pro-comm-missing",
-      message: `\u5728 Creo Common Files \u4E0B\u672A\u627E\u5230 pro_comm_msg.exe\uFF1A${proCommMsgExe}`
+      message: `\u5728 Creo Common Files (${creoCommonDir}) \u4E0B\u672A\u627E\u5230 x86e_win64\\obj\\pro_comm_msg.exe\u3002`
     };
   }
+  const { proCommMsgExe, nativeLib, nativeObj } = nativeLayout;
   if (!pfcAsyncJar) {
     return {
       ok: false,
@@ -5327,14 +5530,52 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   config;
   registryPath;
   probeCachePath;
+  settingsPath;
   sourcesDir;
   runtimesDir;
   constructor(config) {
     this.config = config;
     this.registryPath = join10(config.homeDir, "provisioned.json");
     this.probeCachePath = join10(config.homeDir, "host-probe-cache.json");
+    this.settingsPath = join10(config.homeDir, "settings.json");
     this.sourcesDir = join10(config.homeDir, "sources");
     this.runtimesDir = join10(config.homeDir, "runtimes");
+  }
+  readUserSettings() {
+    if (!existsSync10(this.settingsPath))
+      return { executablePaths: {} };
+    try {
+      const parsed = JSON.parse(readFileSync9(this.settingsPath, "utf8"));
+      if (parsed && typeof parsed === "object" && parsed.executablePaths && typeof parsed.executablePaths === "object" && !Array.isArray(parsed.executablePaths)) {
+        const cleaned = {};
+        for (const [k, v] of Object.entries(parsed.executablePaths)) {
+          if (typeof v === "string" && v.trim())
+            cleaned[k] = v.trim();
+        }
+        return { executablePaths: cleaned };
+      }
+    } catch {
+    }
+    return { executablePaths: {} };
+  }
+  getExecutablePath(id) {
+    const fromConfig = this.config.executablePaths?.[id]?.trim();
+    if (fromConfig)
+      return fromConfig;
+    return this.readUserSettings().executablePaths[id];
+  }
+  setExecutablePath(id, rawPath) {
+    const current = this.readUserSettings();
+    const trimmed = rawPath.trim().replace(/^"+|"+$/g, "");
+    if (!trimmed) {
+      delete current.executablePaths[id];
+    } else {
+      current.executablePaths[id] = trimmed;
+    }
+    mkdirSync7(dirname11(this.settingsPath), { recursive: true });
+    writeFileSync7(this.settingsPath, `${JSON.stringify(current, null, 2)}
+`, "utf8");
+    return { saved: true, ...trimmed ? { path: trimmed } : {} };
   }
   static launchSignature(launch) {
     return JSON.stringify([launch.command, launch.args]);
@@ -5412,7 +5653,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const spec = adapterById(id);
     if (!spec)
       throw new Error(`Unknown software adapter: ${id}`);
-    const app = await detectSoftwareExecutable(id, this.config.executablePaths?.[id]);
+    const app = await detectSoftwareExecutable(id, this.getExecutablePath(id));
     const registry = this.readRegistry();
     const record = registry[id];
     const provisioned = Boolean(record && existsSync10(record.command));
@@ -5530,7 +5771,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       };
     }
     const spec = adapterById(id);
-    const detected = await detectSoftwareExecutable(id, this.config.executablePaths?.[id]);
+    const detected = await detectSoftwareExecutable(id, this.getExecutablePath(id));
     return ensureCreosonRunning({
       homeDir: this.config.homeDir,
       creoExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
@@ -5585,7 +5826,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!runtime.ok) {
       return { ok: false, id, stage: "runtime", code: runtime.code, detail: runtime.detail };
     }
-    const detected = await detectSoftwareExecutable(id, this.config.executablePaths?.[id]);
+    const detected = await detectSoftwareExecutable(id, this.getExecutablePath(id));
     const runtimeConfigPath = spec.requiresBridgeTokenConfig ? ensureAdsBridgeConfig(runtime.runtimeDir, this.config.homeDir) : void 0;
     const envCtx = {
       homeDir: this.config.homeDir,
@@ -5928,7 +6169,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.1.13";
+var CONNECTOR_VERSION = "1.1.14";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -9001,6 +9242,16 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const bridgeFeedbackHtml = brFb
           ? ('<div class="lic-feedback show ' + (brFb.ok ? 'ok' : 'err') + '" style="margin-bottom:12px">' + esc(brFb.message) + '</div>')
           : '';
+        const showCustomPathBox = Boolean(
+          (a.bridgeManaged || a.id === 'creo')
+          && (!a.appInstalled || (brFb && !brFb.ok && /Common Files|\u672A\u81EA\u52A8\u627E\u5230|\u672A\u627E\u5230/i.test(brFb.message))),
+        );
+        const customPathHtml = showCustomPathBox
+          ? ('<div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">'
+            + '<input id="modalCustomPathInput" class="input" type="text" style="flex:1;min-width:0" placeholder="' + esc(isZh ? '\u7C98\u8D34 Creo \u5B89\u88C5\u76EE\u5F55\u6216 Common Files \u8DEF\u5F84\uFF08\u5982 D:\\PTC\\Creo 10.0.0.0\uFF09' : 'Paste Creo install folder or Common Files path (e.g. D:\\PTC\\Creo 10.0.0.0)') + '" value="' + esc(a.appInstalled && a.appDetail ? a.appDetail : '') + '" />'
+            + '<button type="button" class="btn primary" data-modal-action="save-path" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(isZh ? '\u4FDD\u5B58\u5E76\u542F\u52A8' : 'Save & Start') + '</button>'
+            + '</div>')
+          : '';
         const canStartBridge = Boolean((a.bridgeManaged || a.id === 'creo') && a.bridgeReady === false);
 
         let actionsHtml = '';
@@ -9058,6 +9309,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           pathHtml,
           prereqHtml,
           bridgeFeedbackHtml,
+          customPathHtml,
           '<div class="modal-actions">' + actionsHtml + '</div>',
           toolsHtml,
         ].join('');
@@ -9690,6 +9942,25 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               toast(t('uninstalledToast'));
               appendLog(id + ' \u5DF2\u4ECE\u5BBF\u4E3B\u4E0E\u672C\u5730\u6CE8\u518C\u8868\u79FB\u9664\u3002');
             }
+          } else if (action === 'save-path') {
+            const pathInput = document.getElementById('modalCustomPathInput');
+            const customPath = pathInput ? String(pathInput.value || '').trim() : '';
+            if (!customPath) {
+              toast(isZh ? '\u8BF7\u5148\u7C98\u8D34 Creo \u5B89\u88C5\u76EE\u5F55\u6216 Common Files \u8DEF\u5F84' : 'Please enter a Creo install path first');
+              return;
+            }
+            appendLog('\u4FDD\u5B58\u81EA\u5B9A\u4E49\u8DEF\u5F84 ' + id + ': ' + customPath);
+            const res = await callTool('connector_set_executable_path', { software_id: id, path: customPath, start_bridge: true });
+            const bridge = res.data && res.data.bridge;
+            const msg = (bridge && bridge.message) || (res.data && (res.data.error || res.data.message)) || (isZh ? '\u8DEF\u5F84\u5DF2\u4FDD\u5B58' : 'Path saved');
+            bridgeFeedbackBySoftware[id] = { ok: Boolean(res.data && res.data.ok), message: msg };
+            if (Array.isArray(res.data && res.data.adapters)) {
+              setState(res.data);
+            } else {
+              await refreshStatus(true);
+            }
+            toast(msg);
+            appendLog(id + ' \u8DEF\u5F84\u4E0E\u6865\u63A5: ' + msg);
           } else if (action === 'start-bridge') {
             appendLog('\u542F\u52A8\u672C\u5730\u6865\u63A5 ' + id + ' ...');
             const res = await callTool('connector_start_bridge', { software_id: id });
@@ -10563,6 +10834,31 @@ var ConnectorMcpServer = class {
         }
       },
       {
+        name: "connector_set_executable_path",
+        title: "Set Custom Software Install Path",
+        description: "Save a custom local installation directory or executable path for an engineering software adapter (e.g. Creo Parametric root or Common Files folder) and optionally start its managed bridge.",
+        inputSchema: {
+          type: "object",
+          required: ["software_id", "path"],
+          properties: {
+            software_id: {
+              type: "string",
+              enum: adapterIds,
+              description: "Canonical software adapter identifier."
+            },
+            path: {
+              type: "string",
+              description: "Local installation directory or executable path (empty string clears override)."
+            },
+            start_bridge: {
+              type: "boolean",
+              description: "When true and software_id has a managed bridge (such as Creo), immediately start the bridge after saving."
+            }
+          },
+          additionalProperties: false
+        }
+      },
+      {
         name: "connector_toggle",
         title: "Toggle Software Connection",
         description: "Enable or disable an engineering software MCP connection in ChatGPT Desktop (~/.codex/config.toml).",
@@ -11267,6 +11563,19 @@ var ConnectorMcpServer = class {
       this.provisioner.removeProbeCache(id);
       const payload = await this.buildStatusPayload();
       return jsonText({ ok: true, software_id: id, ...payload });
+    }
+    if (name === "connector_set_executable_path") {
+      const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
+      if (!adapterById(softwareId) || !isAdapterInEdition(softwareId, this.config.edition)) {
+        return jsonText({ ok: false, error: `Software "${softwareId}" is not included in this edition.` }, true);
+      }
+      const id = softwareId;
+      const rawPath = typeof rawArgs.path === "string" ? rawArgs.path : "";
+      const saved = this.provisioner.setExecutablePath(id, rawPath);
+      const bridge = rawArgs.start_bridge === true && id === "creo" ? await this.provisioner.startBridge(id) : void 0;
+      const payload = await this.buildStatusPayload();
+      const ok = bridge ? bridge.ok : true;
+      return jsonText({ ok, software_id: id, ...saved, ...bridge ? { bridge } : {}, ...payload }, !ok);
     }
     if (name === "connector_start_bridge") {
       const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";

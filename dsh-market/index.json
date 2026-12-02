@@ -96,26 +96,10 @@
       },
       "versions": [
         {
-          "version": "1.1.13",
-          "publishTimestamp": 1796197527,
+          "version": "1.1.14",
+          "publishTimestamp": 1796198735,
           "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "30dcc56257b71b216807c13dee79e38243af6a0e",
-            "path": "dsh-market/packages/engiaxis-connector-cad"
-          },
-          "engines": {
-            "dsh": ">=0.2.0-0"
-          }
-        },
-        {
-          "version": "1.1.12",
-          "publishTimestamp": 1796186639,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "3d956000cb66e31e349302aa0726ea6cfbb3055d",
-            "path": "dsh-market/packages/engiaxis-connector-cad"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0-0"
@@ -150,26 +134,10 @@
       },
       "versions": [
         {
-          "version": "1.1.13",
-          "publishTimestamp": 1796197527,
+          "version": "1.1.14",
+          "publishTimestamp": 1796198735,
           "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "30dcc56257b71b216807c13dee79e38243af6a0e",
-            "path": "dsh-market/packages/engiaxis-connector-cae"
-          },
-          "engines": {
-            "dsh": ">=0.2.0-0"
-          }
-        },
-        {
-          "version": "1.1.12",
-          "publishTimestamp": 1796186639,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "3d956000cb66e31e349302aa0726ea6cfbb3055d",
-            "path": "dsh-market/packages/engiaxis-connector-cae"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0-0"
@@ -204,26 +172,10 @@
       },
       "versions": [
         {
-          "version": "1.1.13",
-          "publishTimestamp": 1796197527,
+          "version": "1.1.14",
+          "publishTimestamp": 1796198735,
           "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "30dcc56257b71b216807c13dee79e38243af6a0e",
-            "path": "dsh-market/packages/engiaxis-connector-eda"
-          },
-          "engines": {
-            "dsh": ">=0.2.0-0"
-          }
-        },
-        {
-          "version": "1.1.12",
-          "publishTimestamp": 1796186639,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "3d956000cb66e31e349302aa0726ea6cfbb3055d",
-            "path": "dsh-market/packages/engiaxis-connector-eda"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0-0"
@@ -260,26 +212,10 @@
       },
       "versions": [
         {
-          "version": "1.1.13",
-          "publishTimestamp": 1796197527,
+          "version": "1.1.14",
+          "publishTimestamp": 1796198735,
           "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "30dcc56257b71b216807c13dee79e38243af6a0e",
-            "path": "dsh-market/packages/engiaxis-connector-suite"
-          },
-          "engines": {
-            "dsh": ">=0.2.0-0"
-          }
-        },
-        {
-          "version": "1.1.12",
-          "publishTimestamp": 1796186639,
-          "source": {
-            "type": "git",
-            "url": "https://github.com/Cai-aa/EngiAxis-Connector",
-            "commit": "3d956000cb66e31e349302aa0726ea6cfbb3055d",
-            "path": "dsh-market/packages/engiaxis-connector-suite"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0-0"
