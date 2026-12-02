@@ -1,7 +1,7 @@
 ====================================================================
 EngiAxis Connector — CAD Edition
 EngiAxis 工程连接器 · CAD 版
-SKU: EA-CONN-CAD | Version: v1.1.10 | Target: dsh-bundle
+SKU: EA-CONN-CAD | Version: v1.1.11 | Target: dsh-bundle
 ====================================================================
 
 Included Engineering Software Adapters:

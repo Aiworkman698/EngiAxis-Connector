@@ -2448,6 +2448,389 @@ function saveStoredLicenseKey(homeDir, licenseKey) {
   return filePath;
 }
 
+// packages/core/dist/http-proxy.js
+import { execFile as execFile2, execFileSync as execFileSync2 } from "node:child_process";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { connect as tlsConnect } from "node:tls";
+function shouldBypassProxy(hostname3, bypassList) {
+  const host = hostname3.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host)
+    return true;
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1")
+    return true;
+  if (!bypassList)
+    return false;
+  const entries = bypassList.split(/[;,\s]+/u).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  for (const raw of entries) {
+    if (raw === "*")
+      return true;
+    if (raw === "<local>") {
+      if (!host.includes("."))
+        return true;
+      continue;
+    }
+    const pattern = raw.replace(/^\*\./, ".").replace(/:\d+$/, "");
+    if (pattern.startsWith(".")) {
+      const bare = pattern.slice(1);
+      if (host === bare || host.endsWith(pattern))
+        return true;
+    } else if (host === pattern || host.endsWith(`.${pattern}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+function parseWindowsProxyServer(raw, protocol) {
+  const trimmed = raw.trim();
+  if (!trimmed)
+    return void 0;
+  const normalize = (value, defaultScheme = "http") => {
+    const v = value.trim();
+    if (!v)
+      return void 0;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v))
+      return v;
+    return `${defaultScheme}://${v}`;
+  };
+  if (trimmed.includes("=")) {
+    const map = /* @__PURE__ */ new Map();
+    for (const part of trimmed.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0)
+        continue;
+      const key = part.slice(0, eq).trim().toLowerCase();
+      const val = part.slice(eq + 1).trim();
+      if (key && val)
+        map.set(key, val);
+    }
+    const preferredKey = protocol === "https:" ? "https" : "http";
+    const preferred = map.get(preferredKey) ?? map.get("http");
+    if (preferred)
+      return normalize(preferred, "http");
+    const socks = map.get("socks") ?? map.get("socks5");
+    if (socks)
+      return normalize(socks, "socks5");
+    return void 0;
+  }
+  return normalize(trimmed, "http");
+}
+function readWindowsProxySettings() {
+  if (process.platform !== "win32")
+    return void 0;
+  try {
+    const out = execFileSync2("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], {
+      encoding: "utf8",
+      timeout: 2500,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    const enableMatch = /^\s*ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/im.exec(out);
+    const enabled = enableMatch ? Number.parseInt(enableMatch[1], 16) !== 0 : false;
+    if (!enabled)
+      return { enabled: false };
+    const serverMatch = /^\s*ProxyServer\s+REG_\w+\s+([^\r\n]+)/im.exec(out);
+    const overrideMatch = /^\s*ProxyOverride\s+REG_\w+\s+([^\r\n]+)/im.exec(out);
+    return {
+      enabled: true,
+      server: serverMatch?.[1]?.trim(),
+      override: overrideMatch?.[1]?.trim()
+    };
+  } catch {
+    return void 0;
+  }
+}
+function detectSystemProxyUrl(targetUrl, env = process.env, winProxyOverride) {
+  let parsed;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return void 0;
+  }
+  const protocol = parsed.protocol === "http:" ? "http:" : "https:";
+  const noProxy = env.NO_PROXY ?? env.no_proxy;
+  if (shouldBypassProxy(parsed.hostname, noProxy))
+    return void 0;
+  const envCandidates = protocol === "https:" ? [env.HTTPS_PROXY, env.https_proxy, env.ALL_PROXY, env.all_proxy, env.HTTP_PROXY, env.http_proxy] : [env.HTTP_PROXY, env.http_proxy, env.ALL_PROXY, env.all_proxy];
+  for (const candidate of envCandidates) {
+    const val = candidate?.trim();
+    if (val) {
+      return /^[a-z][a-z0-9+.-]*:\/\//i.test(val) ? val : `http://${val}`;
+    }
+  }
+  const winSettings = winProxyOverride ?? readWindowsProxySettings();
+  if (winSettings?.enabled && winSettings.server) {
+    if (shouldBypassProxy(parsed.hostname, winSettings.override))
+      return void 0;
+    return parseWindowsProxyServer(winSettings.server, protocol);
+  }
+  return void 0;
+}
+function buildProxyAuthHeader(proxyUrl) {
+  if (!proxyUrl.username && !proxyUrl.password)
+    return void 0;
+  const creds = `${decodeURIComponent(proxyUrl.username)}:${decodeURIComponent(proxyUrl.password)}`;
+  return `Basic ${Buffer.from(creds, "utf8").toString("base64")}`;
+}
+function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
+  const timeoutMs = options.timeoutMs ?? 15e3;
+  const method = options.method ?? "GET";
+  const target = new URL(targetUrl);
+  const proxy = new URL(proxyUrlRaw);
+  if (proxy.protocol !== "http:" && proxy.protocol !== "https:") {
+    return Promise.reject(new Error(`Unsupported proxy protocol for HTTP CONNECT: ${proxy.protocol}`));
+  }
+  const proxyPort = proxy.port ? Number(proxy.port) : proxy.protocol === "https:" ? 443 : 80;
+  const proxyAuth = buildProxyAuthHeader(proxy);
+  const bodyBuf = options.body !== void 0 ? Buffer.from(options.body, "utf8") : void 0;
+  const reqHeaders = { ...options.headers ?? {} };
+  if (bodyBuf !== void 0 && !Object.keys(reqHeaders).some((k) => k.toLowerCase() === "content-length")) {
+    reqHeaders["content-length"] = String(bodyBuf.byteLength);
+  }
+  if (target.protocol === "http:") {
+    return new Promise((resolve3, reject) => {
+      const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
+      const headers = {
+        ...reqHeaders,
+        host: target.host,
+        ...proxyAuth ? { "proxy-authorization": proxyAuth } : {}
+      };
+      const req = requestFn({
+        host: proxy.hostname,
+        port: proxyPort,
+        method,
+        path: target.toString(),
+        headers,
+        timeout: timeoutMs
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          resolve3({
+            ok: status >= 200 && status < 300,
+            status,
+            text: Buffer.concat(chunks).toString("utf8"),
+            transport: "http-proxy"
+          });
+        });
+        res.on("error", reject);
+      });
+      req.on("timeout", () => req.destroy(new Error(`Proxy HTTP request timed out after ${timeoutMs}ms`)));
+      req.on("error", reject);
+      if (bodyBuf)
+        req.write(bodyBuf);
+      req.end();
+    });
+  }
+  const targetPort = target.port ? Number(target.port) : 443;
+  return new Promise((resolve3, reject) => {
+    let settled = false;
+    const done = (err, res) => {
+      if (settled)
+        return;
+      settled = true;
+      clearTimeout(timer);
+      if (err)
+        reject(err);
+      else
+        resolve3(res);
+    };
+    const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
+    const connectReq = connectReqFn({
+      host: proxy.hostname,
+      port: proxyPort,
+      method: "CONNECT",
+      path: `${target.hostname}:${targetPort}`,
+      headers: {
+        host: `${target.hostname}:${targetPort}`,
+        ...proxyAuth ? { "proxy-authorization": proxyAuth } : {}
+      }
+    });
+    const timer = setTimeout(() => {
+      connectReq.destroy();
+      done(new Error(`Proxy CONNECT timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    connectReq.on("error", (err) => done(err));
+    connectReq.on("connect", (connectRes, socket, head) => {
+      if (connectRes.statusCode !== 200) {
+        socket.destroy();
+        done(new Error(`Proxy CONNECT rejected with HTTP ${connectRes.statusCode ?? 0}`));
+        return;
+      }
+      if (head.length > 0)
+        socket.unshift(head);
+      const tlsSocket = tlsConnect({
+        socket,
+        servername: target.hostname
+      });
+      tlsSocket.on("error", (err) => done(err));
+      const innerReq = httpsRequest({
+        host: target.hostname,
+        port: targetPort,
+        method,
+        path: `${target.pathname}${target.search}`,
+        headers: {
+          ...reqHeaders,
+          host: target.host,
+          connection: "close"
+        },
+        createConnection: () => tlsSocket
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const status = res.statusCode ?? 0;
+          done(null, {
+            ok: status >= 200 && status < 300,
+            status,
+            text: Buffer.concat(chunks).toString("utf8"),
+            transport: "http-proxy"
+          });
+        });
+        res.on("error", (err) => done(err));
+      });
+      innerReq.on("error", (err) => done(err));
+      if (bodyBuf)
+        innerReq.write(bodyBuf);
+      innerReq.end();
+    });
+    connectReq.end();
+  });
+}
+function requestViaWindowsWinInet(targetUrl, options = {}) {
+  const timeoutMs = options.timeoutMs ?? 15e3;
+  const method = options.method ?? "GET";
+  const headersJson = JSON.stringify(options.headers ?? {});
+  const psScript = [
+    '$ErrorActionPreference = "Stop"',
+    "[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 3072",
+    "$req = [System.Net.HttpWebRequest]::Create($env:EA_REQ_URL)",
+    "$req.Method = $env:EA_REQ_METHOD",
+    "$req.Timeout = [int]$env:EA_REQ_TIMEOUT",
+    "$req.ReadWriteTimeout = [int]$env:EA_REQ_TIMEOUT",
+    "$req.Proxy = [System.Net.WebRequest]::GetSystemWebProxy()",
+    "$req.Proxy.Credentials = [System.Net.CredentialCache]::DefaultCredentials",
+    "$hdrs = ConvertFrom-Json $env:EA_REQ_HEADERS",
+    "foreach ($p in $hdrs.PSObject.Properties) {",
+    "  $k = $p.Name; $v = [string]$p.Value",
+    '  if ($k -ieq "content-type") { $req.ContentType = $v }',
+    '  elseif ($k -ieq "accept") { $req.Accept = $v }',
+    '  elseif ($k -ieq "user-agent") { $req.UserAgent = $v }',
+    "  else { $req.Headers.Add($k, $v) }",
+    "}",
+    'if ($env:EA_REQ_HAS_BODY -eq "1") {',
+    "  $bytes = [System.Text.Encoding]::UTF8.GetBytes($env:EA_REQ_BODY)",
+    "  $req.ContentLength = $bytes.Length",
+    "  $st = $req.GetRequestStream()",
+    "  $st.Write($bytes, 0, $bytes.Length)",
+    "  $st.Close()",
+    "}",
+    '$status = 0; $text = ""',
+    "try {",
+    "  $resp = $req.GetResponse()",
+    "  $status = [int]$resp.StatusCode",
+    "  $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)",
+    "  $text = $sr.ReadToEnd(); $sr.Close(); $resp.Close()",
+    "} catch [System.Net.WebException] {",
+    "  if ($_.Exception.Response -ne $null) {",
+    "    $resp = $_.Exception.Response",
+    "    $status = [int]$resp.StatusCode",
+    "    $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)",
+    "    $text = $sr.ReadToEnd(); $sr.Close(); $resp.Close()",
+    "  } else { throw }",
+    "}",
+    "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
+  ].join("\n");
+  return new Promise((resolve3, reject) => {
+    execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
+      encoding: "utf8",
+      timeout: timeoutMs + 5e3,
+      maxBuffer: 4 * 1024 * 1024,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        EA_REQ_URL: targetUrl,
+        EA_REQ_METHOD: method,
+        EA_REQ_TIMEOUT: String(timeoutMs),
+        EA_REQ_HEADERS: headersJson,
+        EA_REQ_HAS_BODY: options.body !== void 0 ? "1" : "0",
+        EA_REQ_BODY: options.body ?? ""
+      }
+    }, (err, stdout, stderr) => {
+      if (err) {
+        reject(new Error((stderr || err.message || "WinINet request failed").trim()));
+        return;
+      }
+      try {
+        const line = stdout.trim().split(/\r?\n/).reverse().find((l) => l.trim().startsWith("{"));
+        if (!line)
+          throw new Error("Empty WinINet response");
+        const parsed = JSON.parse(line);
+        const status = Number(parsed.status) || 0;
+        resolve3({
+          ok: status >= 200 && status < 300,
+          status,
+          text: typeof parsed.text === "string" ? parsed.text : "",
+          transport: "wininet"
+        });
+      } catch (parseErr) {
+        reject(parseErr instanceof Error ? parseErr : new Error(String(parseErr)));
+      }
+    });
+  });
+}
+async function requestViaFetch(targetUrl, options, fetchFn) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15e3);
+  try {
+    const res = await fetchFn(targetUrl, {
+      method: options.method ?? "GET",
+      headers: options.headers,
+      ...options.body !== void 0 ? { body: options.body } : {},
+      signal: controller.signal
+    });
+    const text = await res.text();
+    return {
+      ok: res.ok,
+      status: res.status,
+      text,
+      transport: "fetch"
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function requestWithSystemProxy(targetUrl, options = {}) {
+  if (options.fetchImpl) {
+    return requestViaFetch(targetUrl, options, options.fetchImpl);
+  }
+  const errors = [];
+  const proxyUrl = detectSystemProxyUrl(targetUrl);
+  if (proxyUrl && /^https?:\/\//i.test(proxyUrl)) {
+    try {
+      return await requestViaHttpConnectProxy(targetUrl, proxyUrl, options);
+    } catch (err) {
+      errors.push(`proxy(${proxyUrl}): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  try {
+    return await requestViaFetch(targetUrl, options, globalThis.fetch);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const cause = err instanceof Error && err.cause instanceof Error ? ` (${err.cause.message})` : "";
+    errors.push(`direct: ${msg}${cause}`);
+  }
+  if (process.platform === "win32") {
+    try {
+      return await requestViaWindowsWinInet(targetUrl, options);
+    } catch (err) {
+      errors.push(`wininet: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  throw new Error(errors.join("; ") || "Network request failed");
+}
+
 // packages/core/dist/activation.js
 import { existsSync as existsSync4, readFileSync as readFileSync3 } from "node:fs";
 import { hostname as hostname2 } from "node:os";
@@ -2549,12 +2932,9 @@ async function activateLicenseInput(rawInput, options) {
         message: "\u672A\u914D\u7F6E\u5728\u7EBF\u5361\u5BC6\u6FC0\u6D3B\u670D\u52A1\u5730\u5740\uFF08activation-url.txt \u6216 ENGIAXIS_ACTIVATION_URL\uFF09\u3002\u8BF7\u8054\u7CFB\u5356\u5BB6\u83B7\u53D6\u5DF2\u914D\u7F6E\u6FC0\u6D3B\u670D\u52A1\u7684\u63D2\u4EF6\u5305\uFF0C\u6216\u76F4\u63A5\u8F93\u5165 EA1.xxx \u79BB\u7EBF\u6388\u6743\u7801\u3002"
       };
     }
-    const fetchFn = options.fetchImpl ?? globalThis.fetch;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15e3);
     let response;
     try {
-      response = await fetchFn(`${apiUrl}/v1/activate`, {
+      response = await requestWithSystemProxy(`${apiUrl}/v1/activate`, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
@@ -2563,21 +2943,20 @@ async function activateLicenseInput(rawInput, options) {
           ...options.edition ? { edition: options.edition } : {},
           deviceName: hostname2()
         }),
-        signal: controller.signal
+        timeoutMs: options.timeoutMs ?? 15e3,
+        ...options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}
       });
     } catch (err) {
-      clearTimeout(timer);
       const detail = err instanceof Error ? err.message : String(err);
       return {
         ok: false,
         code: "network-error",
-        message: `\u65E0\u6CD5\u8FDE\u63A5\u6FC0\u6D3B\u670D\u52A1\u5668\uFF08${detail}\uFF09\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u8FDE\u63A5\u540E\u91CD\u8BD5\u3002`
+        message: `\u65E0\u6CD5\u8FDE\u63A5\u6FC0\u6D3B\u670D\u52A1\u5668\uFF08${detail}\uFF09\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u4EE3\u7406\u8BBE\u7F6E\u540E\u91CD\u8BD5\uFF0C\u6216\u70B9\u51FB\u300C\u590D\u5236\u673A\u5668\u7801\u300D\u8054\u7CFB\u5356\u5BB6\u83B7\u53D6\u79BB\u7EBF\u6388\u6743\u7801\u3002`
       };
     }
-    clearTimeout(timer);
     let body;
     try {
-      body = await response.json();
+      body = JSON.parse(response.text);
     } catch {
       return {
         ok: false,
@@ -4843,7 +5222,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.1.10";
+var CONNECTOR_VERSION = "1.1.11";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -6654,6 +7033,30 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       line-height: 1.45;
       flex: 1 1 200px;
     }
+    .lic-feedback {
+      margin-top: 8px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      font-size: 12px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .lic-feedback.hidden { display: none; }
+    .lic-feedback.busy {
+      background: var(--ea-surface-2);
+      border: 1px solid var(--ea-border);
+      color: var(--ea-muted);
+    }
+    .lic-feedback.err {
+      background: var(--ea-warn-soft);
+      border: 1px solid color-mix(in srgb, var(--ea-warn) 32%, transparent);
+      color: var(--ea-warn);
+    }
+    .lic-feedback.ok {
+      background: var(--ea-ok-soft);
+      border: 1px solid color-mix(in srgb, var(--ea-ok) 32%, transparent);
+      color: var(--ea-ok);
+    }
 
     /* Narrow Auxiliary Pane responsive overrides (placed last to override base widths) */
     html, body, .workspace {
@@ -6799,6 +7202,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <button type="button" class="btn primary" id="btnActivateInline">\u6FC0\u6D3B\u6388\u6743</button>
               <button type="button" class="btn buy-btn" id="btnBuyLicenseInline">\u83B7\u53D6\u6FC0\u6D3B\u7801</button>
             </div>
+            <div class="lic-feedback hidden" id="inlineLicenseFeedback" role="alert"></div>
           </div>
 
           <div id="connectionsContainer">
@@ -6876,6 +7280,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 <button type="button" class="btn buy-btn" id="btnBuyLicenseSettings">\u83B7\u53D6\u6FC0\u6D3B\u7801</button>
                 <button type="button" class="btn" id="btnCopyFpSettings">\u590D\u5236\u673A\u5668\u7801</button>
               </div>
+              <div class="lic-feedback hidden" id="settingsLicenseFeedback" role="alert"></div>
             </div>
 
             <div class="s-card">
@@ -8436,27 +8841,50 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
-      async function handleActivate(inputEl, btnEl) {
+      function setLicenseFeedback(el, kind, message) {
+        if (!el) return;
+        if (!message) {
+          el.className = 'lic-feedback hidden';
+          el.textContent = '';
+          return;
+        }
+        el.className = 'lic-feedback ' + kind;
+        el.textContent = message;
+      }
+
+      async function handleActivate(inputEl, btnEl, feedbackEl) {
         const key = (inputEl.value || '').trim();
-        if (!key) { toast(t('needKey')); return; }
+        if (!key) {
+          setLicenseFeedback(feedbackEl, 'err', t('needKey'));
+          toast(t('needKey'));
+          return;
+        }
+        const origLabel = btnEl.textContent;
         btnEl.disabled = true;
+        btnEl.textContent = isZh ? '\u6FC0\u6D3B\u4E2D...' : 'Activating...';
+        setLicenseFeedback(feedbackEl, 'busy', isZh ? '\u6B63\u5728\u6821\u9A8C\u5E76\u7ED1\u5B9A\u672C\u673A\u6388\u6743\uFF0C\u8BF7\u7A0D\u5019...' : 'Verifying and binding license...');
         try {
           const res = await callTool('connector_activate_license', { license_key: key });
           if (res.isError || !res.data || !res.data.ok) {
             const msg = (res.data && res.data.message) || 'License activation failed';
+            setLicenseFeedback(feedbackEl, 'err', msg);
             toast(msg);
             appendLog('\u6388\u6743\u6FC0\u6D3B\u5931\u8D25: ' + msg);
           } else {
             inputEl.value = '';
+            setLicenseFeedback(feedbackEl, 'ok', t('licensed'));
             toast(t('licensed'));
             appendLog('\u6388\u6743\u5DF2\u6FC0\u6D3B: ' + (res.data.license && res.data.license.id ? res.data.license.id : 'OK'));
             await refreshStatus(true);
           }
         } catch (err) {
-          toast(err.message);
-          appendLog('\u6388\u6743\u6FC0\u6D3B\u5F02\u5E38: ' + err.message);
+          const msg = (err && err.message) ? err.message : String(err);
+          setLicenseFeedback(feedbackEl, 'err', msg);
+          toast(msg);
+          appendLog('\u6388\u6743\u6FC0\u6D3B\u5F02\u5E38: ' + msg);
         } finally {
           btnEl.disabled = false;
+          btnEl.textContent = origLabel || t('activate');
         }
       }
 
@@ -8678,10 +9106,18 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       });
 
       document.getElementById('btnActivateInline').addEventListener('click', function () {
-        handleActivate(document.getElementById('inlineLicenseInput'), document.getElementById('btnActivateInline'));
+        handleActivate(
+          document.getElementById('inlineLicenseInput'),
+          document.getElementById('btnActivateInline'),
+          document.getElementById('inlineLicenseFeedback'),
+        );
       });
       document.getElementById('btnActivateSettings').addEventListener('click', function () {
-        handleActivate(document.getElementById('settingsLicenseInput'), document.getElementById('btnActivateSettings'));
+        handleActivate(
+          document.getElementById('settingsLicenseInput'),
+          document.getElementById('btnActivateSettings'),
+          document.getElementById('settingsLicenseFeedback'),
+        );
       });
 
       document.getElementById('btnClearLog').addEventListener('click', function () {

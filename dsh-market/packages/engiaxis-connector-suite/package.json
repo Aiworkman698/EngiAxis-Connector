@@ -1,6 +1,6 @@
 {
   "name": "@engiaxis/dsh-connector-suite",
-  "version": "1.1.10",
+  "version": "1.1.11",
   "description": "Complete engineering connector bundle synchronized with EngiAxis across all 25 CAD, CAE, and EDA desktop software entries.",
   "type": "module",
   "license": "Commercial",

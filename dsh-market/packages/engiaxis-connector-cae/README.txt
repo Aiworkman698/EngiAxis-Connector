@@ -1,7 +1,7 @@
 ====================================================================
 EngiAxis Connector — CAE Edition
 EngiAxis 工程连接器 · CAE 版
-SKU: EA-CONN-CAE | Version: v1.1.10 | Target: dsh-bundle
+SKU: EA-CONN-CAE | Version: v1.1.11 | Target: dsh-bundle
 ====================================================================
 
 Included Engineering Software Adapters:
