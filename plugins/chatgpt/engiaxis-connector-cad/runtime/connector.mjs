@@ -6849,7 +6849,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.1.16";
+var CONNECTOR_VERSION = "1.2.0";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -8685,6 +8685,234 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       color: var(--ea-ok);
     }
 
+    /* Universal DeepSeek Harness MCP Manager (DSH-only, Free) */
+    .free-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ea-ok-soft);
+      color: var(--ea-ok);
+      border: 1px solid rgba(22, 163, 74, 0.24);
+      white-space: nowrap;
+    }
+    .mcp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mcp-card {
+      border-radius: 13px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .mcp-card:hover {
+      border-color: var(--ea-border-strong);
+    }
+    .mcp-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .mcp-card-ident {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .mcp-server-name {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--ea-text);
+      word-break: break-all;
+    }
+    .mcp-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      color: var(--ea-muted);
+      white-space: nowrap;
+    }
+    .mcp-pill.transport {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+    }
+    .mcp-pill.ok {
+      border-color: rgba(22, 163, 74, 0.28);
+      background: var(--ea-ok-soft);
+      color: var(--ea-ok);
+    }
+    .mcp-pill.warn {
+      border-color: rgba(217, 119, 6, 0.28);
+      background: var(--ea-warn-soft);
+      color: var(--ea-warn);
+    }
+    .mcp-pill.err {
+      border-color: rgba(220, 38, 38, 0.3);
+      background: rgba(220, 38, 38, 0.08);
+      color: #dc2626;
+    }
+    html[data-theme="dark"] .mcp-pill.err {
+      color: #f87171;
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.32);
+    }
+    .mcp-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .mcp-cmd-line {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      background: var(--ea-bg);
+      border: 1px solid var(--ea-border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      word-break: break-all;
+      line-height: 1.45;
+    }
+    .mcp-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+    }
+    .mcp-err-box {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #dc2626;
+      background: rgba(220, 38, 38, 0.07);
+      border: 1px solid rgba(220, 38, 38, 0.24);
+      border-radius: 8px;
+      padding: 8px 10px;
+      word-break: break-word;
+    }
+    html[data-theme="dark"] .mcp-err-box {
+      color: #fca5a5;
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.28);
+    }
+    .mcp-form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mcp-field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .mcp-field-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 560px) {
+      .mcp-field-row { grid-template-columns: 1fr; }
+    }
+    .mcp-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ea-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .mcp-hint {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--ea-muted);
+    }
+    .mcp-textarea {
+      width: 100%;
+      border-radius: 9px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-input-bg);
+      color: var(--ea-text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 8px 11px;
+      resize: vertical;
+      outline: none;
+      box-sizing: border-box;
+    }
+    .mcp-textarea:focus { border-color: var(--ea-border-strong); }
+    .mcp-presets {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .mcp-check-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ea-text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .mcp-check-row input {
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+    .mcp-adv {
+      border: 1px solid var(--ea-border);
+      border-radius: 9px;
+      padding: 8px 11px;
+      background: var(--ea-surface);
+    }
+    .mcp-adv summary {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ea-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .mcp-adv[open] summary {
+      margin-bottom: 10px;
+      color: var(--ea-text);
+    }
+    .mcp-empty-box {
+      border: 1px dashed var(--ea-border-strong);
+      border-radius: 13px;
+      padding: 36px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--ea-muted);
+    }
+
     /* Narrow Auxiliary Pane responsive overrides (placed last to override base widths) */
     html, body, .workspace {
       max-width: 100%;
@@ -8746,7 +8974,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <button type="button" class="sb-nav-btn active" id="navConnections" data-nav="connections">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
           <span id="navConnectionsLabel">\u8FDE\u63A5</span>
-        </button>
+        </button>${primaryHost === "dsh" ? `
+        <button type="button" class="sb-nav-btn" id="navMcpManager" data-nav="mcp-manager">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/><path d="M11 7h6M11 17h6"/></svg>
+          <span id="navMcpManagerLabel">MCP \u7BA1\u7406</span>
+          <span class="sb-nav-count" id="sbMcpCount">0</span>
+        </button>` : ""}
         <button type="button" class="sb-nav-btn" id="navCases" data-nav="cases">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
           <span id="navCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
@@ -8771,7 +9004,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <nav class="mobile-nav" id="mobileNav" aria-label="Compact workspace navigation">
           <button type="button" class="mobile-nav-btn active" id="mNavConnections" data-mobile-nav="connections">
             <span id="mNavConnectionsLabel">\u8FDE\u63A5</span>
-          </button>
+          </button>${primaryHost === "dsh" ? `
+          <button type="button" class="mobile-nav-btn" id="mNavMcpManager" data-mobile-nav="mcp-manager">
+            <span id="mNavMcpManagerLabel">MCP \u7BA1\u7406</span>
+            <span class="sb-nav-count" id="mMcpCount">0</span>
+          </button>` : ""}
           <button type="button" class="mobile-nav-btn" id="mNavCases" data-mobile-nav="cases">
             <span id="mNavCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
             <span class="sb-nav-count" id="mCasesCount">0</span>
@@ -8838,7 +9075,40 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <footer class="disclaimer-bar" id="disclaimerFooter"></footer>
         </section>
 
-        <!-- View 2: Case Space -->
+        <!-- View 2: Case Space -->${primaryHost === "dsh" ? `
+        <!-- View 1.5: Universal DSH MCP Manager (Free, No Activation Required) -->
+        <section class="view hidden" id="viewMcpManager">
+          <div class="page-header">
+            <div>
+              <div class="page-title-row">
+                <h1 class="page-title" id="mcpMgrTitle">MCP \u7BA1\u7406</h1>
+                <span class="free-pill" id="mcpMgrFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528</span>
+              </div>
+              <p class="page-subtitle" id="mcpMgrSubtitle">\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301\u4EFB\u610F\u7B2C\u4E09\u65B9 stdio \u4E0E\u8FDC\u7A0B streamable-http\uFF09\uFF0C\u70ED\u751F\u6548\u514D\u91CD\u542F</p>
+            </div>
+            <div class="header-controls">
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="mcpSearchInput" class="search-input" type="search" placeholder="\u641C\u7D22 MCP \u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740" autocomplete="off" />
+              </div>
+              <button type="button" class="icon-btn" id="btnMcpRefresh" title="\u5237\u65B0 MCP \u72B6\u6001" aria-label="\u5237\u65B0 MCP \u72B6\u6001">
+                <svg id="mcpRefreshIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              </button>
+              <button type="button" class="btn sm" id="btnMcpImportOpen">\u5BFC\u5165 mcp.json</button>
+              <button type="button" class="btn sm" id="btnMcpExportCopy">\u5BFC\u51FA JSON</button>
+              <button type="button" class="btn primary sm" id="btnMcpAdd">+ \u6DFB\u52A0 MCP</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-pills" id="mcpFilterPills"></div>
+            <div class="summary-hint" id="mcpSummaryHint"></div>
+          </div>
+
+          <div id="mcpServersContainer">
+            <div class="empty">\u6B63\u5728\u8BFB\u53D6 DeepSeek Harness MCP \u670D\u52A1...</div>
+          </div>
+        </section>` : ""}
         <section class="view hidden" id="viewCases">
           <div class="page-header">
             <div>
@@ -8975,7 +9245,17 @@ function renderMcpAppHtml(edition, surface, options = {}) {
   <!-- Purchase License QR Modal -->
   <div class="modal-backdrop" id="purchaseBackdrop" aria-hidden="true">
     <div class="modal purchase-modal" id="purchaseModal" role="dialog" aria-modal="true"></div>
+  </div>${primaryHost === "dsh" ? `
+
+  <!-- Universal DSH MCP Add/Edit Modal -->
+  <div class="modal-backdrop" id="mcpEditorBackdrop" aria-hidden="true">
+    <div class="modal" id="mcpEditorModal" role="dialog" aria-modal="true" style="max-width:560px"></div>
   </div>
+
+  <!-- Universal DSH MCP Batch Import Modal -->
+  <div class="modal-backdrop" id="mcpImportBackdrop" aria-hidden="true">
+    <div class="modal" id="mcpImportModal" role="dialog" aria-modal="true" style="max-width:560px"></div>
+  </div>` : ""}
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -8985,6 +9265,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       const EDITION_SKU = ${JSON.stringify(spec.sku)};
       const TRANSPORT = ${JSON.stringify(transport)};
       const PRIMARY_HOST = ${JSON.stringify(primaryHost)};
+      const IS_DSH_HOST = PRIMARY_HOST === 'dsh';
       const SIDECAR_TOKEN = (function () {
         try { return new URLSearchParams(window.location.search).get('token') || ''; } catch { return ''; }
       })();
@@ -9015,6 +9296,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let busyIds = new Set();
       let toolsBySoftware = {};
       let bridgeFeedbackBySoftware = {};
+      let mcpManagerData = null;
+      let mcpFilter = 'all';
+      let mcpBusyNames = new Set();
+      let mcpProbedTools = {};
+      let mcpConfirmDeleteName = null;
+      let mcpConfirmDeleteTimer = null;
+      let mcpEditorState = null;
+      let mcpImportOpen = false;
       let hostConnected = false;
       let nextRpcId = 1;
       const pending = new Map();
@@ -9037,8 +9326,41 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         zh: {
           sbTitle: '\u8F6F\u4EF6\u8FDE\u63A5',
           navConnections: '\u8FDE\u63A5',
+          navMcpManager: 'MCP \u7BA1\u7406',
           navCases: '\u6848\u4F8B\u7A7A\u95F4',
           navSettings: '\u6388\u6743\u4E0E\u8BBE\u7F6E',
+          mcpMgrTitle: 'MCP \u7BA1\u7406',
+          mcpMgrFreeBadge: '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528',
+          mcpMgrSubtitle: '\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301\u4EFB\u610F\u7B2C\u4E09\u65B9 stdio \u4E0E\u8FDC\u7A0B streamable-http\uFF09\uFF0C\u70ED\u751F\u6548\u514D\u91CD\u542F',
+          mcpMgrSearch: '\u641C\u7D22 MCP \u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740',
+          mcpMgrRefreshTitle: '\u5237\u65B0 MCP \u72B6\u6001',
+          mcpMgrImportBtn: '\u5BFC\u5165 mcp.json',
+          mcpMgrExportBtn: '\u5BFC\u51FA JSON',
+          mcpMgrAddBtn: '+ \u6DFB\u52A0 MCP',
+          mcpMgrAll: '\u5168\u90E8',
+          mcpMgrConnected: '\u5DF2\u8FDE\u63A5',
+          mcpMgrCustom: '\u81EA\u5B9A\u4E49',
+          mcpMgrEngiaxis: '\u5DE5\u7A0B\u63D2\u4EF6',
+          mcpMgrDisabled: '\u5DF2\u505C\u7528',
+          mcpMgrError: '\u5F02\u5E38',
+          mcpMgrSourceCustom: '\u81EA\u5B9A\u4E49',
+          mcpMgrSourceEngiaxis: '\u5DE5\u7A0B\u63D2\u4EF6',
+          mcpMgrSourcePlugin: '\u63D2\u4EF6\u5185\u7F6E',
+          mcpMgrStateConnected: '\u5DF2\u8FDE\u63A5',
+          mcpMgrStateConnecting: '\u8FDE\u63A5\u4E2D...',
+          mcpMgrStateDisabled: '\u5DF2\u505C\u7528',
+          mcpMgrStateFailed: '\u8FDE\u63A5\u5F02\u5E38',
+          mcpMgrStateDisconnected: '\u672A\u8FDE\u63A5',
+          mcpMgrProbeBtn: '\u63A2\u6D4B\u5DE5\u5177',
+          mcpMgrRestartBtn: '\u91CD\u542F',
+          mcpMgrEditBtn: '\u7F16\u8F91',
+          mcpMgrDeleteBtn: '\u5220\u9664',
+          mcpMgrConfirmDeleteBtn: '\u786E\u8BA4\u5220\u9664\uFF1F',
+          mcpMgrReadOnlyHint: '\u5F53\u524D Profile \u914D\u7F6E\u4E3A\u53EA\u8BFB\uFF0C\u65E0\u6CD5\u5199\u5165 Settings',
+          mcpMgrEmptyTitle: '\u5F53\u524D\u6CA1\u6709\u5339\u914D\u7684 MCP \u670D\u52A1',
+          mcpMgrEmptyDesc: '\u70B9\u51FB\u300C+ \u6DFB\u52A0 MCP\u300D\u624B\u52A8\u6DFB\u52A0\u4EFB\u610F stdio / HTTP \u670D\u52A1\uFF0C\u6216\u70B9\u51FB\u300C\u5BFC\u5165 mcp.json\u300D\u76F4\u63A5\u7C98\u8D34\u73B0\u6709\u914D\u7F6E\u3002',
+          mcpMgrExportCopied: '\u5DF2\u590D\u5236\u5F53\u524D\u5168\u90E8 MCP \u914D\u7F6E\uFF08\u6807\u51C6 mcp.json\uFF09',
+          mcpMgrSummaryFmt: function (connected, total) { return '\u5DF2\u8FDE\u63A5 ' + connected + ' / \u5171 ' + total + ' \xB7 \u70ED\u91CD\u8F7D\u514D\u91CD\u542F'; },
           casesTitle: '\u6848\u4F8B\u7A7A\u95F4',
           casesSubtitle: '\u7CBE\u9009\u771F\u5B9E\u5DE5\u7A0B\u6848\u4F8B\u4E0E\u590D\u73B0\u63D0\u793A\u8BCD\uFF0C\u6388\u6743\u540E\u4E00\u952E\u590D\u5236\u6216\u53D1\u9001\u5230\u5F53\u524D\u5BF9\u8BDD\u81EA\u52A8\u6267\u884C',
           casesSearch: '\u641C\u7D22\u6848\u4F8B\u3001\u8F6F\u4EF6\u6216\u5173\u952E\u8BCD',
@@ -9160,8 +9482,41 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         en: {
           sbTitle: 'Connections',
           navConnections: 'Connections',
+          navMcpManager: 'MCP Manager',
           navCases: 'Case Space',
           navSettings: 'License & Settings',
+          mcpMgrTitle: 'MCP Manager',
+          mcpMgrFreeBadge: 'Free \xB7 Universal',
+          mcpMgrSubtitle: 'Manage all DeepSeek Harness MCP servers (any third-party stdio or streamable-http) live without restart or license',
+          mcpMgrSearch: 'Search MCP name, command, or URL',
+          mcpMgrRefreshTitle: 'Refresh MCP status',
+          mcpMgrImportBtn: 'Import mcp.json',
+          mcpMgrExportBtn: 'Export JSON',
+          mcpMgrAddBtn: '+ Add MCP',
+          mcpMgrAll: 'All',
+          mcpMgrConnected: 'Connected',
+          mcpMgrCustom: 'Custom',
+          mcpMgrEngiaxis: 'Engineering',
+          mcpMgrDisabled: 'Disabled',
+          mcpMgrError: 'Error',
+          mcpMgrSourceCustom: 'Custom',
+          mcpMgrSourceEngiaxis: 'Engineering',
+          mcpMgrSourcePlugin: 'Plugin',
+          mcpMgrStateConnected: 'Connected',
+          mcpMgrStateConnecting: 'Connecting...',
+          mcpMgrStateDisabled: 'Disabled',
+          mcpMgrStateFailed: 'Failed',
+          mcpMgrStateDisconnected: 'Disconnected',
+          mcpMgrProbeBtn: 'Probe',
+          mcpMgrRestartBtn: 'Restart',
+          mcpMgrEditBtn: 'Edit',
+          mcpMgrDeleteBtn: 'Delete',
+          mcpMgrConfirmDeleteBtn: 'Confirm?',
+          mcpMgrReadOnlyHint: 'Active profile Settings are read-only',
+          mcpMgrEmptyTitle: 'No matching MCP servers',
+          mcpMgrEmptyDesc: 'Click "+ Add MCP" to configure any stdio or streamable-http server, or paste an existing mcp.json.',
+          mcpMgrExportCopied: 'Copied all configured MCP servers as mcp.json',
+          mcpMgrSummaryFmt: function (connected, total) { return connected + ' / ' + total + ' connected \xB7 live hot-reload'; },
           casesTitle: 'Case Space',
           casesSubtitle: 'Curated real engineering workflows and reproducible prompts \u2014 activate license to copy or run in chat',
           casesSearch: 'Search cases, software, or keywords',
@@ -9347,12 +9702,34 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         document.getElementById('navConnectionsLabel').textContent = t('navConnections');
         document.getElementById('navCasesLabel').textContent = t('navCases');
         document.getElementById('navSettingsLabel').textContent = t('navSettings');
+        const navMcpLbl = document.getElementById('navMcpManagerLabel');
+        if (navMcpLbl) navMcpLbl.textContent = t('navMcpManager');
         const mConn = document.getElementById('mNavConnectionsLabel');
+        const mMcp = document.getElementById('mNavMcpManagerLabel');
         const mCases = document.getElementById('mNavCasesLabel');
         const mSettings = document.getElementById('mNavSettingsLabel');
         if (mConn) mConn.textContent = t('navConnections');
+        if (mMcp) mMcp.textContent = t('navMcpManager');
         if (mCases) mCases.textContent = t('navCases');
         if (mSettings) mSettings.textContent = t('navSettings');
+        if (IS_DSH_HOST) {
+          const elTitle = document.getElementById('mcpMgrTitle');
+          const elFree = document.getElementById('mcpMgrFreeBadge');
+          const elSub = document.getElementById('mcpMgrSubtitle');
+          const elSearch = document.getElementById('mcpSearchInput');
+          const elRef = document.getElementById('btnMcpRefresh');
+          const elImp = document.getElementById('btnMcpImportOpen');
+          const elExp = document.getElementById('btnMcpExportCopy');
+          const elAdd = document.getElementById('btnMcpAdd');
+          if (elTitle) elTitle.textContent = t('mcpMgrTitle');
+          if (elFree) elFree.textContent = t('mcpMgrFreeBadge');
+          if (elSub) elSub.textContent = t('mcpMgrSubtitle');
+          if (elSearch) elSearch.placeholder = t('mcpMgrSearch');
+          if (elRef) elRef.title = t('mcpMgrRefreshTitle');
+          if (elImp) elImp.textContent = t('mcpMgrImportBtn');
+          if (elExp) elExp.textContent = t('mcpMgrExportBtn');
+          if (elAdd) elAdd.textContent = t('mcpMgrAddBtn');
+        }
         document.getElementById('casesPageTitle').textContent = t('casesTitle');
         document.getElementById('casesPageSubtitle').textContent = t('casesSubtitle');
         document.getElementById('caseSearchInput').placeholder = t('casesSearch');
@@ -9615,28 +9992,42 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function setView(view) {
-        activeView = (view === 'settings' || view === 'cases') ? view : 'connections';
+        activeView = (view === 'settings' || view === 'cases' || (IS_DSH_HOST && view === 'mcp-manager')) ? view : 'connections';
         document.getElementById('viewConnections').classList.toggle('hidden', activeView !== 'connections');
+        const viewMcp = document.getElementById('viewMcpManager');
+        if (viewMcp) viewMcp.classList.toggle('hidden', activeView !== 'mcp-manager');
         document.getElementById('viewCases').classList.toggle('hidden', activeView !== 'cases');
         document.getElementById('viewSettings').classList.toggle('hidden', activeView !== 'settings');
         document.getElementById('navConnections').classList.toggle('active', activeView === 'connections');
+        const navMcp = document.getElementById('navMcpManager');
+        if (navMcp) navMcp.classList.toggle('active', activeView === 'mcp-manager');
         document.getElementById('navCases').classList.toggle('active', activeView === 'cases');
         document.getElementById('navSettings').classList.toggle('active', activeView === 'settings');
         const mConn = document.getElementById('mNavConnections');
+        const mMcp = document.getElementById('mNavMcpManager');
         const mCases = document.getElementById('mNavCases');
         const mSettings = document.getElementById('mNavSettings');
         if (mConn) mConn.classList.toggle('active', activeView === 'connections');
+        if (mMcp) mMcp.classList.toggle('active', activeView === 'mcp-manager');
         if (mCases) mCases.classList.toggle('active', activeView === 'cases');
         if (mSettings) mSettings.classList.toggle('active', activeView === 'settings');
         document.getElementById('btnOpenSettings').classList.toggle('active', activeView === 'settings');
         if (activeView === 'cases') renderCaseSpace();
+        if (activeView === 'mcp-manager' && IS_DSH_HOST) {
+          renderMcpManager();
+          void refreshDshMcpList(true);
+        }
       }
 
       function setState(next) {
         if (!next || !Array.isArray(next.adapters)) return;
         state = next;
+        if (IS_DSH_HOST && next.dshMcp && Array.isArray(next.dshMcp.servers)) {
+          mcpManagerData = next.dshMcp;
+        }
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
         render();
+        if (IS_DSH_HOST) renderMcpManager();
         updateModelContext();
         void autoProbeMissingToolCounts();
       }
@@ -10746,8 +11137,594 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      // ---- Free Universal DeepSeek Harness MCP Manager (DSH-only) ----
+      function formatKeyValueLines(obj, sep) {
+        if (!obj || typeof obj !== 'object') return '';
+        return Object.entries(obj).map(function (kv) { return kv[0] + sep + kv[1]; }).join('\\n');
+      }
+
+      function parseKeyValueLines(rawText, allowColon) {
+        const out = {};
+        const lines = String(rawText || '').split(/\\r?\\n/);
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith('#')) continue;
+          const eqIdx = line.indexOf('=');
+          const colIdx = allowColon ? line.indexOf(':') : -1;
+          let splitIdx = -1;
+          if (eqIdx > 0 && (colIdx < 0 || eqIdx < colIdx)) splitIdx = eqIdx;
+          else if (colIdx > 0) splitIdx = colIdx;
+          if (splitIdx <= 0) continue;
+          const key = line.slice(0, splitIdx).trim();
+          const val = line.slice(splitIdx + 1).trim();
+          if (key) out[key] = val;
+        }
+        return out;
+      }
+
+      function parseArgsLines(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) return [];
+        if (text.startsWith('[') && text.endsWith(']')) {
+          try {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+          } catch {}
+        }
+        return text.split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+      }
+
+      async function refreshDshMcpList(silent) {
+        if (!IS_DSH_HOST) return;
+        const btn = document.getElementById('btnMcpRefresh');
+        const ico = document.getElementById('mcpRefreshIcon');
+        if (btn) btn.disabled = true;
+        if (ico) ico.classList.add('spin');
+        try {
+          const res = await callTool('dsh_mcp_list', {});
+          if (res.data && Array.isArray(res.data.servers)) {
+            mcpManagerData = res.data;
+            renderMcpManager();
+            if (!silent) toast(isZh ? ('\u5DF2\u5237\u65B0 ' + res.data.servers.length + ' \u4E2A MCP \u670D\u52A1') : ('Refreshed ' + res.data.servers.length + ' MCP servers'));
+          } else if (!silent && res.data && res.data.error) {
+            toast(res.data.error);
+          }
+        } catch (err) {
+          if (!silent) toast(err && err.message ? err.message : String(err));
+        } finally {
+          if (btn) btn.disabled = false;
+          if (ico) ico.classList.remove('spin');
+        }
+      }
+
+      function updateMcpSidebarCount() {
+        if (!IS_DSH_HOST) return;
+        const count = (mcpManagerData && Array.isArray(mcpManagerData.servers)) ? mcpManagerData.servers.length : 0;
+        const sb = document.getElementById('sbMcpCount');
+        const mb = document.getElementById('mMcpCount');
+        if (sb) sb.textContent = String(count);
+        if (mb) mb.textContent = String(count);
+      }
+
+      function renderMcpManager() {
+        if (!IS_DSH_HOST) return;
+        updateMcpSidebarCount();
+        const container = document.getElementById('mcpServersContainer');
+        const pillsEl = document.getElementById('mcpFilterPills');
+        const summaryEl = document.getElementById('mcpSummaryHint');
+        if (!container || !pillsEl || !summaryEl) return;
+
+        const data = mcpManagerData;
+        const servers = (data && Array.isArray(data.servers)) ? data.servers : [];
+        const writable = data ? data.writable !== false : true;
+
+        const counts = {
+          all: servers.length,
+          connected: servers.filter(function (s) { return s.state === 'connected'; }).length,
+          custom: servers.filter(function (s) { return s.source === 'custom'; }).length,
+          engiaxis: servers.filter(function (s) { return s.source === 'engiaxis'; }).length,
+          disabled: servers.filter(function (s) { return s.state === 'disabled' || !s.enabled; }).length,
+          error: servers.filter(function (s) { return s.state === 'failed' || s.state === 'error' || Boolean(s.lastError); }).length,
+        };
+
+        const filters = [
+          { key: 'all', label: t('mcpMgrAll') + ' (' + counts.all + ')' },
+          { key: 'connected', label: t('mcpMgrConnected') + ' (' + counts.connected + ')' },
+          { key: 'custom', label: t('mcpMgrCustom') + ' (' + counts.custom + ')' },
+          { key: 'engiaxis', label: t('mcpMgrEngiaxis') + ' (' + counts.engiaxis + ')' },
+          { key: 'disabled', label: t('mcpMgrDisabled') + ' (' + counts.disabled + ')' },
+        ];
+        if (counts.error > 0) {
+          filters.push({ key: 'error', label: t('mcpMgrError') + ' (' + counts.error + ')' });
+        }
+
+        pillsEl.innerHTML = filters.map(function (f) {
+          return '<button type="button" class="filter-pill' + (mcpFilter === f.key ? ' active' : '') + '" data-mcp-filter="' + f.key + '">' + esc(f.label) + '</button>';
+        }).join('');
+
+        summaryEl.textContent = writable
+          ? t('mcpMgrSummaryFmt')(counts.connected, counts.all)
+          : t('mcpMgrReadOnlyHint');
+
+        const addBtn = document.getElementById('btnMcpAdd');
+        const impBtn = document.getElementById('btnMcpImportOpen');
+        if (addBtn) addBtn.disabled = !writable;
+        if (impBtn) impBtn.disabled = !writable;
+
+        const q = (document.getElementById('mcpSearchInput') ? document.getElementById('mcpSearchInput').value : '').trim().toLowerCase();
+        const filtered = servers.filter(function (s) {
+          if (mcpFilter === 'connected' && s.state !== 'connected') return false;
+          if (mcpFilter === 'custom' && s.source !== 'custom') return false;
+          if (mcpFilter === 'engiaxis' && s.source !== 'engiaxis') return false;
+          if (mcpFilter === 'disabled' && !(s.state === 'disabled' || !s.enabled)) return false;
+          if (mcpFilter === 'error' && !(s.state === 'failed' || s.state === 'error' || Boolean(s.lastError))) return false;
+          if (q) {
+            const cfg = s.config || {};
+            const hay = [s.name, s.transport, cfg.command || '', (cfg.args || []).join(' '), cfg.url || '', cfg.cwd || ''].join(' ').toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<div class="mcp-empty-box">'
+            + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(t('mcpMgrEmptyTitle')) + '</div>'
+            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(t('mcpMgrEmptyDesc')) + '</div>'
+            + (writable
+              ? '<div style="display:flex;gap:8px;margin-top:4px">'
+                + '<button type="button" class="btn primary sm" data-mcp-empty-add="1">' + esc(t('mcpMgrAddBtn')) + '</button>'
+                + '<button type="button" class="btn sm" data-mcp-empty-import="1">' + esc(t('mcpMgrImportBtn')) + '</button>'
+                + '</div>'
+              : '')
+            + '</div>';
+          return;
+        }
+
+        container.innerHTML = '<div class="mcp-list">' + filtered.map(function (s) {
+          const busy = mcpBusyNames.has(s.name);
+          const cfg = s.config || {};
+          const sourceLabel = s.source === 'engiaxis'
+            ? t('mcpMgrSourceEngiaxis')
+            : (s.source === 'plugin' ? t('mcpMgrSourcePlugin') : t('mcpMgrSourceCustom'));
+          const transportLabel = s.transport === 'streamable-http' ? 'HTTP' : 'stdio';
+
+          let statusCls = '';
+          let statusText = t('mcpMgrStateDisconnected');
+          if (s.state === 'connected') {
+            statusCls = ' ok';
+            const tc = typeof s.toolCount === 'number' && s.toolCount > 0 ? (' \xB7 ' + s.toolCount + ' ' + t('toolsUnit')) : '';
+            statusText = t('mcpMgrStateConnected') + tc;
+          } else if (s.state === 'connecting' || s.state === 'starting') {
+            statusCls = ' warn';
+            statusText = t('mcpMgrStateConnecting');
+          } else if (s.state === 'disabled' || !s.enabled) {
+            statusCls = '';
+            statusText = t('mcpMgrStateDisabled');
+          } else if (s.state === 'failed' || s.state === 'error') {
+            statusCls = ' err';
+            statusText = t('mcpMgrStateFailed');
+          }
+
+          let endpointLine = '';
+          if (s.transport === 'streamable-http') {
+            endpointLine = cfg.url || '';
+          } else if (cfg.command) {
+            const argsStr = Array.isArray(cfg.args) && cfg.args.length > 0 ? (' ' + cfg.args.join(' ')) : '';
+            endpointLine = cfg.command + argsStr;
+          } else if (!s.configured) {
+            endpointLine = isZh ? '\u7531\u5DF2\u5B89\u88C5 DeepSeek Harness \u63D2\u4EF6\u8FD0\u884C\u65F6\u52A8\u6001\u6CE8\u518C\uFF08\u53EA\u8BFB\u914D\u7F6E\uFF09' : 'Registered dynamically by an installed DSH plugin (read-only config)';
+          }
+
+          const metaBits = [];
+          if (cfg.cwd) metaBits.push('cwd: ' + cfg.cwd);
+          const envCount = cfg.env ? Object.keys(cfg.env).length : 0;
+          if (envCount > 0) metaBits.push('env: ' + envCount);
+          const hdrCount = cfg.headers ? Object.keys(cfg.headers).length : 0;
+          if (hdrCount > 0) metaBits.push('headers: ' + hdrCount);
+          if (typeof cfg.startupTimeoutMs === 'number') metaBits.push('startup: ' + cfg.startupTimeoutMs + 'ms');
+
+          const probed = mcpProbedTools[s.name];
+          const probeHtml = probed
+            ? '<div class="tools-wrap">'
+              + '<div class="tools-label">'
+              + esc(isZh
+                ? ('\u5DF2\u63A2\u6D4B\u5DE5\u5177 (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : ''))
+                : ('Probed tools (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : '')))
+              + '</div>'
+              + (probed.toolNames.length > 0
+                ? '<div class="tools-grid">' + probed.toolNames.map(function (tn) { return '<span class="tool-chip">' + esc(tn) + '</span>'; }).join('') + '</div>'
+                : '<div style="font-size:12px;color:var(--ea-muted)">' + esc(probed.error || (isZh ? '\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u4F55\u5DE5\u5177\u3002' : 'Server returned no tools.')) + '</div>')
+              + '</div>'
+            : '';
+
+          const confirmingDel = mcpConfirmDeleteName === s.name;
+          const toggleHtml = s.configured
+            ? '<button type="button" class="switch' + (s.enabled ? ' on' : '') + '" data-mcp-action="toggle" data-mcp-name="' + esc(s.name) + '" data-mcp-next="' + (s.enabled ? '0' : '1') + '"' + ((busy || !writable) ? ' disabled' : '') + ' aria-label="' + esc(s.name) + '"></button>'
+            : '';
+
+          return '<div class="mcp-card">'
+            + '<div class="mcp-card-top">'
+            + '<div class="mcp-card-ident">'
+            + '<span class="mcp-server-name">' + esc(s.name) + '</span>'
+            + '<span class="mcp-pill transport">' + esc(transportLabel) + '</span>'
+            + '<span class="mcp-pill">' + esc(sourceLabel) + '</span>'
+            + '<span class="mcp-pill' + statusCls + '">' + esc(statusText) + '</span>'
+            + '</div>'
+            + '<div class="mcp-card-actions">'
+            + toggleHtml
+            + '<button type="button" class="btn sm" data-mcp-action="probe" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(t('mcpMgrProbeBtn')) + '</button>'
+            + '<button type="button" class="btn sm" data-mcp-action="restart" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(t('mcpMgrRestartBtn')) + '</button>'
+            + (s.configured
+              ? '<button type="button" class="btn sm" data-mcp-action="edit" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + '>' + esc(t('mcpMgrEditBtn')) + '</button>'
+                + '<button type="button" class="btn sm danger" data-mcp-action="delete" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + '>' + esc(confirmingDel ? t('mcpMgrConfirmDeleteBtn') : t('mcpMgrDeleteBtn')) + '</button>'
+              : '')
+            + '</div>'
+            + '</div>'
+            + (endpointLine ? '<div class="mcp-cmd-line">' + esc(endpointLine) + '</div>' : '')
+            + (metaBits.length > 0 ? '<div class="mcp-meta-row">' + metaBits.map(function (b) { return '<span>' + esc(b) + '</span>'; }).join('<span>\xB7</span>') + '</div>' : '')
+            + (s.lastError ? '<div class="mcp-err-box">' + esc(s.lastError) + '</div>' : '')
+            + probeHtml
+            + '</div>';
+        }).join('') + '</div>';
+      }
+
+      function openMcpEditorModal(existingServer) {
+        if (!IS_DSH_HOST) return;
+        const cfg = (existingServer && existingServer.config) || {};
+        mcpEditorState = {
+          mode: existingServer ? 'edit' : 'add',
+          name: existingServer ? existingServer.name : '',
+          transport: cfg.transport === 'streamable-http' ? 'streamable-http' : 'stdio',
+          command: cfg.command || '',
+          argsText: Array.isArray(cfg.args) ? cfg.args.join('\\n') : '',
+          cwd: cfg.cwd || '',
+          envText: formatKeyValueLines(cfg.env, '='),
+          url: cfg.url || '',
+          headersText: formatKeyValueLines(cfg.headers, ': '),
+          enabled: cfg.enabled !== false,
+          startupTimeoutMs: cfg.startupTimeoutMs ? String(cfg.startupTimeoutMs) : '',
+          toolCallTimeoutMs: cfg.toolCallTimeoutMs ? String(cfg.toolCallTimeoutMs) : '',
+          error: '',
+          saving: false,
+        };
+        renderMcpEditorModal();
+      }
+
+      function closeMcpEditorModal() {
+        mcpEditorState = null;
+        renderMcpEditorModal();
+      }
+
+      function syncMcpEditorDraftFromDom() {
+        if (!mcpEditorState) return;
+        const val = function (id) { const el = document.getElementById(id); return el ? el.value : ''; };
+        if (mcpEditorState.mode === 'add') mcpEditorState.name = val('mcpEdName');
+        const cmdEl = document.getElementById('mcpEdCommand');
+        if (cmdEl) mcpEditorState.command = cmdEl.value;
+        const argsEl = document.getElementById('mcpEdArgs');
+        if (argsEl) mcpEditorState.argsText = argsEl.value;
+        const cwdEl = document.getElementById('mcpEdCwd');
+        if (cwdEl) mcpEditorState.cwd = cwdEl.value;
+        const envEl = document.getElementById('mcpEdEnv');
+        if (envEl) mcpEditorState.envText = envEl.value;
+        const urlEl = document.getElementById('mcpEdUrl');
+        if (urlEl) mcpEditorState.url = urlEl.value;
+        const hdrEl = document.getElementById('mcpEdHeaders');
+        if (hdrEl) mcpEditorState.headersText = hdrEl.value;
+        const enEl = document.getElementById('mcpEdEnabled');
+        if (enEl) mcpEditorState.enabled = Boolean(enEl.checked);
+        const stEl = document.getElementById('mcpEdStartupTimeout');
+        if (stEl) mcpEditorState.startupTimeoutMs = stEl.value;
+        const tcEl = document.getElementById('mcpEdToolTimeout');
+        if (tcEl) mcpEditorState.toolCallTimeoutMs = tcEl.value;
+      }
+
+      function renderMcpEditorModal() {
+        const backdrop = document.getElementById('mcpEditorBackdrop');
+        const modal = document.getElementById('mcpEditorModal');
+        if (!backdrop || !modal) return;
+        if (!mcpEditorState) {
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const ed = mcpEditorState;
+        const isHttp = ed.transport === 'streamable-http';
+        modal.innerHTML = ''
+          + '<div class="modal-head">'
+          + '<div class="modal-ident">'
+          + '<h2 class="modal-title">' + esc(ed.mode === 'edit' ? ((isZh ? '\u7F16\u8F91 MCP \xB7 ' : 'Edit MCP \xB7 ') + ed.name) : (isZh ? '\u6DFB\u52A0 MCP \u670D\u52A1' : 'Add MCP Server')) + '</h2>'
+          + '<div class="modal-sub">' + esc(isZh ? '\u5199\u5165 DeepSeek Harness \u539F\u751F mcp-manager \u914D\u7F6E\uFF0C\u4FDD\u5B58\u5373\u70ED\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u6216\u6FC0\u6D3B\u6388\u6743' : 'Saves directly to DeepSeek Harness native mcp-manager with live hot-reload') + '</div>'
+          + '</div>'
+          + '<button type="button" class="icon-btn" data-close-mcp-editor="1" aria-label="Close">' + iconSvg('close') + '</button>'
+          + '</div>'
+          + (ed.mode === 'add'
+            ? '<div class="mcp-presets">'
+              + '<span class="mcp-hint">' + esc(isZh ? '\u5FEB\u6377\u6A21\u677F\uFF1A' : 'Presets:') + '</span>'
+              + '<button type="button" class="btn sm" data-mcp-preset="npx">npx (Node)</button>'
+              + '<button type="button" class="btn sm" data-mcp-preset="uvx">uvx (Python)</button>'
+              + '<button type="button" class="btn sm" data-mcp-preset="http">' + esc(isZh ? '\u8FDC\u7A0B HTTP' : 'Remote HTTP') + '</button>'
+              + '</div>'
+            : '')
+          + '<div class="mcp-form-grid">'
+          + '<div class="mcp-field">'
+          + '<label class="mcp-label" for="mcpEdName"><span>' + esc(isZh ? '\u670D\u52A1\u540D\u79F0 (serverName)' : 'Server Name') + '</span><span class="mcp-hint">' + esc(isZh ? '\u5B57\u6BCD/\u6570\u5B57/_/-\uFF0C\u6700\u591A 32 \u4F4D' : 'A-Z, 0-9, _, - (max 32)') + '</span></label>'
+          + '<input id="mcpEdName" class="text-input" type="text" value="' + esc(ed.name) + '" placeholder="github / playwright / filesystem"' + (ed.mode === 'edit' ? ' readonly style="opacity:0.68"' : '') + ' />'
+          + '</div>'
+          + '<div class="mcp-field">'
+          + '<div class="mcp-label"><span>' + esc(isZh ? '\u4F20\u8F93\u534F\u8BAE (transport)' : 'Transport') + '</span></div>'
+          + '<div class="layout-seg" style="width:fit-content">'
+          + '<button type="button" class="layout-seg-btn' + (!isHttp ? ' active' : '') + '" data-mcp-transport="stdio">' + esc(isZh ? '\u672C\u5730\u547D\u4EE4 (stdio)' : 'Local Command (stdio)') + '</button>'
+          + '<button type="button" class="layout-seg-btn' + (isHttp ? ' active' : '') + '" data-mcp-transport="streamable-http">' + esc(isZh ? '\u8FDC\u7A0B\u670D\u52A1 (streamable-http)' : 'Remote (streamable-http)') + '</button>'
+          + '</div>'
+          + '</div>'
+          + (!isHttp
+            ? '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdCommand"><span>' + esc(isZh ? '\u6267\u884C\u547D\u4EE4 (command)' : 'Command') + '</span><span class="mcp-hint">npx / uvx / node / python</span></label>'
+              + '<input id="mcpEdCommand" class="text-input" type="text" value="' + esc(ed.command) + '" placeholder="npx" />'
+              + '</div>'
+              + '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdArgs"><span>' + esc(isZh ? '\u547D\u4EE4\u53C2\u6570 (args)' : 'Arguments') + '</span><span class="mcp-hint">' + esc(isZh ? '\u6BCF\u884C\u4E00\u4E2A\u53C2\u6570\uFF0C\u6216\u76F4\u63A5\u7C98\u8D34 JSON \u6570\u7EC4' : 'One arg per line, or JSON array') + '</span></label>'
+              + '<textarea id="mcpEdArgs" class="mcp-textarea" rows="3" placeholder="-y&#10;@modelcontextprotocol/server-memory">' + esc(ed.argsText) + '</textarea>'
+              + '</div>'
+              + '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdCwd"><span>' + esc(isZh ? '\u5DE5\u4F5C\u76EE\u5F55 (cwd\uFF0C\u53EF\u9009)' : 'Working Directory (optional)') + '</span></label>'
+              + '<input id="mcpEdCwd" class="text-input" type="text" value="' + esc(ed.cwd) + '" placeholder="C:\\\\Users\\\\..." />'
+              + '</div>'
+              + '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdEnv"><span>' + esc(isZh ? '\u73AF\u5883\u53D8\u91CF (env\uFF0C\u53EF\u9009)' : 'Environment Variables (optional)') + '</span><span class="mcp-hint">' + esc(isZh ? '\u6BCF\u884C KEY=VALUE\uFF0C\u652F\u6301 \${credential:...}' : 'KEY=VALUE per line') + '</span></label>'
+              + '<textarea id="mcpEdEnv" class="mcp-textarea" rows="3" placeholder="GITHUB_PERSONAL_ACCESS_TOKEN=ghp_...">' + esc(ed.envText) + '</textarea>'
+              + '</div>'
+            : '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdUrl"><span>' + esc(isZh ? '\u670D\u52A1\u7AEF\u70B9\u5730\u5740 (url)' : 'Endpoint URL') + '</span><span class="mcp-hint">https://... or http://127.0.0.1:...</span></label>'
+              + '<input id="mcpEdUrl" class="text-input" type="text" value="' + esc(ed.url) + '" placeholder="https://mcp.example.com/mcp" />'
+              + '</div>'
+              + '<div class="mcp-field">'
+              + '<label class="mcp-label" for="mcpEdHeaders"><span>' + esc(isZh ? '\u8BF7\u6C42\u5934 (headers\uFF0C\u53EF\u9009)' : 'HTTP Headers (optional)') + '</span><span class="mcp-hint">' + esc(isZh ? '\u6BCF\u884C Key: Value\uFF0C\u652F\u6301 \${credential:...}' : 'Key: Value per line') + '</span></label>'
+              + '<textarea id="mcpEdHeaders" class="mcp-textarea" rows="3" placeholder="Authorization: Bearer ...">' + esc(ed.headersText) + '</textarea>'
+              + '</div>')
+          + '<details class="mcp-adv">'
+          + '<summary>' + esc(isZh ? '\u9AD8\u7EA7\u8D85\u65F6\u8BBE\u7F6E\uFF08\u53EF\u9009\uFF09' : 'Advanced Timeouts (optional)') + '</summary>'
+          + '<div class="mcp-field-row">'
+          + '<div class="mcp-field"><label class="mcp-label" for="mcpEdStartupTimeout"><span>startupTimeoutMs</span></label><input id="mcpEdStartupTimeout" class="text-input" type="number" min="1000" value="' + esc(ed.startupTimeoutMs) + '" placeholder="30000" /></div>'
+          + '<div class="mcp-field"><label class="mcp-label" for="mcpEdToolTimeout"><span>toolCallTimeoutMs</span></label><input id="mcpEdToolTimeout" class="text-input" type="number" min="1000" value="' + esc(ed.toolCallTimeoutMs) + '" placeholder="60000" /></div>'
+          + '</div>'
+          + '</details>'
+          + '<label class="mcp-check-row"><input id="mcpEdEnabled" type="checkbox"' + (ed.enabled ? ' checked' : '') + ' /><span>' + esc(isZh ? '\u4FDD\u5B58\u540E\u7ACB\u5373\u542F\u7528\u5E76\u8FDE\u63A5' : 'Enable and connect immediately') + '</span></label>'
+          + (ed.error ? '<div class="mcp-err-box">' + esc(ed.error) + '</div>' : '')
+          + '</div>'
+          + '<div class="modal-actions">'
+          + '<button type="button" class="btn primary" data-mcp-save="1"' + (ed.saving ? ' disabled' : '') + '>' + esc(ed.saving ? (isZh ? '\u4FDD\u5B58\u5E76\u8FDE\u63A5\u4E2D...' : 'Saving...') : (isZh ? '\u4FDD\u5B58\u5E76\u70ED\u751F\u6548' : 'Save & Apply')) + '</button>'
+          + '<button type="button" class="btn" data-close-mcp-editor="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
+          + '</div>';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+
+      async function saveMcpEditor() {
+        if (!mcpEditorState || mcpEditorState.saving) return;
+        syncMcpEditorDraftFromDom();
+        const ed = mcpEditorState;
+        const name = (ed.name || '').trim();
+        if (!/^[A-Za-z0-9_-]{1,32}$/.test(name)) {
+          ed.error = isZh ? '\u670D\u52A1\u540D\u79F0\u4E0D\u5408\u6CD5\uFF1A\u4EC5\u5141\u8BB8\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u6216\u8FDE\u5B57\u7B26\uFF081\u201332 \u4F4D\uFF09\u3002' : 'Server name must match /^[A-Za-z0-9_-]{1,32}$/.';
+          renderMcpEditorModal();
+          return;
+        }
+        const payload = {
+          name: name,
+          transport: ed.transport,
+          enabled: Boolean(ed.enabled),
+        };
+        if (ed.transport === 'streamable-http') {
+          const url = (ed.url || '').trim();
+          if (!url) {
+            ed.error = isZh ? '\u8BF7\u586B\u5199\u8FDC\u7A0B MCP \u670D\u52A1\u7AEF\u70B9 URL\u3002' : 'Please enter the Streamable HTTP endpoint URL.';
+            renderMcpEditorModal();
+            return;
+          }
+          payload.url = url;
+          payload.headers = parseKeyValueLines(ed.headersText, true);
+        } else {
+          const command = (ed.command || '').trim();
+          if (!command) {
+            ed.error = isZh ? '\u8BF7\u586B\u5199\u672C\u5730\u542F\u52A8\u547D\u4EE4\uFF08\u5982 npx\u3001uvx\u3001python\u3001node \u7B49\uFF09\u3002' : 'Please enter a command (e.g. npx, uvx, python, node).';
+            renderMcpEditorModal();
+            return;
+          }
+          payload.command = command;
+          payload.args = parseArgsLines(ed.argsText);
+          if ((ed.cwd || '').trim()) payload.cwd = ed.cwd.trim();
+          payload.env = parseKeyValueLines(ed.envText, false);
+        }
+        const stNum = Number(ed.startupTimeoutMs);
+        if (ed.startupTimeoutMs && Number.isFinite(stNum) && stNum >= 1) payload.startupTimeoutMs = Math.round(stNum);
+        const tcNum = Number(ed.toolCallTimeoutMs);
+        if (ed.toolCallTimeoutMs && Number.isFinite(tcNum) && tcNum >= 1) payload.toolCallTimeoutMs = Math.round(tcNum);
+
+        ed.error = '';
+        ed.saving = true;
+        renderMcpEditorModal();
+        try {
+          const res = await callTool('dsh_mcp_upsert', payload);
+          if (res.isError || !(res.data && res.data.ok)) {
+            ed.saving = false;
+            ed.error = (res.data && res.data.error) || (isZh ? '\u4FDD\u5B58\u5931\u8D25' : 'Failed to save server');
+            renderMcpEditorModal();
+            return;
+          }
+          if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+          closeMcpEditorModal();
+          renderMcpManager();
+          toast(isZh ? ('\u5DF2\u4FDD\u5B58\u5E76\u70ED\u751F\u6548\uFF1A' + name) : ('Saved & applied: ' + name));
+          appendLog('MCP \u7BA1\u7406: \u5DF2\u4FDD\u5B58 ' + name + ' (' + ed.transport + ')');
+          void refreshStatus(true);
+        } catch (err) {
+          ed.saving = false;
+          ed.error = err && err.message ? err.message : String(err);
+          renderMcpEditorModal();
+        }
+      }
+
+      function renderMcpImportModal(feedback) {
+        const backdrop = document.getElementById('mcpImportBackdrop');
+        const modal = document.getElementById('mcpImportModal');
+        if (!backdrop || !modal) return;
+        if (!mcpImportOpen) {
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const prevText = (document.getElementById('mcpImportTextarea') && document.getElementById('mcpImportTextarea').value) || '';
+        const prevOverwrite = document.getElementById('mcpImportOverwrite') ? document.getElementById('mcpImportOverwrite').checked : true;
+        const placeholder = '{\\n  "mcpServers": {\\n    "memory": {\\n      "command": "npx",\\n      "args": ["-y", "@modelcontextprotocol/server-memory"]\\n    },\\n    "remote-demo": {\\n      "url": "https://mcp.example.com/mcp"\\n    }\\n  }\\n}';
+        modal.innerHTML = ''
+          + '<div class="modal-head">'
+          + '<div class="modal-ident">'
+          + '<h2 class="modal-title">' + esc(isZh ? '\u6279\u91CF\u5BFC\u5165 mcp.json' : 'Import mcp.json') + '</h2>'
+          + '<div class="modal-sub">' + esc(isZh ? '\u517C\u5BB9 Claude Desktop / Cursor / VS Code / Antigravity \u6807\u51C6\u914D\u7F6E\uFF0C\u81EA\u52A8\u8BC6\u522B stdio \u4E0E HTTP \u8FDC\u7A0B\u670D\u52A1' : 'Supports mcpServers, VS Code servers, or raw server maps for both stdio and HTTP') + '</div>'
+          + '</div>'
+          + '<button type="button" class="icon-btn" data-close-mcp-import="1" aria-label="Close">' + iconSvg('close') + '</button>'
+          + '</div>'
+          + '<div class="mcp-form-grid">'
+          + '<textarea id="mcpImportTextarea" class="mcp-textarea" rows="10" placeholder="' + esc(placeholder) + '">' + esc(prevText) + '</textarea>'
+          + '<label class="mcp-check-row"><input id="mcpImportOverwrite" type="checkbox"' + (prevOverwrite ? ' checked' : '') + ' /><span>' + esc(isZh ? '\u8986\u76D6\u540C\u540D\u5DF2\u914D\u7F6E\u670D\u52A1' : 'Overwrite existing servers with the same name') + '</span></label>'
+          + (feedback ? '<div class="' + (feedback.ok ? 'lic-feedback ok' : 'mcp-err-box') + '">' + esc(feedback.message) + '</div>' : '')
+          + '</div>'
+          + '<div class="modal-actions">'
+          + '<button type="button" class="btn primary" id="btnMcpImportSubmit" data-mcp-import-submit="1">' + esc(isZh ? '\u5BFC\u5165\u5E76\u70ED\u751F\u6548' : 'Import & Apply') + '</button>'
+          + '<button type="button" class="btn" data-close-mcp-import="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
+          + '</div>';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+
+      async function submitMcpImport() {
+        const ta = document.getElementById('mcpImportTextarea');
+        const ov = document.getElementById('mcpImportOverwrite');
+        const btn = document.getElementById('btnMcpImportSubmit');
+        const jsonText = ta ? ta.value.trim() : '';
+        if (!jsonText) {
+          renderMcpImportModal({ ok: false, message: isZh ? '\u8BF7\u5148\u7C98\u8D34 mcp.json \u5185\u5BB9\u3002' : 'Please paste a mcp.json document first.' });
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          const res = await callTool('dsh_mcp_import_json', {
+            json: jsonText,
+            overwrite: ov ? Boolean(ov.checked) : true,
+          });
+          if (res.isError || !(res.data && res.data.ok)) {
+            renderMcpImportModal({ ok: false, message: (res.data && res.data.error) || (isZh ? '\u5BFC\u5165\u5931\u8D25' : 'Import failed') });
+            return;
+          }
+          if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+          const imported = Array.isArray(res.data.imported) ? res.data.imported : [];
+          const warnCount = Array.isArray(res.data.errors) ? res.data.errors.length : 0;
+          mcpImportOpen = false;
+          renderMcpImportModal();
+          renderMcpManager();
+          const msg = isZh
+            ? ('\u5DF2\u5BFC\u5165 ' + imported.length + ' \u4E2A MCP \u670D\u52A1\uFF1A' + imported.join(', ') + (warnCount > 0 ? ('\uFF08\u53E6\u6709 ' + warnCount + ' \u9879\u8DF3\u8FC7\uFF09') : ''))
+            : ('Imported ' + imported.length + ' MCP servers: ' + imported.join(', '));
+          toast(msg);
+          appendLog('MCP \u7BA1\u7406: ' + msg);
+          void refreshStatus(true);
+        } catch (err) {
+          renderMcpImportModal({ ok: false, message: err && err.message ? err.message : String(err) });
+        }
+      }
+
+      async function runMcpManagerAction(action, serverName, extra) {
+        if (!IS_DSH_HOST || !serverName || mcpBusyNames.has(serverName)) return;
+        if (action === 'edit') {
+          const item = (mcpManagerData && Array.isArray(mcpManagerData.servers))
+            ? mcpManagerData.servers.find(function (s) { return s.name === serverName; })
+            : null;
+          if (item) openMcpEditorModal(item);
+          return;
+        }
+        if (action === 'delete') {
+          if (mcpConfirmDeleteName !== serverName) {
+            mcpConfirmDeleteName = serverName;
+            clearTimeout(mcpConfirmDeleteTimer);
+            mcpConfirmDeleteTimer = setTimeout(function () {
+              mcpConfirmDeleteName = null;
+              renderMcpManager();
+            }, 4000);
+            renderMcpManager();
+            return;
+          }
+          mcpConfirmDeleteName = null;
+          clearTimeout(mcpConfirmDeleteTimer);
+        }
+
+        mcpBusyNames.add(serverName);
+        renderMcpManager();
+        try {
+          if (action === 'toggle') {
+            const nextEnabled = extra === '1';
+            const res = await callTool('dsh_mcp_toggle', { name: serverName, enabled: nextEnabled });
+            if (res.isError || !(res.data && res.data.ok)) {
+              toast((res.data && res.data.error) || (isZh ? '\u5207\u6362\u5931\u8D25' : 'Toggle failed'));
+            } else {
+              if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+              toast(serverName + (nextEnabled ? (isZh ? ' \u5DF2\u542F\u7528' : ' enabled') : (isZh ? ' \u5DF2\u505C\u7528' : ' disabled')));
+              appendLog('MCP \u7BA1\u7406: ' + serverName + (nextEnabled ? ' \u5DF2\u542F\u7528' : ' \u5DF2\u505C\u7528'));
+              void refreshStatus(true);
+            }
+          } else if (action === 'restart') {
+            const res = await callTool('dsh_mcp_restart', { name: serverName });
+            if (res.isError || !(res.data && res.data.ok)) {
+              toast((res.data && res.data.error) || (isZh ? '\u91CD\u542F\u5931\u8D25' : 'Restart failed'));
+            } else {
+              if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+              toast(serverName + (isZh ? ' \u5DF2\u91CD\u542F\u91CD\u8FDE' : ' restarted'));
+              appendLog('MCP \u7BA1\u7406: ' + serverName + ' \u5DF2\u91CD\u542F');
+              void refreshStatus(true);
+            }
+          } else if (action === 'probe') {
+            const res = await callTool('dsh_mcp_probe', { name: serverName });
+            const toolNames = Array.isArray(res.data && res.data.toolNames) ? res.data.toolNames : [];
+            const durationMs = res.data && typeof res.data.durationMs === 'number' ? res.data.durationMs : 0;
+            mcpProbedTools[serverName] = {
+              ok: Boolean(res.data && res.data.ok),
+              toolNames: toolNames,
+              durationMs: durationMs,
+              error: res.data && res.data.error ? res.data.error : '',
+            };
+            if (res.data && res.data.ok) {
+              toast(serverName + (isZh ? (' \u63A2\u6D4B\u6210\u529F\uFF1A' + toolNames.length + ' \u4E2A\u5DE5\u5177') : (' probed: ' + toolNames.length + ' tools')));
+              appendLog('MCP \u7BA1\u7406: ' + serverName + ' \u63A2\u6D4B\u6210\u529F (' + toolNames.length + ' tools, ' + durationMs + 'ms)');
+            } else {
+              const errMsg = (res.data && res.data.error) || (isZh ? '\u63A2\u6D4B\u5931\u8D25' : 'Probe failed');
+              toast(errMsg);
+              appendLog('MCP \u7BA1\u7406: ' + serverName + ' \u63A2\u6D4B\u5931\u8D25: ' + errMsg);
+            }
+          } else if (action === 'delete') {
+            const res = await callTool('dsh_mcp_delete', { name: serverName });
+            if (res.isError || !(res.data && res.data.ok)) {
+              toast((res.data && res.data.error) || (isZh ? '\u5220\u9664\u5931\u8D25' : 'Delete failed'));
+            } else {
+              delete mcpProbedTools[serverName];
+              if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+              toast(serverName + (isZh ? ' \u5DF2\u4ECE DeepSeek Harness \u79FB\u9664' : ' removed'));
+              appendLog('MCP \u7BA1\u7406: \u5DF2\u79FB\u9664 ' + serverName);
+              void refreshStatus(true);
+            }
+          }
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        } finally {
+          mcpBusyNames.delete(serverName);
+          renderMcpManager();
+        }
+      }
+
       // Event bindings
       document.getElementById('navConnections').addEventListener('click', function () { setView('connections'); });
+      const navMcpBtn = document.getElementById('navMcpManager');
+      if (navMcpBtn) navMcpBtn.addEventListener('click', function () { setView('mcp-manager'); });
       document.getElementById('navCases').addEventListener('click', function () { setView('cases'); });
       document.getElementById('navSettings').addEventListener('click', function () { setView('settings'); });
       const mobileNavEl = document.getElementById('mobileNav');
@@ -10959,8 +11936,113 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       });
 
+      if (IS_DSH_HOST) {
+        const mcpSearchEl = document.getElementById('mcpSearchInput');
+        if (mcpSearchEl) mcpSearchEl.addEventListener('input', renderMcpManager);
+        const mcpRefBtn = document.getElementById('btnMcpRefresh');
+        if (mcpRefBtn) mcpRefBtn.addEventListener('click', function () { void refreshDshMcpList(false); });
+        const mcpAddBtn = document.getElementById('btnMcpAdd');
+        if (mcpAddBtn) mcpAddBtn.addEventListener('click', function () { openMcpEditorModal(null); });
+        const mcpImpBtn = document.getElementById('btnMcpImportOpen');
+        if (mcpImpBtn) mcpImpBtn.addEventListener('click', function () { mcpImportOpen = true; renderMcpImportModal(); });
+        const mcpExpBtn = document.getElementById('btnMcpExportCopy');
+        if (mcpExpBtn) {
+          mcpExpBtn.addEventListener('click', function () {
+            const text = (mcpManagerData && mcpManagerData.exportJson) || JSON.stringify({ mcpServers: {} }, null, 2);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(function () { toast(t('mcpMgrExportCopied')); }).catch(function () { toast(t('mcpMgrExportCopied')); });
+            } else {
+              toast(t('mcpMgrExportCopied'));
+            }
+          });
+        }
+        const mcpPillsEl = document.getElementById('mcpFilterPills');
+        if (mcpPillsEl) {
+          mcpPillsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-mcp-filter]');
+            if (!btn) return;
+            mcpFilter = btn.getAttribute('data-mcp-filter') || 'all';
+            renderMcpManager();
+          });
+        }
+        const mcpListEl = document.getElementById('mcpServersContainer');
+        if (mcpListEl) {
+          mcpListEl.addEventListener('click', function (e) {
+            if (e.target.closest('button[data-mcp-empty-add]')) { openMcpEditorModal(null); return; }
+            if (e.target.closest('button[data-mcp-empty-import]')) { mcpImportOpen = true; renderMcpImportModal(); return; }
+            const act = e.target.closest('button[data-mcp-action]');
+            if (!act) return;
+            void runMcpManagerAction(act.getAttribute('data-mcp-action'), act.getAttribute('data-mcp-name'), act.getAttribute('data-mcp-next'));
+          });
+        }
+        const mcpEdBackdrop = document.getElementById('mcpEditorBackdrop');
+        if (mcpEdBackdrop) {
+          mcpEdBackdrop.addEventListener('click', function (e) {
+            if (e.target === mcpEdBackdrop || e.target.closest('[data-close-mcp-editor]')) {
+              closeMcpEditorModal();
+              return;
+            }
+            const tBtn = e.target.closest('button[data-mcp-transport]');
+            if (tBtn && mcpEditorState) {
+              syncMcpEditorDraftFromDom();
+              mcpEditorState.transport = tBtn.getAttribute('data-mcp-transport') === 'streamable-http' ? 'streamable-http' : 'stdio';
+              mcpEditorState.error = '';
+              renderMcpEditorModal();
+              return;
+            }
+            const pBtn = e.target.closest('button[data-mcp-preset]');
+            if (pBtn && mcpEditorState) {
+              const preset = pBtn.getAttribute('data-mcp-preset');
+              if (preset === 'npx') {
+                mcpEditorState.transport = 'stdio';
+                mcpEditorState.name = mcpEditorState.name || 'memory';
+                mcpEditorState.command = 'npx';
+                mcpEditorState.argsText = '-y\\n@modelcontextprotocol/server-memory';
+              } else if (preset === 'uvx') {
+                mcpEditorState.transport = 'stdio';
+                mcpEditorState.name = mcpEditorState.name || 'fetch';
+                mcpEditorState.command = 'uvx';
+                mcpEditorState.argsText = 'mcp-server-fetch';
+              } else if (preset === 'http') {
+                mcpEditorState.transport = 'streamable-http';
+                mcpEditorState.name = mcpEditorState.name || 'remote-mcp';
+                mcpEditorState.url = mcpEditorState.url || 'https://';
+              }
+              mcpEditorState.error = '';
+              renderMcpEditorModal();
+              return;
+            }
+            if (e.target.closest('button[data-mcp-save]')) {
+              void saveMcpEditor();
+            }
+          });
+        }
+        const mcpImpBackdrop = document.getElementById('mcpImportBackdrop');
+        if (mcpImpBackdrop) {
+          mcpImpBackdrop.addEventListener('click', function (e) {
+            if (e.target === mcpImpBackdrop || e.target.closest('[data-close-mcp-import]')) {
+              mcpImportOpen = false;
+              renderMcpImportModal();
+              return;
+            }
+            if (e.target.closest('button[data-mcp-import-submit]')) {
+              void submitMcpImport();
+            }
+          });
+        }
+      }
+
       window.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
+          if (mcpEditorState) {
+            closeMcpEditorModal();
+            return;
+          }
+          if (mcpImportOpen) {
+            mcpImportOpen = false;
+            renderMcpImportModal();
+            return;
+          }
           if (purchaseModalOpen) {
             closePurchaseModal();
             return;
@@ -11066,6 +12148,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 applyStaticLabels();
                 render();
                 renderCaseSpace();
+                if (IS_DSH_HOST) renderMcpManager();
               }
             }
           } else if (msg.type === resultType && typeof msg.requestId === 'string') {
@@ -11352,6 +12435,75 @@ html,body{margin:0;padding:0;width:100%;height:100%;min-height:740px;overflow:hi
 }
 
 // packages/mcp-server/src/mcp-server.ts
+var DSH_SERVER_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+function normalizeStringRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const cleanKey = key.trim();
+    if (!cleanKey) continue;
+    if (typeof val === "string") out[cleanKey] = val;
+    else if (typeof val === "number" || typeof val === "boolean") out[cleanKey] = String(val);
+  }
+  return out;
+}
+function normalizeStringArray(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => typeof item === "string" ? item : typeof item === "number" || typeof item === "boolean" ? String(item) : "").filter((item) => item.length > 0);
+}
+function normalizePositiveTimeout(raw) {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 1) return void 0;
+  return Math.min(Math.round(raw), 2147483647);
+}
+function parseDshServerConfigInput(raw) {
+  const rawTransport = typeof raw.transport === "string" ? raw.transport.trim().toLowerCase() : typeof raw.type === "string" ? raw.type.trim().toLowerCase() : "";
+  const rawUrl = typeof raw.url === "string" ? raw.url.trim() : typeof raw.serverUrl === "string" ? raw.serverUrl.trim() : typeof raw.httpUrl === "string" ? raw.httpUrl.trim() : "";
+  const rawCommand = typeof raw.command === "string" ? raw.command.trim() : "";
+  const isHttp = rawTransport === "streamable-http" || rawTransport === "http" || rawTransport === "sse" || rawTransport === "" && rawUrl.length > 0 && rawCommand.length === 0;
+  const enabled = raw.disabled === true ? false : typeof raw.enabled === "boolean" ? raw.enabled : true;
+  const startupTimeoutMs = normalizePositiveTimeout(raw.startupTimeoutMs ?? raw.startup_timeout_ms);
+  const toolCallTimeoutMs = normalizePositiveTimeout(raw.toolCallTimeoutMs ?? raw.tool_call_timeout_ms);
+  if (isHttp) {
+    if (!rawUrl) {
+      return { ok: false, error: 'Streamable HTTP MCP server requires a non-empty "url".' };
+    }
+    const headers = normalizeStringRecord(raw.headers);
+    return {
+      ok: true,
+      config: {
+        transport: "streamable-http",
+        url: rawUrl,
+        headers,
+        enabled,
+        ...startupTimeoutMs !== void 0 ? { startupTimeoutMs } : {},
+        ...toolCallTimeoutMs !== void 0 ? { toolCallTimeoutMs } : {}
+      }
+    };
+  }
+  if (!rawCommand) {
+    return { ok: false, error: 'Stdio MCP server requires a non-empty "command" (or provide "url" for streamable-http).' };
+  }
+  const args = normalizeStringArray(raw.args);
+  const cwd = typeof raw.cwd === "string" ? raw.cwd.trim() : "";
+  const env = normalizeStringRecord(raw.env);
+  return {
+    ok: true,
+    config: {
+      transport: "stdio",
+      command: rawCommand,
+      args,
+      cwd,
+      env,
+      enabled,
+      ...startupTimeoutMs !== void 0 ? { startupTimeoutMs } : {},
+      ...toolCallTimeoutMs !== void 0 ? { toolCallTimeoutMs } : {}
+    }
+  };
+}
+function sanitizeDshServerName(raw) {
+  const cleaned = raw.trim().replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  return cleaned;
+}
 var ConnectorMcpServer = class {
   constructor(config, options = {}) {
     this.config = config;
@@ -11756,7 +12908,111 @@ var ConnectorMcpServer = class {
           },
           additionalProperties: false
         }
-      }
+      },
+      ...this.isDshPrimary() ? [
+        {
+          name: "dsh_mcp_list",
+          title: "List DeepSeek Harness MCP Servers",
+          description: "Free universal DeepSeek Harness MCP Manager: list all configured and plugin-registered MCP servers (both EngiAxis engineering MCPs and any third-party stdio or streamable-http MCP servers) with live status and exportable mcp.json.",
+          inputSchema: {
+            type: "object",
+            properties: {},
+            additionalProperties: false
+          },
+          annotations: readOnlyAnnotations
+        },
+        {
+          name: "dsh_mcp_upsert",
+          title: "Add or Update DeepSeek Harness MCP Server",
+          description: "Free universal DeepSeek Harness MCP Manager: add or update any stdio or streamable-http MCP server in DeepSeek Harness live (no restart required, no commercial license required).",
+          inputSchema: {
+            type: "object",
+            required: ["name"],
+            properties: {
+              name: { type: "string", description: "Unique MCP server name matching /^[A-Za-z0-9_-]{1,32}$/." },
+              transport: { type: "string", enum: ["stdio", "streamable-http"] },
+              command: { type: "string" },
+              args: { type: "array", items: { type: "string" } },
+              cwd: { type: "string" },
+              env: { type: "object", additionalProperties: { type: "string" } },
+              url: { type: "string" },
+              headers: { type: "object", additionalProperties: { type: "string" } },
+              enabled: { type: "boolean" },
+              startupTimeoutMs: { type: "number" },
+              toolCallTimeoutMs: { type: "number" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_toggle",
+          title: "Enable or Disable DeepSeek Harness MCP Server",
+          description: "Free universal DeepSeek Harness MCP Manager: enable or disable any configured MCP server live.",
+          inputSchema: {
+            type: "object",
+            required: ["name", "enabled"],
+            properties: {
+              name: { type: "string" },
+              enabled: { type: "boolean" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_delete",
+          title: "Delete DeepSeek Harness MCP Server",
+          description: "Free universal DeepSeek Harness MCP Manager: remove any configured MCP server from DeepSeek Harness Settings live.",
+          inputSchema: {
+            type: "object",
+            required: ["name"],
+            properties: {
+              name: { type: "string" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_restart",
+          title: "Restart DeepSeek Harness MCP Server",
+          description: "Free universal DeepSeek Harness MCP Manager: rebuild and reconnect any MCP server instance live.",
+          inputSchema: {
+            type: "object",
+            required: ["name"],
+            properties: {
+              name: { type: "string" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_probe",
+          title: "Probe DeepSeek Harness MCP Server Tools",
+          description: "Free universal DeepSeek Harness MCP Manager: test connectivity and list discovered tools for any configured or registered MCP server (including disabled servers).",
+          inputSchema: {
+            type: "object",
+            required: ["name"],
+            properties: {
+              name: { type: "string" }
+            },
+            additionalProperties: false
+          },
+          annotations: readOnlyAnnotations
+        },
+        {
+          name: "dsh_mcp_import_json",
+          title: "Import mcp.json into DeepSeek Harness",
+          description: "Free universal DeepSeek Harness MCP Manager: batch-import MCP servers from standard mcp.json ({ mcpServers }, { servers }, or raw server map) directly into DeepSeek Harness live.",
+          inputSchema: {
+            type: "object",
+            required: ["json"],
+            properties: {
+              json: { type: "string", description: "Raw JSON string from mcp.json / claude_desktop_config.json / vscode mcp.json." },
+              overwrite: { type: "boolean", description: "Whether to overwrite existing server names (default true)." }
+            },
+            additionalProperties: false
+          }
+        }
+      ] : []
     ];
   }
   getResourceDefinitions() {
@@ -11904,6 +13160,100 @@ var ConnectorMcpServer = class {
     }
     return row;
   }
+  async waitForDshNamedServerSettle(serverName, timeoutMs = 3500) {
+    if (!this.dshBridge) return void 0;
+    const findRow = () => {
+      const rows = this.dshBridge.listManagedServers().filter((r) => r.name === serverName);
+      return rows.find((r) => r.configured) ?? rows[0];
+    };
+    const deadline = Date.now() + timeoutMs;
+    let row = findRow();
+    while (Date.now() < deadline) {
+      if (row && row.status.state !== "connecting" && row.status.state !== "starting" && row.status.state !== "idle") {
+        return row;
+      }
+      await new Promise((r) => setTimeout(r, 180));
+      row = findRow();
+    }
+    return row;
+  }
+  buildDshMcpManagerPayload() {
+    if (!this.dshBridge) {
+      return {
+        ok: false,
+        writable: false,
+        servers: [],
+        exportJson: JSON.stringify({ mcpServers: {} }, null, 2),
+        error: "DeepSeek Harness bridge is unavailable in this host."
+      };
+    }
+    const writable = this.dshBridge.isSettingsWritable ? this.dshBridge.isSettingsWritable() : true;
+    const rawRows = this.dshBridge.listManagedServers();
+    const configs = this.dshBridge.listServerConfigs ? this.dshBridge.listServerConfigs() : {};
+    const engiaxisAliases = new Set(
+      adaptersForEdition("suite").flatMap((a) => resolveAdapterHostServerNames(a.id))
+    );
+    const rowsByName = /* @__PURE__ */ new Map();
+    for (const row of rawRows) {
+      const prev = rowsByName.get(row.name);
+      if (!prev || row.configured && !prev.configured || row.configured === prev.configured && row.status.state === "connected") {
+        rowsByName.set(row.name, row);
+      }
+    }
+    const allNames = /* @__PURE__ */ new Set([...Object.keys(configs), ...rowsByName.keys()]);
+    const servers = [...allNames].sort((a, b) => a.localeCompare(b)).map((serverName) => {
+      const row = rowsByName.get(serverName);
+      const cfg = configs[serverName];
+      const configured = Boolean(cfg || row?.configured);
+      const isEngiAxis = engiaxisAliases.has(serverName);
+      const source = !configured ? "plugin" : isEngiAxis ? "engiaxis" : "custom";
+      const state = row?.status.state ?? (cfg?.enabled === false ? "disabled" : "disconnected");
+      const lastError = row?.status.lastError ?? row?.status.result?.cleanupError;
+      const enabled = cfg ? cfg.enabled !== false : state !== "disabled";
+      const transport = cfg?.transport ?? "stdio";
+      return {
+        name: serverName,
+        configured,
+        isEngiAxis,
+        source,
+        transport,
+        enabled,
+        state,
+        toolCount: typeof row?.status.toolCount === "number" ? row.status.toolCount : null,
+        ...lastError ? { lastError } : {},
+        ...row?.status.reason ? { reason: row.status.reason } : {},
+        ...cfg ? { config: cfg } : {}
+      };
+    });
+    const exportServers = {};
+    for (const [serverName, cfg] of Object.entries(configs)) {
+      if (cfg.transport === "streamable-http") {
+        exportServers[serverName] = {
+          transport: "streamable-http",
+          url: cfg.url ?? "",
+          ...cfg.headers && Object.keys(cfg.headers).length > 0 ? { headers: cfg.headers } : {},
+          ...cfg.enabled === false ? { disabled: true } : {}
+        };
+      } else {
+        exportServers[serverName] = {
+          command: cfg.command ?? "",
+          args: [...cfg.args ?? []],
+          ...cfg.cwd ? { cwd: cfg.cwd } : {},
+          ...cfg.env && Object.keys(cfg.env).length > 0 ? { env: cfg.env } : {},
+          ...cfg.enabled === false ? { disabled: true } : {}
+        };
+      }
+    }
+    const connectedCount = servers.filter((s) => s.state === "connected").length;
+    return {
+      ok: true,
+      writable,
+      totalCount: servers.length,
+      connectedCount,
+      servers,
+      exportJson: JSON.stringify({ mcpServers: exportServers }, null, 2)
+    };
+  }
   async buildStatusPayload() {
     const rawAdapters = await this.provisioner.listEditionAdapters();
     const managedByName = this.dshBridge ? (() => {
@@ -11940,6 +13290,7 @@ var ConnectorMcpServer = class {
     const adapterIds = adaptersForEdition(this.config.edition).map((a) => a.id);
     const hosts = detectAgentHosts(adapterIds, { codexConfigPath: this.resolveTargetCodexConfigPath() });
     const syncableCount = this.collectSyncableHostServers({ includeDisabled: false }).length;
+    const dshMcp = this.isDshPrimary() && this.dshBridge ? this.buildDshMcpManagerPayload() : void 0;
     return {
       edition: EDITION_SPECS[this.config.edition],
       primaryHost: this.config.primaryHost ?? "chatgpt",
@@ -11948,7 +13299,8 @@ var ConnectorMcpServer = class {
       adapters,
       hosts,
       syncableCount,
-      cases: projectCasesForLicense(this.config.edition, Boolean(license.activated))
+      cases: projectCasesForLicense(this.config.edition, Boolean(license.activated)),
+      ...dshMcp ? { dshMcp } : {}
     };
   }
   resolveTargetCodexConfigPath() {
@@ -12535,6 +13887,189 @@ var ConnectorMcpServer = class {
         adapterIds: item.adapterIds,
         fullPromptZh: item.fullPromptZh,
         fullPromptEn: item.fullPromptEn
+      });
+    }
+    if (name === "dsh_mcp_list") {
+      if (!this.dshBridge) {
+        return jsonText({ ok: false, error: "Universal DSH MCP Manager is only available inside DeepSeek Harness." }, true);
+      }
+      return jsonText(this.buildDshMcpManagerPayload());
+    }
+    if (name === "dsh_mcp_upsert") {
+      if (!this.dshBridge?.upsertCustomServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const serverName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+      if (!DSH_SERVER_NAME_PATTERN.test(serverName)) {
+        return jsonText({
+          ok: false,
+          error: `Invalid MCP server name "${serverName}". Must be 1\u201332 characters using only letters, digits, "_" or "-".`
+        }, true);
+      }
+      const parsed = parseDshServerConfigInput(rawArgs);
+      if (!parsed.ok) {
+        return jsonText({ ok: false, error: parsed.error }, true);
+      }
+      const res = await this.dshBridge.upsertCustomServer(serverName, parsed.config);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? `Failed to save MCP server "${serverName}".` }, true);
+      }
+      if (parsed.config.enabled !== false) {
+        await this.waitForDshNamedServerSettle(serverName, 3500);
+      }
+      return jsonText({ ok: true, name: serverName, ...this.buildDshMcpManagerPayload() });
+    }
+    if (name === "dsh_mcp_toggle") {
+      if (!this.dshBridge?.toggleAnyServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const serverName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+      if (!serverName) {
+        return jsonText({ ok: false, error: "MCP server name is required." }, true);
+      }
+      const enabled = rawArgs.enabled === true;
+      const res = await this.dshBridge.toggleAnyServer(serverName, enabled);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? `Failed to toggle MCP server "${serverName}".` }, true);
+      }
+      if (enabled) {
+        await this.waitForDshNamedServerSettle(serverName, 3500);
+      }
+      return jsonText({ ok: true, name: serverName, enabled, ...this.buildDshMcpManagerPayload() });
+    }
+    if (name === "dsh_mcp_delete") {
+      if (!this.dshBridge?.removeAnyServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const serverName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+      if (!serverName) {
+        return jsonText({ ok: false, error: "MCP server name is required." }, true);
+      }
+      const res = await this.dshBridge.removeAnyServer(serverName);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? `Failed to delete MCP server "${serverName}".` }, true);
+      }
+      return jsonText({ ok: true, name: serverName, ...this.buildDshMcpManagerPayload() });
+    }
+    if (name === "dsh_mcp_restart") {
+      if (!this.dshBridge?.restartAnyServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness mcpManager restart bridge is unavailable." }, true);
+      }
+      const serverName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+      if (!serverName) {
+        return jsonText({ ok: false, error: "MCP server name is required." }, true);
+      }
+      const res = await this.dshBridge.restartAnyServer(serverName);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? `Failed to restart MCP server "${serverName}".` }, true);
+      }
+      await this.waitForDshNamedServerSettle(serverName, 3500);
+      return jsonText({ ok: true, name: serverName, ...this.buildDshMcpManagerPayload() });
+    }
+    if (name === "dsh_mcp_probe") {
+      if (!this.dshBridge?.probeAnyServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness mcpManager probe bridge is unavailable." }, true);
+      }
+      const serverName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+      if (!serverName) {
+        return jsonText({ ok: false, error: "MCP server name is required." }, true);
+      }
+      const probe = await this.dshBridge.probeAnyServer(serverName);
+      if (probe === null) {
+        return jsonText({ ok: false, name: serverName, error: `MCP server "${serverName}" was not found in DeepSeek Harness.` }, true);
+      }
+      return jsonText({
+        ok: probe.ok,
+        name: serverName,
+        toolNames: probe.toolNames,
+        durationMs: probe.durationMs ?? 0,
+        ...probe.error ? { error: probe.error } : {}
+      }, !probe.ok);
+    }
+    if (name === "dsh_mcp_import_json") {
+      if (!this.dshBridge?.upsertCustomServersBatch) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const rawJson = typeof rawArgs.json === "string" ? rawArgs.json.trim() : "";
+      if (!rawJson) {
+        return jsonText({ ok: false, error: "Please paste a valid mcp.json document." }, true);
+      }
+      let doc;
+      try {
+        doc = JSON.parse(rawJson);
+      } catch (err) {
+        return jsonText({ ok: false, error: `Invalid JSON: ${err instanceof Error ? err.message : String(err)}` }, true);
+      }
+      if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+        return jsonText({ ok: false, error: 'JSON root must be an object (e.g. { "mcpServers": { ... } }).' }, true);
+      }
+      const root = doc;
+      const container = root.mcpServers && typeof root.mcpServers === "object" && !Array.isArray(root.mcpServers) ? root.mcpServers : root.servers && typeof root.servers === "object" && !Array.isArray(root.servers) ? root.servers : root;
+      const overwrite = rawArgs.overwrite !== false;
+      const existingConfigs = this.dshBridge.listServerConfigs ? this.dshBridge.listServerConfigs() : {};
+      const batch = {};
+      const imported = [];
+      const skipped = [];
+      const renamed = [];
+      const errors = [];
+      for (const [rawKey, rawVal] of Object.entries(container)) {
+        if (!rawVal || typeof rawVal !== "object" || Array.isArray(rawVal)) {
+          errors.push(`"${rawKey}": entry must be an object.`);
+          continue;
+        }
+        const targetName = DSH_SERVER_NAME_PATTERN.test(rawKey) ? rawKey : sanitizeDshServerName(rawKey);
+        if (!DSH_SERVER_NAME_PATTERN.test(targetName)) {
+          errors.push(`"${rawKey}": cannot produce a valid server name ([A-Za-z0-9_-], max 32 chars).`);
+          continue;
+        }
+        if (!overwrite && Object.hasOwn(existingConfigs, targetName)) {
+          skipped.push(targetName);
+          continue;
+        }
+        const parsed = parseDshServerConfigInput(rawVal);
+        if (!parsed.ok) {
+          errors.push(`"${rawKey}": ${parsed.error}`);
+          continue;
+        }
+        if (targetName !== rawKey) {
+          renamed.push({ from: rawKey, to: targetName });
+        }
+        batch[targetName] = parsed.config;
+        imported.push(targetName);
+      }
+      if (imported.length === 0) {
+        return jsonText({
+          ok: false,
+          imported,
+          skipped,
+          renamed,
+          errors,
+          error: errors[0] ?? (skipped.length > 0 ? "All servers already exist and overwrite is disabled." : "No valid MCP servers found in JSON."),
+          ...this.buildDshMcpManagerPayload()
+        }, true);
+      }
+      const writeRes = await this.dshBridge.upsertCustomServersBatch(batch);
+      if (!writeRes.ok) {
+        return jsonText({
+          ok: false,
+          imported: [],
+          skipped,
+          renamed,
+          errors: [...errors, writeRes.error ?? "Failed to write mcp-manager settings."],
+          error: writeRes.error ?? "Failed to write mcp-manager settings."
+        }, true);
+      }
+      const firstEnabled = imported.find((n) => batch[n]?.enabled !== false);
+      if (firstEnabled) {
+        await this.waitForDshNamedServerSettle(firstEnabled, 2500);
+      }
+      return jsonText({
+        ok: true,
+        imported,
+        skipped,
+        renamed,
+        errors,
+        ...this.buildDshMcpManagerPayload()
       });
     }
     return jsonText({ error: `Unknown tool: ${name}` }, true);
