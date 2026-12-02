@@ -204,8 +204,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/Creo`,
     bridgePort: 9056,
-    prerequisitesEn: "Licensed Windows PTC Creo Parametric (Creo 7\u201313+) with CREOSON running on http://127.0.0.1:9056/creoson. Creo MCP v0.8.0 provides 134 built-in CREOSON/Windchill tools and unlocks up to 188 tools with optional --provider and --toolkit-skeleton-helper native Toolkit backends.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows PTC Creo Parametric\uFF08Creo 7\u201313+\uFF09\u5E76\u542F\u52A8\u672C\u5730 CREOSON \u670D\u52A1\uFF08\u7AEF\u53E3 9056\uFF09\u3002Creo MCP v0.8.0 \u5185\u7F6E 134 \u4E2A CREOSON / Windchill \u5DE5\u5177\uFF0C\u53EF\u9009\u914D\u7F6E --provider \u4E0E Pro/TOOLKIT \u52A9\u624B\u89E3\u9501\u6700\u9AD8 188 \u4E2A\u539F\u751F\u5EFA\u6A21\u3001\u66F2\u9762\u3001\u9AA8\u67B6\u4E0E\u5DE5\u7A0B\u56FE\u5DE5\u5177\u3002",
+    prerequisitesEn: "Licensed Windows PTC Creo Parametric (Creo 7\u201313+) with J-Link enabled. EngiAxis Connector automatically provisions and starts the local CREOSON bridge (port 9056) in the background when Creo MCP runs. Creo MCP v0.8.0 provides 134 built-in CREOSON/Windchill tools and unlocks up to 188 tools with optional --provider and --toolkit-skeleton-helper native Toolkit backends.",
+    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows PTC Creo Parametric\uFF08Creo 7\u201313+\uFF0C\u542B J-Link \u7EC4\u4EF6\uFF09\u3002EngiAxis \u8FDE\u63A5\u5668\u4F1A\u5728\u914D\u7F6E\u53CA\u91CD\u542F\u540E\u5BF9\u8BDD\u542F\u52A8 Creo MCP \u65F6\u81EA\u52A8\u5728\u540E\u53F0\u6258\u7BA1\u5E76\u62C9\u8D77\u672C\u5730 CREOSON \u6865\u63A5\u670D\u52A1\uFF08\u7AEF\u53E3 9056\uFF09\u3002Creo MCP v0.8.0 \u5185\u7F6E 134 \u4E2A CREOSON / Windchill \u5DE5\u5177\uFF0C\u53EF\u9009\u914D\u7F6E --provider \u4E0E Pro/TOOLKIT \u52A9\u624B\u89E3\u9501\u6700\u9AD8 188 \u4E2A\u539F\u751F\u5EFA\u6A21\u3001\u66F2\u9762\u3001\u9AA8\u67B6\u4E0E\u5DE5\u7A0B\u56FE\u5DE5\u5177\u3002",
     capabilities: [
       "Creo MCP v0.8.0 (134 built-in / up to 188 tools)",
       "CREOSON parts, assemblies, drawings & Windchill",
@@ -1786,12 +1786,12 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
 }
 function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve2) => {
+  return new Promise((resolve3) => {
     const socket = createConnection({ host, port });
     const done = (ok) => {
       socket.removeAllListeners();
       socket.destroy();
-      resolve2(ok);
+      resolve3(ok);
     };
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => done(true));
@@ -2585,7 +2585,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     reqHeaders["content-length"] = String(bodyBuf.byteLength);
   }
   if (target.protocol === "http:") {
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
       const headers = {
         ...reqHeaders,
@@ -2604,7 +2604,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () => {
           const status = res.statusCode ?? 0;
-          resolve2({
+          resolve3({
             ok: status >= 200 && status < 300,
             status,
             text: Buffer.concat(chunks).toString("utf8"),
@@ -2621,7 +2621,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     });
   }
   const targetPort = target.port ? Number(target.port) : 443;
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     let settled = false;
     const done = (err, res) => {
       if (settled)
@@ -2631,7 +2631,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
       if (err)
         reject(err);
       else
-        resolve2(res);
+        resolve3(res);
     };
     const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
     const connectReq = connectReqFn({
@@ -2739,7 +2739,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
     "}",
     "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
   ].join("\n");
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
       encoding: "utf8",
       timeout: timeoutMs + 5e3,
@@ -2765,7 +2765,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
           throw new Error("Empty WinINet response");
         const parsed = JSON.parse(line);
         const status = Number(parsed.status) || 0;
-        resolve2({
+        resolve3({
           ok: status >= 200 && status < 300,
           status,
           text: typeof parsed.text === "string" ? parsed.text : "",
@@ -3098,8 +3098,8 @@ async function withMcpSession(launch, timeoutMs, action, signal) {
   };
   const rpc = (method, params) => {
     const id = nextId++;
-    return new Promise((resolve2, reject) => {
-      pending.set(id, { resolve: resolve2, reject });
+    return new Promise((resolve3, reject) => {
+      pending.set(id, { resolve: resolve3, reject });
       try {
         sendMessage({ jsonrpc: "2.0", id, method, ...params ? { params } : {} });
       } catch (err) {
@@ -3199,26 +3199,692 @@ async function callMcpStdioTool(launch, toolName, args, options = {}) {
 
 // packages/core/dist/provisioner.js
 import { randomBytes } from "node:crypto";
-import { spawn as spawn2 } from "node:child_process";
-import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { spawn as spawn3 } from "node:child_process";
+import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync9, writeFileSync as writeFileSync7 } from "node:fs";
 import { cp, mkdir as mkdir2, readdir, readFile, rename, rm } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname10, isAbsolute as isAbsolute4, join as join9 } from "node:path";
+import { dirname as dirname11, isAbsolute as isAbsolute4, join as join10 } from "node:path";
+
+// packages/core/dist/bridges/creoson.js
+import { execFile as execFile3, spawn as spawn2 } from "node:child_process";
+import { createWriteStream, existsSync as existsSync5, mkdirSync as mkdirSync2, openSync, readdirSync as readdirSync2, readFileSync as readFileSync4, rmSync, statSync as statSync2, unlinkSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { createConnection as createConnection2 } from "node:net";
+import { basename, dirname as dirname6, join as join5, resolve as resolve2 } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { promisify as promisify2 } from "node:util";
+var execFileAsync2 = promisify2(execFile3);
+var CREOSON_DEFAULT_PORT = 9056;
+var CREOSON_DOWNLOAD_URL = "https://github.com/SimplifiedLogic/creoson/releases/download/3.0.2/CreosonServerWithSetup-3.0.2-win64.zip";
+function resolveCreosonHomeDir(homeDir) {
+  return join5(homeDir, "bridges", "creoson");
+}
+function resolveCreosonConfigPath(homeDir) {
+  return join5(resolveCreosonHomeDir(homeDir), "bridge-config.json");
+}
+function probeLocalTcpPort(port, timeoutMs = 300) {
+  return new Promise((resolvePromise) => {
+    const socket = createConnection2({ host: "127.0.0.1", port });
+    let settled = false;
+    const done = (ok) => {
+      if (settled)
+        return;
+      settled = true;
+      socket.destroy();
+      resolvePromise(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
+}
+function safeReaddir(dir) {
+  try {
+    return readdirSync2(dir);
+  } catch {
+    return [];
+  }
+}
+function isDirectory(p) {
+  try {
+    return statSync2(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+function isValidCreoCommonDir(dir) {
+  if (!dir || !isDirectory(dir))
+    return false;
+  return existsSync5(join5(dir, "x86e_win64", "obj", "pro_comm_msg.exe")) || existsSync5(join5(dir, "text"));
+}
+function discoverCreoCommonFiles(creoExecutable, env = process.env) {
+  for (const key of ["CREO_COMMON_FILES", "PROE_COMMON", "PRO_DIRECTORY"]) {
+    const raw = env[key]?.trim();
+    if (!raw)
+      continue;
+    if (isValidCreoCommonDir(raw))
+      return raw;
+    const nested = join5(raw, "Common Files");
+    if (isValidCreoCommonDir(nested))
+      return nested;
+  }
+  if (creoExecutable) {
+    let cur = dirname6(creoExecutable);
+    for (let depth = 0; depth < 5; depth += 1) {
+      if (basename(cur).toLowerCase() === "common files" && isValidCreoCommonDir(cur)) {
+        return cur;
+      }
+      const candidate = join5(cur, "Common Files");
+      if (isValidCreoCommonDir(candidate))
+        return candidate;
+      const parent = dirname6(cur);
+      if (parent === cur)
+        break;
+      cur = parent;
+    }
+  }
+  return void 0;
+}
+function hubTmpRoots(hubRoots = [], includeDefaultCodeRoots = true) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (p) => {
+    const norm = resolve2(p).toLowerCase();
+    if (!seen.has(norm) && isDirectory(p)) {
+      seen.add(norm);
+      out.push(p);
+    }
+  };
+  const allRoots = includeDefaultCodeRoots ? [...hubRoots, "E:\\Code", "D:\\Code", "C:\\Code"] : [...hubRoots];
+  for (const root of allRoots) {
+    push(join5(root, ".tmp"));
+    push(join5(root, "CAD-Agent-Hub", ".tmp"));
+    push(join5(root, "CAD-Agent-HUb", ".tmp"));
+  }
+  return out;
+}
+function discoverPfcAsyncJar(creoCommonDir, options) {
+  const env = options.env ?? process.env;
+  const explicit = env.CREO_PFCASYNC_JAR?.trim();
+  if (explicit && existsSync5(explicit))
+    return explicit;
+  if (creoCommonDir) {
+    const standard = join5(creoCommonDir, "text", "java", "pfcasync.jar");
+    if (existsSync5(standard))
+      return standard;
+    const otkJavaDir = join5(creoCommonDir, "otk", "otk_java");
+    for (const child of safeReaddir(otkJavaDir)) {
+      const candidate = join5(otkJavaDir, child, "pfcasync.jar");
+      if (existsSync5(candidate))
+        return candidate;
+      const nested = join5(otkJavaDir, child, "text", "java", "pfcasync.jar");
+      if (existsSync5(nested))
+        return nested;
+    }
+  }
+  const cached = join5(resolveCreosonHomeDir(options.homeDir), "pfcasync.jar");
+  if (existsSync5(cached))
+    return cached;
+  for (const tmpRoot of hubTmpRoots(options.hubRoots, options.includeDefaultCodeRoots ?? true)) {
+    for (const workDir of safeReaddir(tmpRoot)) {
+      const workFull = join5(tmpRoot, workDir);
+      if (!isDirectory(workFull))
+        continue;
+      for (const child of safeReaddir(workFull)) {
+        if (!/jlink/i.test(child))
+          continue;
+        const candidate = join5(workFull, child, "text", "java", "pfcasync.jar");
+        if (existsSync5(candidate))
+          return candidate;
+      }
+      const direct = join5(workFull, "text", "java", "pfcasync.jar");
+      if (existsSync5(direct))
+        return direct;
+    }
+  }
+  return void 0;
+}
+function inspectCreosonDir(dir, env = process.env) {
+  if (!dir || !isDirectory(dir))
+    return void 0;
+  const entries = safeReaddir(dir);
+  const hasServerJar = entries.some((name) => /^(?:CreosonServer|creoson-core).+\.jar$/i.test(name));
+  if (!hasServerJar)
+    return void 0;
+  const bundledJava = join5(dir, "jre", "bin", "java.exe");
+  const envJava = env.JAVA_HOME?.trim() ? join5(env.JAVA_HOME.trim(), "bin", "java.exe") : "";
+  const javaExe = existsSync5(bundledJava) ? bundledJava : envJava && existsSync5(envJava) ? envJava : "";
+  if (!javaExe)
+    return void 0;
+  return {
+    creosonDir: dir,
+    javaExe,
+    hasLoopbackClass: existsSync5(join5(dir, "LoopbackCreoson.class"))
+  };
+}
+function discoverCreosonInstallDir(options) {
+  const env = options.env ?? process.env;
+  const candidates = [];
+  const fromEnv = env.CREOSON_HOME?.trim();
+  if (fromEnv)
+    candidates.push(fromEnv);
+  const managed = resolveCreosonHomeDir(options.homeDir);
+  candidates.push(managed);
+  for (const child of safeReaddir(managed)) {
+    if (/creoson/i.test(child))
+      candidates.push(join5(managed, child));
+  }
+  for (const tmpRoot of hubTmpRoots(options.hubRoots, options.includeDefaultCodeRoots ?? true)) {
+    for (const workDir of safeReaddir(tmpRoot)) {
+      const workFull = join5(tmpRoot, workDir);
+      if (!isDirectory(workFull))
+        continue;
+      if (/creoson/i.test(workDir))
+        candidates.push(workFull);
+      for (const child of safeReaddir(workFull)) {
+        if (/creoson/i.test(child))
+          candidates.push(join5(workFull, child));
+      }
+    }
+  }
+  for (const common of ["C:\\creoson", "C:\\CREOSON", "C:\\Program Files\\CREOSON", "D:\\creoson", "E:\\creoson"]) {
+    candidates.push(common);
+    for (const child of safeReaddir(common)) {
+      if (/creoson/i.test(child))
+        candidates.push(join5(common, child));
+    }
+  }
+  for (const dir of candidates) {
+    const info = inspectCreosonDir(dir, env);
+    if (info)
+      return info;
+  }
+  return void 0;
+}
+async function downloadBinaryWithProxy(url, destPath, timeoutMs = 18e4) {
+  mkdirSync2(dirname6(destPath), { recursive: true });
+  const proxyUrl = detectSystemProxyUrl(url);
+  const errors = [];
+  if (proxyUrl && /^https?:\/\//i.test(proxyUrl)) {
+    try {
+      const curlBin = process.platform === "win32" ? "curl.exe" : "curl";
+      await execFileAsync2(curlBin, ["-fsSL", "--max-time", String(Math.ceil(timeoutMs / 1e3)), "-x", proxyUrl, "-o", destPath, url], { timeout: timeoutMs + 5e3, windowsHide: true });
+      if (existsSync5(destPath) && statSync2(destPath).size > 1024)
+        return;
+    } catch (err) {
+      errors.push(`curl-proxy(${proxyUrl}): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
+    if (!res.ok || !res.body) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const nodeStream = Readable.fromWeb(res.body);
+    await pipeline(nodeStream, createWriteStream(destPath));
+    if (existsSync5(destPath) && statSync2(destPath).size > 1024)
+      return;
+    throw new Error("Downloaded file is unexpectedly small or empty.");
+  } catch (err) {
+    errors.push(`direct: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (process.platform === "win32") {
+    const psScript = [
+      '$ErrorActionPreference = "Stop"',
+      "[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor 3072",
+      "$wc = New-Object System.Net.WebClient",
+      "$wc.Proxy = [System.Net.WebRequest]::GetSystemWebProxy()",
+      "$wc.Proxy.Credentials = [System.Net.CredentialCache]::DefaultCredentials",
+      "$wc.DownloadFile($env:EA_DL_URL, $env:EA_DL_DEST)"
+    ].join("\n");
+    try {
+      await execFileAsync2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
+        timeout: timeoutMs + 5e3,
+        windowsHide: true,
+        env: { ...process.env, EA_DL_URL: url, EA_DL_DEST: destPath }
+      });
+      if (existsSync5(destPath) && statSync2(destPath).size > 1024)
+        return;
+    } catch (err) {
+      errors.push(`wininet: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  throw new Error(errors.join("; ") || `Failed to download ${url}`);
+}
+async function extractZipWindows(zipPath, destDir) {
+  mkdirSync2(destDir, { recursive: true });
+  const psScript = [
+    '$ErrorActionPreference = "Stop"',
+    "Expand-Archive -LiteralPath $env:EA_ZIP_SRC -DestinationPath $env:EA_ZIP_DST -Force"
+  ].join("\n");
+  await execFileAsync2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
+    timeout: 12e4,
+    windowsHide: true,
+    env: { ...process.env, EA_ZIP_SRC: zipPath, EA_ZIP_DST: destDir }
+  });
+}
+async function provisionCreosonRuntime(homeDir, downloadUrl, env) {
+  const targetDir = resolveCreosonHomeDir(homeDir);
+  const zipPath = join5(targetDir, ".creoson-download.zip");
+  mkdirSync2(targetDir, { recursive: true });
+  try {
+    await downloadBinaryWithProxy(downloadUrl, zipPath);
+    await extractZipWindows(zipPath, targetDir);
+  } finally {
+    rmSync(zipPath, { force: true });
+  }
+  const direct = inspectCreosonDir(targetDir, env);
+  if (direct)
+    return direct;
+  for (const child of safeReaddir(targetDir)) {
+    const nested = inspectCreosonDir(join5(targetDir, child), env);
+    if (nested)
+      return nested;
+  }
+  throw new Error(`Extracted CREOSON archive under ${targetDir}, but could not find CreosonServer JAR + JRE.`);
+}
+function buildCreosonClasspath(creosonDir, pfcAsyncJar) {
+  const jars = safeReaddir(creosonDir).filter((name) => name.toLowerCase().endsWith(".jar")).sort((a, b) => a.localeCompare(b)).map((name) => join5(creosonDir, name));
+  return [creosonDir, ...jars, pfcAsyncJar];
+}
+async function waitForCreosonReady(port, timeoutMs, probePort) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await probePort(port))
+      return true;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return probePort(port);
+}
+function readTailLog(logFile) {
+  if (!existsSync5(logFile))
+    return "";
+  try {
+    const lines = readFileSync4(logFile, "utf8").trim().split(/\r?\n/);
+    return lines.slice(-6).join(" | ");
+  } catch {
+    return "";
+  }
+}
+async function ensureCreosonRunning(options) {
+  const platform2 = options.platform ?? process.platform;
+  const port = options.port ?? CREOSON_DEFAULT_PORT;
+  const env = options.env ?? process.env;
+  const probePort = options.probePort ?? probeLocalTcpPort;
+  if (platform2 !== "win32") {
+    return {
+      ok: false,
+      ready: false,
+      port,
+      code: "unsupported-platform",
+      message: "CREOSON bridge is only supported on Windows where PTC Creo Parametric runs."
+    };
+  }
+  const creosonHome = resolveCreosonHomeDir(options.homeDir);
+  const configPath = resolveCreosonConfigPath(options.homeDir);
+  const pidFile = join5(creosonHome, "creoson.pid");
+  const logFile = join5(creosonHome, "creoson.log");
+  const alreadyOpen = await probePort(port);
+  const creoCommonDir = discoverCreoCommonFiles(options.creoExecutable, env);
+  const pfcAsyncJar = discoverPfcAsyncJar(creoCommonDir, {
+    homeDir: options.homeDir,
+    hubRoots: options.hubRoots,
+    includeDefaultCodeRoots: options.includeDefaultCodeRoots,
+    env
+  });
+  let runtime = discoverCreosonInstallDir({
+    homeDir: options.homeDir,
+    hubRoots: options.hubRoots,
+    includeDefaultCodeRoots: options.includeDefaultCodeRoots,
+    env
+  });
+  if (alreadyOpen) {
+    if (creoCommonDir && pfcAsyncJar && runtime) {
+      const proCommMsgExe2 = join5(creoCommonDir, "x86e_win64", "obj", "pro_comm_msg.exe");
+      const nativeLib2 = join5(creoCommonDir, "x86e_win64", "lib");
+      const nativeObj2 = join5(creoCommonDir, "x86e_win64", "obj");
+      if (existsSync5(proCommMsgExe2)) {
+        const cfg2 = {
+          version: 1,
+          port,
+          creosonDir: runtime.creosonDir,
+          javaExe: runtime.javaExe,
+          mainClass: runtime.hasLoopbackClass && port === 9056 ? "LoopbackCreoson" : "com.simplifiedlogic.nitro.jshell.MainServer",
+          classpath: buildCreosonClasspath(runtime.creosonDir, pfcAsyncJar),
+          creoCommonDir,
+          proCommMsgExe: proCommMsgExe2,
+          pathPrepend: [nativeLib2, nativeObj2],
+          pfcAsyncJar,
+          pidFile,
+          logFile,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+        mkdirSync2(creosonHome, { recursive: true });
+        writeFileSync2(configPath, `${JSON.stringify(cfg2, null, 2)}
+`, "utf8");
+      }
+    }
+    return {
+      ok: true,
+      ready: true,
+      alreadyRunning: true,
+      port,
+      ...runtime ? { creosonDir: runtime.creosonDir } : {},
+      ...pfcAsyncJar ? { pfcAsyncJar } : {},
+      ...creoCommonDir ? { creoCommonDir } : {},
+      ...existsSync5(configPath) ? { configPath } : {},
+      logFile,
+      message: `CREOSON \u6865\u63A5\u5DF2\u5728\u7AEF\u53E3 ${port} \u8FD0\u884C\u3002`
+    };
+  }
+  if (!creoCommonDir) {
+    return {
+      ok: false,
+      ready: false,
+      port,
+      code: "creo-not-found",
+      message: "\u672A\u627E\u5230 PTC Creo \u7684 Common Files \u76EE\u5F55\uFF0C\u8BF7\u786E\u8BA4\u5DF2\u5B89\u88C5 Creo Parametric \u6216\u8BBE\u7F6E CREO_COMMON_FILES \u73AF\u5883\u53D8\u91CF\u3002"
+    };
+  }
+  const proCommMsgExe = join5(creoCommonDir, "x86e_win64", "obj", "pro_comm_msg.exe");
+  const nativeLib = join5(creoCommonDir, "x86e_win64", "lib");
+  const nativeObj = join5(creoCommonDir, "x86e_win64", "obj");
+  if (!existsSync5(proCommMsgExe)) {
+    return {
+      ok: false,
+      ready: false,
+      port,
+      creoCommonDir,
+      code: "pro-comm-missing",
+      message: `\u5728 Creo Common Files \u4E0B\u672A\u627E\u5230 pro_comm_msg.exe\uFF1A${proCommMsgExe}`
+    };
+  }
+  if (!pfcAsyncJar) {
+    return {
+      ok: false,
+      ready: false,
+      port,
+      creoCommonDir,
+      code: "jlink-missing",
+      message: `\u68C0\u6D4B\u5230 Creo (${creoCommonDir}) \u7F3A\u5C11 J-Link \u63A5\u53E3\u6587\u4EF6 pfcasync.jar\u3002\u8BF7\u5728 Creo \u5B89\u88C5\u7A0B\u5E8F\u4E2D\u6DFB\u52A0\u514D\u8D39\u7EC4\u4EF6\u300CCreo Object TOOLKIT Java / J-Link\u300D\uFF0C\u6216\u5C06 pfcasync.jar \u653E\u5165 ${join5(creosonHome, "pfcasync.jar")}\uFF08\u4E5F\u53EF\u8BBE\u7F6E\u73AF\u5883\u53D8\u91CF CREO_PFCASYNC_JAR\uFF09\u3002`
+    };
+  }
+  if (!runtime) {
+    if (options.allowDownload === false) {
+      return {
+        ok: false,
+        ready: false,
+        port,
+        creoCommonDir,
+        pfcAsyncJar,
+        code: "creoson-download-failed",
+        message: "\u672A\u627E\u5230\u672C\u5730 CREOSON \u8FD0\u884C\u65F6\u76EE\u5F55\uFF0C\u8BF7\u5141\u8BB8\u81EA\u52A8\u4E0B\u8F7D\u6216\u8BBE\u7F6E CREOSON_HOME \u73AF\u5883\u53D8\u91CF\u3002"
+      };
+    }
+    try {
+      runtime = await provisionCreosonRuntime(options.homeDir, options.downloadUrl ?? CREOSON_DOWNLOAD_URL, env);
+    } catch (err) {
+      return {
+        ok: false,
+        ready: false,
+        port,
+        creoCommonDir,
+        pfcAsyncJar,
+        code: "creoson-download-failed",
+        message: `\u81EA\u52A8\u4E0B\u8F7D CREOSON \u8FD0\u884C\u65F6\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`
+      };
+    }
+  }
+  const classpath = buildCreosonClasspath(runtime.creosonDir, pfcAsyncJar);
+  const mainClass = runtime.hasLoopbackClass && port === 9056 ? "LoopbackCreoson" : "com.simplifiedlogic.nitro.jshell.MainServer";
+  const cfg = {
+    version: 1,
+    port,
+    creosonDir: runtime.creosonDir,
+    javaExe: runtime.javaExe,
+    mainClass,
+    classpath,
+    creoCommonDir,
+    proCommMsgExe,
+    pathPrepend: [nativeLib, nativeObj],
+    pfcAsyncJar,
+    pidFile,
+    logFile,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+  mkdirSync2(creosonHome, { recursive: true });
+  writeFileSync2(configPath, `${JSON.stringify(cfg, null, 2)}
+`, "utf8");
+  const childEnv = {
+    ...env,
+    PRO_COMM_MSG_EXE: proCommMsgExe,
+    PATH: `${nativeLib};${nativeObj};${env.PATH ?? env.Path ?? ""}`
+  };
+  let logFd;
+  try {
+    logFd = openSync(logFile, "a");
+    const child = spawn2(runtime.javaExe, [
+      "-classpath",
+      classpath.join(";"),
+      "-Dsli.jlink.timeout=200",
+      `-Dsli.socket.port=${port}`,
+      mainClass
+    ], {
+      cwd: runtime.creosonDir,
+      env: childEnv,
+      detached: true,
+      windowsHide: true,
+      stdio: ["ignore", logFd, logFd]
+    });
+    const pid = child.pid;
+    if (pid) {
+      writeFileSync2(pidFile, `${pid}
+`, "utf8");
+    }
+    child.unref();
+    const ready = await waitForCreosonReady(port, options.startTimeoutMs ?? 12e3, probePort);
+    if (!ready) {
+      const tail = readTailLog(logFile);
+      return {
+        ok: false,
+        ready: false,
+        port,
+        ...pid ? { pid } : {},
+        creosonDir: runtime.creosonDir,
+        pfcAsyncJar,
+        creoCommonDir,
+        configPath,
+        logFile,
+        code: "start-timeout",
+        message: `\u5DF2\u5C1D\u8BD5\u540E\u53F0\u542F\u52A8 CREOSON\uFF08\u7AEF\u53E3 ${port}\uFF09\uFF0C\u4F46\u7B49\u5F85\u8D85\u65F6\u672A\u5C31\u7EEA\u3002${tail ? ` \u65E5\u5FD7\uFF1A${tail}` : ""}`
+      };
+    }
+    return {
+      ok: true,
+      ready: true,
+      alreadyRunning: false,
+      port,
+      ...pid ? { pid } : {},
+      creosonDir: runtime.creosonDir,
+      pfcAsyncJar,
+      creoCommonDir,
+      configPath,
+      logFile,
+      message: `CREOSON \u672C\u5730\u6865\u63A5\u5DF2\u5728\u540E\u53F0\u81EA\u52A8\u542F\u52A8\uFF08127.0.0.1:${port}${pid ? `\uFF0CPID ${pid}` : ""}\uFF09\u3002`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      ready: false,
+      port,
+      creosonDir: runtime.creosonDir,
+      pfcAsyncJar,
+      creoCommonDir,
+      configPath,
+      logFile,
+      code: "start-failed",
+      message: `\u542F\u52A8 CREOSON \u8FDB\u7A0B\u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`
+    };
+  } finally {
+    if (logFd !== void 0) {
+      try {
+        const { closeSync } = await import("node:fs");
+        closeSync(logFd);
+      } catch {
+      }
+    }
+  }
+}
+function stopCreosonBridge(homeDir) {
+  const pidFile = join5(resolveCreosonHomeDir(homeDir), "creoson.pid");
+  if (!existsSync5(pidFile))
+    return { stopped: false };
+  let pid;
+  try {
+    const raw = readFileSync4(pidFile, "utf8").trim();
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isInteger(parsed) && parsed > 0)
+      pid = parsed;
+  } catch {
+    pid = void 0;
+  }
+  try {
+    unlinkSync(pidFile);
+  } catch {
+  }
+  if (!pid)
+    return { stopped: false };
+  try {
+    process.kill(pid);
+    return { stopped: true, pid };
+  } catch {
+    return { stopped: false, pid };
+  }
+}
+function renderCreoMcpLauncherPy(bridgeConfigPath, defaultPort = CREOSON_DEFAULT_PORT) {
+  const encodedPath = JSON.stringify(bridgeConfigPath);
+  return [
+    "#!/usr/bin/env python3",
+    '"""EngiAxis Connector auto-bridge launcher for Creo MCP (stdio)."""',
+    "import json",
+    "import os",
+    "import runpy",
+    "import socket",
+    "import subprocess",
+    "import sys",
+    "import time",
+    "",
+    `DEFAULT_CONFIG_PATH = ${encodedPath}`,
+    `DEFAULT_PORT = ${defaultPort}`,
+    "",
+    "def _port_open(port: int, timeout: float = 0.15) -> bool:",
+    "    try:",
+    '        with socket.create_connection(("127.0.0.1", port), timeout=timeout):',
+    "            return True",
+    "    except OSError:",
+    "        return False",
+    "",
+    "def _ensure_creoson_bridge() -> None:",
+    '    if sys.platform != "win32" or os.environ.get("ENGIAXIS_SKIP_AUTO_BRIDGE") == "1":',
+    "        return",
+    '    cfg_path = os.environ.get("ENGIAXIS_CREOSON_CONFIG") or DEFAULT_CONFIG_PATH',
+    "    port = DEFAULT_PORT",
+    "    cfg = None",
+    "    if cfg_path and os.path.isfile(cfg_path):",
+    "        try:",
+    '            with open(cfg_path, "r", encoding="utf-8") as fh:',
+    "                cfg = json.load(fh)",
+    '            if isinstance(cfg.get("port"), int):',
+    '                port = cfg["port"]',
+    "        except Exception:",
+    "            cfg = None",
+    "    if _port_open(port):",
+    "        return",
+    "    if not isinstance(cfg, dict):",
+    "        return",
+    '    java_exe = cfg.get("javaExe") or ""',
+    '    creoson_dir = cfg.get("creosonDir") or ""',
+    '    main_class = cfg.get("mainClass") or "com.simplifiedlogic.nitro.jshell.MainServer"',
+    '    classpath = cfg.get("classpath") or []',
+    '    pro_comm = cfg.get("proCommMsgExe") or ""',
+    '    path_prepend = cfg.get("pathPrepend") or []',
+    '    pid_file = cfg.get("pidFile") or ""',
+    '    log_file = cfg.get("logFile") or ""',
+    "    if not (java_exe and os.path.isfile(java_exe) and creoson_dir and os.path.isdir(creoson_dir) and classpath):",
+    "        return",
+    "    child_env = os.environ.copy()",
+    "    if pro_comm:",
+    '        child_env["PRO_COMM_MSG_EXE"] = pro_comm',
+    "    if path_prepend:",
+    '        existing_path = child_env.get("PATH") or child_env.get("Path") or ""',
+    '        child_env["PATH"] = ";".join([*path_prepend, existing_path])',
+    "    cmd = [",
+    "        java_exe,",
+    '        "-classpath",',
+    '        ";".join(str(p) for p in classpath),',
+    '        "-Dsli.jlink.timeout=200",',
+    '        f"-Dsli.socket.port={port}",',
+    "        main_class,",
+    "    ]",
+    "    flags = 0x08000000 | 0x00000008 | 0x00000200",
+    "    log_fh = None",
+    "    try:",
+    "        if log_file:",
+    "            os.makedirs(os.path.dirname(log_file), exist_ok=True)",
+    '            log_fh = open(log_file, "a", encoding="utf-8")',
+    "        proc = subprocess.Popen(",
+    "            cmd,",
+    "            cwd=creoson_dir,",
+    "            env=child_env,",
+    "            stdin=subprocess.DEVNULL,",
+    "            stdout=log_fh if log_fh is not None else subprocess.DEVNULL,",
+    "            stderr=log_fh if log_fh is not None else subprocess.DEVNULL,",
+    "            creationflags=flags,",
+    "            close_fds=True,",
+    "        )",
+    "        if pid_file and proc.pid:",
+    "            try:",
+    "                os.makedirs(os.path.dirname(pid_file), exist_ok=True)",
+    '                with open(pid_file, "w", encoding="utf-8") as pfh:',
+    '                    pfh.write(f"{proc.pid}\\n")',
+    "            except OSError:",
+    "                pass",
+    "        deadline = time.monotonic() + 3.5",
+    "        while time.monotonic() < deadline:",
+    "            if _port_open(port, timeout=0.15):",
+    "                break",
+    "            time.sleep(0.2)",
+    "    except Exception:",
+    "        pass",
+    "    finally:",
+    "        if log_fh is not None:",
+    "            try:",
+    "                log_fh.close()",
+    "            except OSError:",
+    "                pass",
+    "",
+    'if __name__ == "__main__":',
+    "    _ensure_creoson_bridge()",
+    '    runpy.run_module("creo_mcp.server", run_name="__main__")',
+    ""
+  ].join("\n");
+}
 
 // packages/core/dist/hosts/agent-hosts.js
-import { existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync9, mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname9, isAbsolute as isAbsolute3, join as join8 } from "node:path";
+import { dirname as dirname10, isAbsolute as isAbsolute3, join as join9 } from "node:path";
 
 // packages/core/dist/hosts/chatgpt-desktop.js
-import { existsSync as existsSync5, mkdirSync as mkdirSync2, readFileSync as readFileSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname as dirname6, isAbsolute, join as join5 } from "node:path";
+import { dirname as dirname7, isAbsolute, join as join6 } from "node:path";
 function resolveChatGptConfigTomlPath() {
   const codexHome = process.env.CODEX_HOME?.trim();
   if (codexHome)
-    return join5(codexHome, "config.toml");
-  return join5(homedir(), ".codex", "config.toml");
+    return join6(codexHome, "config.toml");
+  return join6(homedir(), ".codex", "config.toml");
 }
 function tomlLiteralString(value) {
   if (!value.includes("'") && !value.includes("\n") && !value.includes("\r")) {
@@ -3355,7 +4021,7 @@ function isCommandExecutableAvailable(command) {
   const trimmed = command.trim();
   const looksLikePath = isAbsolute(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.includes("/") || trimmed.includes("\\");
   if (looksLikePath) {
-    return existsSync5(trimmed);
+    return existsSync6(trimmed);
   }
   return true;
 }
@@ -3455,11 +4121,11 @@ function parseCodexConfigTomlMcpServers(content) {
   return out;
 }
 function readChatGptDesktopMcpServers(configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync5(configPath)) {
+  if (!existsSync6(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   try {
-    const raw = readFileSync4(configPath, "utf8");
+    const raw = readFileSync5(configPath, "utf8");
     return { exists: true, configPath, servers: parseCodexConfigTomlMcpServers(raw) };
   } catch {
     return { exists: true, configPath, servers: [] };
@@ -3508,12 +4174,12 @@ function setCodexMcpServerEnabled(existingContent, serverName, enabled) {
   return { updated: true, content: joined };
 }
 function toggleChatGptDesktopServer(serverName, enabled, configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync5(configPath))
+  if (!existsSync6(configPath))
     return { updated: false, configPath };
-  const existing = readFileSync4(configPath, "utf8");
+  const existing = readFileSync5(configPath, "utf8");
   const res = setCodexMcpServerEnabled(existing, serverName, enabled);
   if (res.updated) {
-    writeFileSync2(configPath, res.content, "utf8");
+    writeFileSync3(configPath, res.content, "utf8");
   }
   return { updated: res.updated, configPath };
 }
@@ -3546,12 +4212,12 @@ function removeCodexConfigTomlServers(existingContent, serverNames) {
   };
 }
 function removeChatGptDesktopServers(serverNames, configPath = resolveChatGptConfigTomlPath()) {
-  if (!existsSync5(configPath))
+  if (!existsSync6(configPath))
     return { removed: [], configPath };
-  const existing = readFileSync4(configPath, "utf8");
+  const existing = readFileSync5(configPath, "utf8");
   const res = removeCodexConfigTomlServers(existing, serverNames);
   if (res.removed.length > 0) {
-    writeFileSync2(configPath, res.content, "utf8");
+    writeFileSync3(configPath, res.content, "utf8");
   }
   return { removed: res.removed, configPath };
 }
@@ -3568,25 +4234,25 @@ ${additions}
 `;
 }
 function syncChatGptDesktopConfig(servers, configPath = resolveChatGptConfigTomlPath()) {
-  const existing = existsSync5(configPath) ? readFileSync4(configPath, "utf8") : "";
+  const existing = existsSync6(configPath) ? readFileSync5(configPath, "utf8") : "";
   const next = upsertCodexConfigToml(existing, servers);
-  mkdirSync2(dirname6(configPath), { recursive: true });
-  writeFileSync2(configPath, next, "utf8");
+  mkdirSync3(dirname7(configPath), { recursive: true });
+  writeFileSync3(configPath, next, "utf8");
   return { configPath, updatedServers: servers.map((s) => s.name) };
 }
 
 // packages/core/dist/hosts/dsh.js
-import { existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { dirname as dirname7, join as join6 } from "node:path";
+import { dirname as dirname8, join as join7 } from "node:path";
 function resolveDshHomeDir() {
   const fromEnv = process.env.DSH_HOME?.trim();
   if (fromEnv)
     return fromEnv;
-  return join6(homedir2(), ".dsh");
+  return join7(homedir2(), ".dsh");
 }
 function resolveDshProfilePatchPath(profile = "desktop") {
-  return join6(resolveDshHomeDir(), "profiles", profile, "cordis.patch.yml");
+  return join7(resolveDshHomeDir(), "profiles", profile, "cordis.patch.yml");
 }
 function yamlQuote(value) {
   return JSON.stringify(value);
@@ -3637,28 +4303,28 @@ ${managedBlock}
 `;
 }
 function syncDshProfileConfig(servers, profile = "desktop", patchPath = resolveDshProfilePatchPath(profile)) {
-  const existing = existsSync6(patchPath) ? readFileSync5(patchPath, "utf8") : "";
+  const existing = existsSync7(patchPath) ? readFileSync6(patchPath, "utf8") : "";
   const next = upsertDshCordisPatchYml(existing, servers);
-  mkdirSync3(dirname7(patchPath), { recursive: true });
-  writeFileSync3(patchPath, next, "utf8");
+  mkdirSync4(dirname8(patchPath), { recursive: true });
+  writeFileSync4(patchPath, next, "utf8");
   return { configPath: patchPath, updatedServers: servers.map((s) => s.name) };
 }
 
 // packages/core/dist/hosts/workbuddy.js
-import { existsSync as existsSync7, mkdirSync as mkdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync8, mkdirSync as mkdirSync5, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { dirname as dirname8, isAbsolute as isAbsolute2, join as join7 } from "node:path";
+import { dirname as dirname9, isAbsolute as isAbsolute2, join as join8 } from "node:path";
 function resolveWorkBuddyHomeDir() {
   const override = process.env.WORKBUDDY_HOME?.trim();
   if (override)
     return override;
-  const modernDir = join7(homedir3(), ".workbuddy-ai");
-  const legacyDir = join7(homedir3(), ".workbuddy");
-  if (existsSync7(join7(modernDir, "mcp.json")))
+  const modernDir = join8(homedir3(), ".workbuddy-ai");
+  const legacyDir = join8(homedir3(), ".workbuddy");
+  if (existsSync8(join8(modernDir, "mcp.json")))
     return modernDir;
-  if (existsSync7(legacyDir))
+  if (existsSync8(legacyDir))
     return legacyDir;
-  if (existsSync7(modernDir))
+  if (existsSync8(modernDir))
     return modernDir;
   return legacyDir;
 }
@@ -3666,13 +4332,13 @@ function resolveWorkBuddyMcpJsonPath() {
   const override = process.env.WORKBUDDY_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join7(resolveWorkBuddyHomeDir(), "mcp.json");
+  return join8(resolveWorkBuddyHomeDir(), "mcp.json");
 }
 function readJsonObject(filePath) {
-  if (!existsSync7(filePath))
+  if (!existsSync8(filePath))
     return {};
   try {
-    const parsed = JSON.parse(readFileSync6(filePath, "utf8"));
+    const parsed = JSON.parse(readFileSync7(filePath, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return parsed;
     }
@@ -3681,7 +4347,7 @@ function readJsonObject(filePath) {
   return {};
 }
 function readWorkBuddyMcpServers(configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync7(configPath)) {
+  if (!existsSync8(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   const root = readJsonObject(configPath);
@@ -3707,7 +4373,7 @@ function readWorkBuddyMcpServers(configPath = resolveWorkBuddyMcpJsonPath()) {
       }
     }
     const transport = url && !command ? "http" : "stdio";
-    const commandValid = transport === "http" ? Boolean(url) : Boolean(command && (!isAbsolute2(command) || existsSync7(command)));
+    const commandValid = transport === "http" ? Boolean(url) : Boolean(command && (!isAbsolute2(command) || existsSync8(command)));
     servers.push({
       name,
       transport,
@@ -3750,14 +4416,14 @@ function upsertWorkBuddyMcpJson(existingContent, servers) {
 `;
 }
 function syncWorkBuddyDesktopConfig(servers, configPath = resolveWorkBuddyMcpJsonPath()) {
-  const existing = existsSync7(configPath) ? readFileSync6(configPath, "utf8") : "";
+  const existing = existsSync8(configPath) ? readFileSync7(configPath, "utf8") : "";
   const next = upsertWorkBuddyMcpJson(existing, servers);
-  mkdirSync4(dirname8(configPath), { recursive: true });
-  writeFileSync4(configPath, next, "utf8");
+  mkdirSync5(dirname9(configPath), { recursive: true });
+  writeFileSync5(configPath, next, "utf8");
   return { configPath, updatedServers: servers.map((s) => s.name) };
 }
 function toggleWorkBuddyMcpServer(serverName, enabled, configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync7(configPath))
+  if (!existsSync8(configPath))
     return { updated: false, configPath };
   const root = readJsonObject(configPath);
   const map = root.mcpServers;
@@ -3776,12 +4442,12 @@ function toggleWorkBuddyMcpServer(serverName, enabled, configPath = resolveWorkB
   }
   servers[serverName] = nextEntry;
   root.mcpServers = servers;
-  writeFileSync4(configPath, `${JSON.stringify(root, null, 2)}
+  writeFileSync5(configPath, `${JSON.stringify(root, null, 2)}
 `, "utf8");
   return { updated: true, configPath };
 }
 function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcpJsonPath()) {
-  if (!existsSync7(configPath) || serverNames.length === 0) {
+  if (!existsSync8(configPath) || serverNames.length === 0) {
     return { removed: [], configPath };
   }
   const root = readJsonObject(configPath);
@@ -3799,7 +4465,7 @@ function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcp
   }
   if (removed.length > 0) {
     root.mcpServers = servers;
-    writeFileSync4(configPath, `${JSON.stringify(root, null, 2)}
+    writeFileSync5(configPath, `${JSON.stringify(root, null, 2)}
 `, "utf8");
   }
   return { removed, configPath };
@@ -3808,25 +4474,25 @@ function removeWorkBuddyMcpServers(serverNames, configPath = resolveWorkBuddyMcp
 // packages/core/dist/hosts/agent-hosts.js
 function platformUserConfigRoot(platform2 = process.platform) {
   if (platform2 === "win32") {
-    return process.env.APPDATA?.trim() || join8(homedir4(), "AppData", "Roaming");
+    return process.env.APPDATA?.trim() || join9(homedir4(), "AppData", "Roaming");
   }
   if (platform2 === "darwin") {
-    return join8(homedir4(), "Library", "Application Support");
+    return join9(homedir4(), "Library", "Application Support");
   }
-  return process.env.XDG_CONFIG_HOME?.trim() || join8(homedir4(), ".config");
+  return process.env.XDG_CONFIG_HOME?.trim() || join9(homedir4(), ".config");
 }
 function resolveAntigravityV2McpConfigPath() {
-  return join8(homedir4(), ".gemini", "config", "mcp_config.json");
+  return join9(homedir4(), ".gemini", "config", "mcp_config.json");
 }
 function resolveAntigravityIdeMcpConfigPath() {
-  return join8(homedir4(), ".gemini", "antigravity", "mcp_config.json");
+  return join9(homedir4(), ".gemini", "antigravity", "mcp_config.json");
 }
 function resolveAntigravityMcpConfigPath() {
   const override = process.env.ANTIGRAVITY_MCP_CONFIG?.trim();
   if (override)
     return override;
   const v2Path = resolveAntigravityV2McpConfigPath();
-  if (existsSync8(v2Path) || existsSync8(dirname9(v2Path)))
+  if (existsSync9(v2Path) || existsSync9(dirname10(v2Path)))
     return v2Path;
   return resolveAntigravityIdeMcpConfigPath();
 }
@@ -3840,43 +4506,43 @@ function resolveAntigravityMirrorMcpConfigPaths(explicitConfigPath) {
   const v2Path = resolveAntigravityV2McpConfigPath();
   const idePath = resolveAntigravityIdeMcpConfigPath();
   const secondary = primary === v2Path ? idePath : v2Path;
-  return existsSync8(dirname9(secondary)) ? [primary, secondary] : [primary];
+  return existsSync9(dirname10(secondary)) ? [primary, secondary] : [primary];
 }
 function resolveCursorMcpJsonPath() {
   const override = process.env.CURSOR_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(homedir4(), ".cursor", "mcp.json");
+  return join9(homedir4(), ".cursor", "mcp.json");
 }
 function resolveVsCodeMcpJsonPath() {
   const override = process.env.VSCODE_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(platformUserConfigRoot(), "Code", "User", "mcp.json");
+  return join9(platformUserConfigRoot(), "Code", "User", "mcp.json");
 }
 function resolveClaudeDesktopConfigPath() {
   const override = process.env.CLAUDE_DESKTOP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(platformUserConfigRoot(), "Claude", "claude_desktop_config.json");
+  return join9(platformUserConfigRoot(), "Claude", "claude_desktop_config.json");
 }
 function resolveClaudeCodeConfigPath() {
   const override = process.env.CLAUDE_CODE_CONFIG?.trim();
   if (override)
     return override;
-  return join8(homedir4(), ".claude.json");
+  return join9(homedir4(), ".claude.json");
 }
 function resolveWindsurfMcpConfigPath() {
   const override = process.env.WINDSURF_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(homedir4(), ".codeium", "windsurf", "mcp_config.json");
+  return join9(homedir4(), ".codeium", "windsurf", "mcp_config.json");
 }
 function resolveTraeMcpJsonPath() {
   const override = process.env.TRAE_MCP_CONFIG?.trim();
   if (override)
     return override;
-  return join8(platformUserConfigRoot(), "Trae", "User", "mcp.json");
+  return join9(platformUserConfigRoot(), "Trae", "User", "mcp.json");
 }
 var ALL_AGENT_HOSTS = [
   "chatgpt",
@@ -3899,7 +4565,7 @@ var AGENT_HOST_SPECS = {
     format: "toml",
     shortPathHint: "~/.codex/config.toml",
     resolveConfigPath: (opts) => opts?.codexConfigPath ?? resolveChatGptConfigTomlPath(),
-    resolveDetectDirs: (opts) => [dirname9(opts?.codexConfigPath ?? resolveChatGptConfigTomlPath())]
+    resolveDetectDirs: (opts) => [dirname10(opts?.codexConfigPath ?? resolveChatGptConfigTomlPath())]
   },
   workbuddy: {
     id: "workbuddy",
@@ -3913,9 +4579,9 @@ var AGENT_HOST_SPECS = {
     shortPathHint: "~/.workbuddy/mcp.json",
     resolveConfigPath: () => resolveWorkBuddyMcpJsonPath(),
     resolveDetectDirs: () => [
-      dirname9(resolveWorkBuddyMcpJsonPath()),
-      join8(homedir4(), ".workbuddy"),
-      join8(homedir4(), ".workbuddy-ai")
+      dirname10(resolveWorkBuddyMcpJsonPath()),
+      join9(homedir4(), ".workbuddy"),
+      join9(homedir4(), ".workbuddy-ai")
     ]
   },
   antigravity: {
@@ -3930,9 +4596,9 @@ var AGENT_HOST_SPECS = {
     shortPathHint: "~/.gemini/config/mcp_config.json",
     resolveConfigPath: () => resolveAntigravityMcpConfigPath(),
     resolveDetectDirs: () => [
-      dirname9(resolveAntigravityMcpConfigPath()),
-      dirname9(resolveAntigravityV2McpConfigPath()),
-      dirname9(resolveAntigravityIdeMcpConfigPath())
+      dirname10(resolveAntigravityMcpConfigPath()),
+      dirname10(resolveAntigravityV2McpConfigPath()),
+      dirname10(resolveAntigravityIdeMcpConfigPath())
     ]
   },
   cursor: {
@@ -3946,7 +4612,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "~/.cursor/mcp.json",
     resolveConfigPath: () => resolveCursorMcpJsonPath(),
-    resolveDetectDirs: () => [dirname9(resolveCursorMcpJsonPath())]
+    resolveDetectDirs: () => [dirname10(resolveCursorMcpJsonPath())]
   },
   vscode: {
     id: "vscode",
@@ -3959,7 +4625,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "Code/User/mcp.json",
     resolveConfigPath: () => resolveVsCodeMcpJsonPath(),
-    resolveDetectDirs: () => [dirname9(resolveVsCodeMcpJsonPath())]
+    resolveDetectDirs: () => [dirname10(resolveVsCodeMcpJsonPath())]
   },
   "claude-desktop": {
     id: "claude-desktop",
@@ -3972,7 +4638,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "unsupported",
     shortPathHint: "Claude/claude_desktop_config.json",
     resolveConfigPath: () => resolveClaudeDesktopConfigPath(),
-    resolveDetectDirs: () => [dirname9(resolveClaudeDesktopConfigPath())]
+    resolveDetectDirs: () => [dirname10(resolveClaudeDesktopConfigPath())]
   },
   "claude-code": {
     id: "claude-code",
@@ -3985,7 +4651,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "~/.claude.json",
     resolveConfigPath: () => resolveClaudeCodeConfigPath(),
-    resolveDetectDirs: () => [join8(homedir4(), ".claude")]
+    resolveDetectDirs: () => [join9(homedir4(), ".claude")]
   },
   dsh: {
     id: "dsh",
@@ -4008,7 +4674,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "serverUrl",
     shortPathHint: "~/.codeium/windsurf/mcp_config.json",
     resolveConfigPath: () => resolveWindsurfMcpConfigPath(),
-    resolveDetectDirs: () => [dirname9(resolveWindsurfMcpConfigPath())]
+    resolveDetectDirs: () => [dirname10(resolveWindsurfMcpConfigPath())]
   },
   trae: {
     id: "trae",
@@ -4021,7 +4687,7 @@ var AGENT_HOST_SPECS = {
     httpUrlField: "url",
     shortPathHint: "Trae/User/mcp.json",
     resolveConfigPath: () => resolveTraeMcpJsonPath(),
-    resolveDetectDirs: () => [dirname9(resolveTraeMcpJsonPath())]
+    resolveDetectDirs: () => [dirname10(resolveTraeMcpJsonPath())]
   }
 };
 function isAgentHostId(value) {
@@ -4151,7 +4817,7 @@ function syncAgentHost(hostId, servers, options = {}) {
     };
   }
   if (hostId === "workbuddy") {
-    const existing2 = existsSync8(configPath) ? readFileSync7(configPath, "utf8") : "";
+    const existing2 = existsSync9(configPath) ? readFileSync8(configPath, "utf8") : "";
     const hasHttp = servers.some((s) => s.transport === "http" || !s.command && Boolean(s.url));
     if (!hasHttp) {
       const res = syncWorkBuddyDesktopConfig(toStdioServers(servers), configPath);
@@ -4168,8 +4834,8 @@ function syncAgentHost(hostId, servers, options = {}) {
       httpUrlField: "url",
       configPathForError: configPath
     });
-    mkdirSync5(dirname9(configPath), { recursive: true });
-    writeFileSync5(configPath, merged2.content, "utf8");
+    mkdirSync6(dirname10(configPath), { recursive: true });
+    writeFileSync6(configPath, merged2.content, "utf8");
     return {
       host: hostId,
       configPath,
@@ -4178,29 +4844,29 @@ function syncAgentHost(hostId, servers, options = {}) {
       containerKey: merged2.containerKey
     };
   }
-  const existing = existsSync8(configPath) ? readFileSync7(configPath, "utf8") : "";
+  const existing = existsSync9(configPath) ? readFileSync8(configPath, "utf8") : "";
   const merged = upsertJsonMcpConfig(existing, servers, {
     containerKey: spec.containerKey ?? "mcpServers",
     includeTypeField: spec.includeTypeField,
     httpUrlField: spec.httpUrlField,
     configPathForError: configPath
   });
-  mkdirSync5(dirname9(configPath), { recursive: true });
-  writeFileSync5(configPath, merged.content, "utf8");
+  mkdirSync6(dirname10(configPath), { recursive: true });
+  writeFileSync6(configPath, merged.content, "utf8");
   if (hostId === "antigravity" && !options.configPath && !process.env.ANTIGRAVITY_MCP_CONFIG?.trim()) {
     for (const mirrorPath of resolveAntigravityMirrorMcpConfigPaths()) {
       if (mirrorPath === configPath)
         continue;
       try {
-        const mirrorExisting = existsSync8(mirrorPath) ? readFileSync7(mirrorPath, "utf8") : "";
+        const mirrorExisting = existsSync9(mirrorPath) ? readFileSync8(mirrorPath, "utf8") : "";
         const mirrorMerged = upsertJsonMcpConfig(mirrorExisting, servers, {
           containerKey: "mcpServers",
           includeTypeField: false,
           httpUrlField: "serverUrl",
           configPathForError: mirrorPath
         });
-        mkdirSync5(dirname9(mirrorPath), { recursive: true });
-        writeFileSync5(mirrorPath, mirrorMerged.content, "utf8");
+        mkdirSync6(dirname10(mirrorPath), { recursive: true });
+        writeFileSync6(mirrorPath, mirrorMerged.content, "utf8");
       } catch {
       }
     }
@@ -4218,14 +4884,14 @@ function isCommandAvailable(command) {
     return false;
   const trimmed = command.trim();
   const looksLikePath = isAbsolute3(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.includes("/") || trimmed.includes("\\");
-  return looksLikePath ? existsSync8(trimmed) : true;
+  return looksLikePath ? existsSync9(trimmed) : true;
 }
 function readAntigravityMcpServers(configPath = resolveAntigravityMcpConfigPath()) {
-  if (!existsSync8(configPath)) {
+  if (!existsSync9(configPath)) {
     return { exists: false, configPath, servers: [] };
   }
   try {
-    const parsed = JSON.parse(readFileSync7(configPath, "utf8"));
+    const parsed = JSON.parse(readFileSync8(configPath, "utf8"));
     if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers)) {
       return { exists: true, configPath, servers: [] };
     }
@@ -4268,10 +4934,10 @@ function toggleAntigravityMcpServer(serverName, enabled, explicitConfigPath) {
   const primary = targets[0] ?? resolveAntigravityMcpConfigPath();
   let updatedAny = false;
   for (const target of targets) {
-    if (!existsSync8(target))
+    if (!existsSync9(target))
       continue;
     try {
-      const parsed = JSON.parse(readFileSync7(target, "utf8"));
+      const parsed = JSON.parse(readFileSync8(target, "utf8"));
       if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers))
         continue;
       const entry = parsed.mcpServers[serverName];
@@ -4289,7 +4955,7 @@ function toggleAntigravityMcpServer(serverName, enabled, explicitConfigPath) {
           [serverName]: nextEntry
         }
       };
-      writeFileSync5(target, `${JSON.stringify(nextRoot, null, 2)}
+      writeFileSync6(target, `${JSON.stringify(nextRoot, null, 2)}
 `, "utf8");
       updatedAny = true;
     } catch {
@@ -4302,10 +4968,10 @@ function removeAntigravityMcpServers(serverNames, explicitConfigPath) {
   const primary = targets[0] ?? resolveAntigravityMcpConfigPath();
   const removed = /* @__PURE__ */ new Set();
   for (const target of targets) {
-    if (!existsSync8(target))
+    if (!existsSync9(target))
       continue;
     try {
-      const parsed = JSON.parse(readFileSync7(target, "utf8"));
+      const parsed = JSON.parse(readFileSync8(target, "utf8"));
       if (!isPlainRecord(parsed) || !isPlainRecord(parsed.mcpServers))
         continue;
       const nextMap = { ...parsed.mcpServers };
@@ -4319,7 +4985,7 @@ function removeAntigravityMcpServers(serverNames, explicitConfigPath) {
       }
       if (changed) {
         const nextRoot = { ...parsed, mcpServers: nextMap };
-        writeFileSync5(target, `${JSON.stringify(nextRoot, null, 2)}
+        writeFileSync6(target, `${JSON.stringify(nextRoot, null, 2)}
 `, "utf8");
       }
     } catch {
@@ -4332,15 +4998,15 @@ function syncCustomMcpJsonFile(configPath, servers, containerKey = "auto") {
   if (!trimmedPath || !isAbsolute3(trimmedPath)) {
     throw new Error("Custom MCP config path must be an absolute path to a JSON file.");
   }
-  const existing = existsSync8(trimmedPath) ? readFileSync7(trimmedPath, "utf8") : "";
+  const existing = existsSync9(trimmedPath) ? readFileSync8(trimmedPath, "utf8") : "";
   const merged = upsertJsonMcpConfig(existing, servers, {
     containerKey,
     includeTypeField: containerKey === "servers",
     httpUrlField: "url",
     configPathForError: trimmedPath
   });
-  mkdirSync5(dirname9(trimmedPath), { recursive: true });
-  writeFileSync5(trimmedPath, merged.content, "utf8");
+  mkdirSync6(dirname10(trimmedPath), { recursive: true });
+  writeFileSync6(trimmedPath, merged.content, "utf8");
   return {
     host: "custom",
     configPath: trimmedPath,
@@ -4350,7 +5016,7 @@ function syncCustomMcpJsonFile(configPath, servers, containerKey = "auto") {
   };
 }
 function readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) {
-  if (!existsSync8(configPath))
+  if (!existsSync9(configPath))
     return [];
   const aliasToCanonical = /* @__PURE__ */ new Map();
   for (const id of allowedAdapters) {
@@ -4360,7 +5026,7 @@ function readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) {
   }
   const matched = /* @__PURE__ */ new Set();
   try {
-    const raw = readFileSync7(configPath, "utf8");
+    const raw = readFileSync8(configPath, "utf8");
     if (spec.format === "toml") {
       for (const srv of parseCodexConfigTomlMcpServers(raw)) {
         if (!srv.enabled)
@@ -4404,8 +5070,8 @@ function detectAgentHosts(allowedAdapters, options = {}) {
   return ALL_AGENT_HOSTS.map((id) => {
     const spec = AGENT_HOST_SPECS[id];
     const configPath = spec.resolveConfigPath(options);
-    const configExists = existsSync8(configPath);
-    const detected = configExists || spec.resolveDetectDirs(options).some((dir) => existsSync8(dir));
+    const configExists = existsSync9(configPath);
+    const detected = configExists || spec.resolveDetectDirs(options).some((dir) => existsSync9(dir));
     const syncedServers = configExists ? readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) : [];
     return {
       id: spec.id,
@@ -4429,7 +5095,7 @@ function defaultConnectorHomeDir() {
   const fromEnv = process.env.ENGIAXIS_CONNECTOR_HOME?.trim();
   if (fromEnv)
     return fromEnv;
-  return join9(homedir5(), ".engiaxis-connector");
+  return join10(homedir5(), ".engiaxis-connector");
 }
 function createDefaultConfig(overrides = {}) {
   const homeDir = overrides.homeDir ?? defaultConnectorHomeDir();
@@ -4453,6 +5119,7 @@ function createDefaultConfig(overrides = {}) {
     publicKeyPem: overrides.publicKeyPem,
     activationApiUrl: overrides.activationApiUrl,
     allowDevBypass: overrides.allowDevBypass ?? false,
+    autoStartBridge: overrides.autoStartBridge ?? true,
     primaryHost: overrides.primaryHost ?? (process.env.ENGIAXIS_PRIMARY_HOST === "antigravity" ? "antigravity" : process.env.ENGIAXIS_PRIMARY_HOST === "dsh" ? "dsh" : process.env.ENGIAXIS_PRIMARY_HOST === "workbuddy" ? "workbuddy" : "chatgpt"),
     codexConfigPath: overrides.codexConfigPath !== void 0 ? overrides.codexConfigPath : overrides.homeDir === void 0 ? resolveChatGptConfigTomlPath() : null,
     antigravityConfigPath: overrides.antigravityConfigPath !== void 0 ? overrides.antigravityConfigPath : overrides.homeDir === void 0 ? resolveAntigravityMcpConfigPath() : null,
@@ -4460,7 +5127,7 @@ function createDefaultConfig(overrides = {}) {
   };
 }
 function runtimePythonPath(runtimesDir, id, platform2 = process.platform) {
-  return platform2 === "win32" ? join9(runtimesDir, id, "Scripts", "python.exe") : join9(runtimesDir, id, "bin", "python");
+  return platform2 === "win32" ? join10(runtimesDir, id, "Scripts", "python.exe") : join10(runtimesDir, id, "bin", "python");
 }
 async function readAllPythonSources(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -4468,7 +5135,7 @@ async function readAllPythonSources(dir) {
   for (const entry of entries) {
     if (entry.name === ".venv" || entry.name === "__pycache__" || entry.name === ".git" || entry.name === "node_modules")
       continue;
-    const full = join9(dir, entry.name);
+    const full = join10(dir, entry.name);
     if (entry.isDirectory()) {
       out.push(...await readAllPythonSources(full));
     } else if (entry.name.endsWith(".py")) {
@@ -4478,13 +5145,13 @@ async function readAllPythonSources(dir) {
   return out;
 }
 function runSubprocess(argv, cwd, timeoutMs, signal) {
-  return new Promise((resolve2) => {
+  return new Promise((resolve3) => {
     const [cmd, ...args] = argv;
     if (!cmd) {
-      resolve2({ ok: false, notFound: true, diagnostic: "Empty command." });
+      resolve3({ ok: false, notFound: true, diagnostic: "Empty command." });
       return;
     }
-    const child = spawn2(cmd, args, {
+    const child = spawn3(cmd, args, {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -4508,7 +5175,7 @@ function runSubprocess(argv, cwd, timeoutMs, signal) {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      resolve2(res);
+      resolve3(res);
     };
     const onAbort = () => {
       try {
@@ -4549,60 +5216,60 @@ function validateSourceDir(dir, spec) {
   if (!launch)
     return { checkOk: false, launchArgs: [] };
   if (launch.kind === "python-module") {
-    const hasPyproject = existsSync9(join9(dir, "pyproject.toml"));
-    const hasModuleEntry = existsSync9(join9(dir, ...launch.checkFile.split("/")));
+    const hasPyproject = existsSync10(join10(dir, "pyproject.toml"));
+    const hasModuleEntry = existsSync10(join10(dir, ...launch.checkFile.split("/")));
     if (hasPyproject && hasModuleEntry) {
       return {
         checkOk: true,
         launchArgs: ["-m", launch.module],
-        pythonPath: join9(dir, launch.pythonPathSubdir)
+        pythonPath: join10(dir, launch.pythonPathSubdir)
       };
     }
-    if (hasPyproject && existsSync9(join9(dir, "server.py"))) {
+    if (hasPyproject && existsSync10(join10(dir, "server.py"))) {
       return {
         checkOk: true,
-        launchArgs: [join9(dir, "server.py")],
+        launchArgs: [join10(dir, "server.py")],
         pythonPath: dir
       };
     }
     return {
       checkOk: false,
       launchArgs: ["-m", launch.module],
-      pythonPath: join9(dir, launch.pythonPathSubdir)
+      pythonPath: join10(dir, launch.pythonPathSubdir)
     };
   }
   if (launch.kind === "python-script") {
-    if (!existsSync9(join9(dir, "pyproject.toml")))
+    if (!existsSync10(join10(dir, "pyproject.toml")))
       return { checkOk: false, launchArgs: [] };
     for (const script of launch.scripts) {
-      if (existsSync9(join9(dir, script))) {
-        return { checkOk: true, launchArgs: [join9(dir, script)], pythonPath: dir };
+      if (existsSync10(join10(dir, script))) {
+        return { checkOk: true, launchArgs: [join10(dir, script)], pythonPath: dir };
       }
     }
     return { checkOk: false, launchArgs: [] };
   }
-  const entry = join9(dir, ...launch.entryScript.split("/"));
-  const pkgJson = launch.packageDir ? join9(dir, launch.packageDir, "package.json") : join9(dir, "package.json");
-  const ok = existsSync9(entry) || launch.buildCommand !== void 0 && existsSync9(pkgJson);
+  const entry = join10(dir, ...launch.entryScript.split("/"));
+  const pkgJson = launch.packageDir ? join10(dir, launch.packageDir, "package.json") : join10(dir, "package.json");
+  const ok = existsSync10(entry) || launch.buildCommand !== void 0 && existsSync10(pkgJson);
   return { checkOk: ok, launchArgs: [entry] };
 }
 function readSourcePackageVersion(dir, spec) {
   if (spec.runtime === "python") {
-    const pyproject = join9(dir, "pyproject.toml");
-    if (!existsSync9(pyproject))
+    const pyproject = join10(dir, "pyproject.toml");
+    if (!existsSync10(pyproject))
       return void 0;
     try {
-      return parsePyprojectVersion(readFileSync8(pyproject, "utf8"));
+      return parsePyprojectVersion(readFileSync9(pyproject, "utf8"));
     } catch {
       return void 0;
     }
   }
-  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join9(dir, spec.launch.packageDir) : dir;
-  const pkgJson = join9(pkgDir, "package.json");
-  if (!existsSync9(pkgJson))
+  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join10(dir, spec.launch.packageDir) : dir;
+  const pkgJson = join10(pkgDir, "package.json");
+  if (!existsSync10(pkgJson))
     return void 0;
   try {
-    const parsed = JSON.parse(readFileSync8(pkgJson, "utf8"));
+    const parsed = JSON.parse(readFileSync9(pkgJson, "utf8"));
     return typeof parsed.version === "string" && parsed.version.trim() ? parsed.version.trim() : void 0;
   } catch {
     return void 0;
@@ -4616,21 +5283,21 @@ function sourceVersionSatisfies(actual, minimum) {
   return compareSemver(actual, minimum) >= 0;
 }
 function ensureAdsBridgeConfig(runtimeDir, homeDir) {
-  const configPath = join9(runtimeDir, "bridge_config.json");
-  mkdirSync6(runtimeDir, { recursive: true });
-  if (existsSync9(configPath))
+  const configPath = join10(runtimeDir, "bridge_config.json");
+  mkdirSync7(runtimeDir, { recursive: true });
+  if (existsSync10(configPath))
     return configPath;
   const token = randomBytes(32).toString("hex");
   const payload = {
     host: "127.0.0.1",
     port: 48326,
     token,
-    workspace_root: join9(homeDir, "workspaces", "ads"),
+    workspace_root: join10(homeDir, "workspaces", "ads"),
     timeout: 60,
     max_message_bytes: 16777216
   };
-  mkdirSync6(payload.workspace_root, { recursive: true });
-  writeFileSync6(configPath, `${JSON.stringify(payload, null, 2)}
+  mkdirSync7(payload.workspace_root, { recursive: true });
+  writeFileSync7(configPath, `${JSON.stringify(payload, null, 2)}
 `, "utf8");
   return configPath;
 }
@@ -4664,19 +5331,19 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   runtimesDir;
   constructor(config) {
     this.config = config;
-    this.registryPath = join9(config.homeDir, "provisioned.json");
-    this.probeCachePath = join9(config.homeDir, "host-probe-cache.json");
-    this.sourcesDir = join9(config.homeDir, "sources");
-    this.runtimesDir = join9(config.homeDir, "runtimes");
+    this.registryPath = join10(config.homeDir, "provisioned.json");
+    this.probeCachePath = join10(config.homeDir, "host-probe-cache.json");
+    this.sourcesDir = join10(config.homeDir, "sources");
+    this.runtimesDir = join10(config.homeDir, "runtimes");
   }
   static launchSignature(launch) {
     return JSON.stringify([launch.command, launch.args]);
   }
   readProbeCache() {
-    if (!existsSync9(this.probeCachePath))
+    if (!existsSync10(this.probeCachePath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync8(this.probeCachePath, "utf8"));
+      const parsed = JSON.parse(readFileSync9(this.probeCachePath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -4692,8 +5359,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       toolNames: [...toolNames],
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    mkdirSync6(dirname10(this.probeCachePath), { recursive: true });
-    writeFileSync6(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync7(dirname11(this.probeCachePath), { recursive: true });
+    writeFileSync7(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeProbeCache(id) {
@@ -4701,8 +5368,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync6(dirname10(this.probeCachePath), { recursive: true });
-    writeFileSync6(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync7(dirname11(this.probeCachePath), { recursive: true });
+    writeFileSync7(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -4713,10 +5380,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     return this.config.homeDir;
   }
   readRegistry() {
-    if (!existsSync9(this.registryPath))
+    if (!existsSync10(this.registryPath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync8(this.registryPath, "utf8"));
+      const parsed = JSON.parse(readFileSync9(this.registryPath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -4727,8 +5394,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   saveRecord(record) {
     const current = this.readRegistry();
     current[record.id] = record;
-    mkdirSync6(dirname10(this.registryPath), { recursive: true });
-    writeFileSync6(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync7(dirname11(this.registryPath), { recursive: true });
+    writeFileSync7(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeRecord(id) {
@@ -4736,8 +5403,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync6(dirname10(this.registryPath), { recursive: true });
-    writeFileSync6(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync7(dirname11(this.registryPath), { recursive: true });
+    writeFileSync7(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -4748,7 +5415,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const app = await detectSoftwareExecutable(id, this.config.executablePaths?.[id]);
     const registry = this.readRegistry();
     const record = registry[id];
-    const provisioned = Boolean(record && existsSync9(record.command));
+    const provisioned = Boolean(record && existsSync10(record.command));
     let hostServers = null;
     if (preloadedHostServers !== void 0) {
       hostServers = preloadedHostServers;
@@ -4815,6 +5482,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       ...effectiveBridgePort ? { bridgePort: effectiveBridgePort } : {},
       bridgeReady,
       bridgeDetail,
+      ...id === "creo" ? { bridgeManaged: true } : {},
       provisioned,
       connected,
       hostConfigured,
@@ -4851,6 +5519,31 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
     }
     return Promise.all(specs.map((spec) => this.inspectAdapter(spec.id, preloadedHostServers)));
+  }
+  async startBridge(id, options = {}) {
+    if (id !== "creo") {
+      return {
+        ok: false,
+        ready: false,
+        port: 0,
+        message: `Adapter "${id}" does not have a Connector-managed local bridge.`
+      };
+    }
+    const spec = adapterById(id);
+    const detected = await detectSoftwareExecutable(id, this.config.executablePaths?.[id]);
+    return ensureCreosonRunning({
+      homeDir: this.config.homeDir,
+      creoExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
+      hubRoots: this.config.hubRoots,
+      port: spec?.bridgePort ?? CREOSON_DEFAULT_PORT,
+      allowDownload: options.allowDownload,
+      startTimeoutMs: options.startTimeoutMs
+    });
+  }
+  stopBridge(id) {
+    if (id !== "creo")
+      return { stopped: false };
+    return stopCreosonBridge(this.config.homeDir);
   }
   async setup(id, options = {}) {
     const spec = adapterById(id);
@@ -4905,9 +5598,26 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       ...resolvedSource.pythonPath ? { PYTHONPATH: resolvedSource.pythonPath } : {}
     };
     const extraArgs = spec.buildArgs ? spec.buildArgs(envCtx) : [];
+    let launchArgs = [...resolvedSource.launchArgs, ...extraArgs];
+    let bridgeResult;
+    if (id === "creo") {
+      const bridgeConfigPath = resolveCreosonConfigPath(this.config.homeDir);
+      const launcherPath = join10(runtime.runtimeDir, "engiaxis_creo_launcher.py");
+      writeFileSync7(launcherPath, renderCreoMcpLauncherPy(bridgeConfigPath, spec.bridgePort ?? CREOSON_DEFAULT_PORT), "utf8");
+      env.ENGIAXIS_CREOSON_CONFIG = bridgeConfigPath;
+      launchArgs = [launcherPath, ...extraArgs];
+      if (this.config.autoStartBridge !== false) {
+        bridgeResult = await ensureCreosonRunning({
+          homeDir: this.config.homeDir,
+          creoExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
+          hubRoots: this.config.hubRoots,
+          port: spec.bridgePort ?? CREOSON_DEFAULT_PORT
+        });
+      }
+    }
     const launch = {
       command: runtime.command,
-      args: [...resolvedSource.launchArgs, ...extraArgs],
+      args: launchArgs,
       cwd: resolvedSource.sourceDir,
       env
     };
@@ -4941,7 +5651,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     this.saveRecord(record);
-    return { ok: true, id, record, probe };
+    return { ok: true, id, record, probe, ...bridgeResult ? { bridgeResult } : {} };
   }
   async resolveSource(spec, signal, forceRefresh = false) {
     const source = spec.source;
@@ -4952,8 +5662,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const repoNames = [source.repo, ...source.localRepoAliases ?? []];
     for (const root of this.config.hubRoots) {
       const candidates = [
-        join9(root, ...source.repoSubpath.split("/")),
-        ...repoNames.map((repo) => join9(root, repo, ...source.repoSubpath.split("/")))
+        join10(root, ...source.repoSubpath.split("/")),
+        ...repoNames.map((repo) => join10(root, repo, ...source.repoSubpath.split("/")))
       ];
       for (const candidate of candidates) {
         const checked = validateSourceDir(candidate, spec);
@@ -4971,17 +5681,17 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
     }
     if (this.config.bundledMcpDir) {
-      const bundledSource = join9(this.config.bundledMcpDir, spec.source.bundledDir);
+      const bundledSource = join10(this.config.bundledMcpDir, spec.source.bundledDir);
       const checked = validateSourceDir(bundledSource, spec);
       if (checked.checkOk) {
         const bundledVersion = readSourcePackageVersion(bundledSource, spec);
-        const writableCopy = join9(this.sourcesDir, "bundled", spec.id);
-        const existingCheck = existsSync9(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
+        const writableCopy = join10(this.sourcesDir, "bundled", spec.id);
+        const existingCheck = existsSync10(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
         const existingVersion = existingCheck?.checkOk ? readSourcePackageVersion(writableCopy, spec) : void 0;
         const needsCopy = !existingCheck?.checkOk || forceRefresh || !sourceVersionSatisfies(existingVersion, minVersion) || Boolean(bundledVersion && (!existingVersion || compareSemver(bundledVersion, existingVersion) > 0));
         if (needsCopy) {
           await rm(writableCopy, { recursive: true, force: true });
-          await mkdir2(dirname10(writableCopy), { recursive: true });
+          await mkdir2(dirname11(writableCopy), { recursive: true });
           await cp(bundledSource, writableCopy, { recursive: true });
         }
         const copiedCheck = validateSourceDir(writableCopy, spec);
@@ -4996,7 +5706,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         };
       }
     }
-    const cachedDir = join9(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
+    const cachedDir = join10(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
     const cachedCheck = validateSourceDir(cachedDir, spec);
     const cachedVersion = cachedCheck.checkOk ? readSourcePackageVersion(cachedDir, spec) : void 0;
     const cacheSatisfiesMinimum = cachedCheck.checkOk && sourceVersionSatisfies(cachedVersion, minVersion);
@@ -5042,7 +5752,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         return { ok: false, detail: `Subpath ${spec.source.repoSubpath} not found in ${archiveUrl}.` };
       }
       await rm(cachedDir, { recursive: true, force: true });
-      await mkdir2(dirname10(cachedDir), { recursive: true });
+      await mkdir2(dirname11(cachedDir), { recursive: true });
       await rename(stagingDir, cachedDir);
       const finalCheck = validateSourceDir(cachedDir, spec);
       const finalVersion = readSourcePackageVersion(cachedDir, spec);
@@ -5070,37 +5780,37 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     }
   }
   async provisionRuntime(spec, sourceDir, signal) {
-    const runtimeDir = join9(this.runtimesDir, spec.id);
+    const runtimeDir = join10(this.runtimesDir, spec.id);
     await mkdir2(runtimeDir, { recursive: true });
     if (spec.runtime === "node") {
       const launch = spec.launch;
       if (!launch || launch.kind !== "node-script") {
         return { ok: false, code: "invalid-recipe", detail: "Node runtime requires a node-script launch spec." };
       }
-      const pkgDir = launch.packageDir ? join9(sourceDir, launch.packageDir) : sourceDir;
-      if (existsSync9(join9(pkgDir, "package.json")) && !existsSync9(join9(pkgDir, "node_modules"))) {
-        const installCmd = existsSync9(join9(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
+      const pkgDir = launch.packageDir ? join10(sourceDir, launch.packageDir) : sourceDir;
+      if (existsSync10(join10(pkgDir, "package.json")) && !existsSync10(join10(pkgDir, "node_modules"))) {
+        const installCmd = existsSync10(join10(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
         const res = await runSubprocess(installCmd, pkgDir, this.config.installTimeoutMs, signal);
         if (!res.ok)
           return { ok: false, code: "dependency-failed", detail: res.diagnostic };
       }
-      const entry = join9(sourceDir, ...launch.entryScript.split("/"));
-      if (!existsSync9(entry) && launch.buildCommand) {
+      const entry = join10(sourceDir, ...launch.entryScript.split("/"));
+      if (!existsSync10(entry) && launch.buildCommand) {
         const buildRes = await runSubprocess(launch.buildCommand, pkgDir, this.config.installTimeoutMs, signal);
         if (!buildRes.ok)
           return { ok: false, code: "build-failed", detail: buildRes.diagnostic };
       }
-      if (!existsSync9(entry)) {
+      if (!existsSync10(entry)) {
         return { ok: false, code: "entry-missing", detail: `Node MCP entry script not found: ${entry}` };
       }
       return { ok: true, command: process.execPath, runtimeDir };
     }
-    const toml = await readFile(join9(sourceDir, "pyproject.toml"), "utf8");
+    const toml = await readFile(join10(sourceDir, "pyproject.toml"), "utf8");
     const pySources = await readAllPythonSources(sourceDir);
     const deps = constrainFastMcpDependencies(parsePyprojectDependencies(toml), pySources);
     const venvPython = runtimePythonPath(this.runtimesDir, spec.id);
     let provisionedWithUv = false;
-    if (!existsSync9(venvPython)) {
+    if (!existsSync10(venvPython)) {
       const uvVenv = await runSubprocess([this.config.uvExecutable, "venv", runtimeDir], sourceDir, this.config.installTimeoutMs, signal);
       if (uvVenv.ok)
         provisionedWithUv = true;
@@ -5116,7 +5826,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
       return { ok: true, command: venvPython, runtimeDir };
     }
-    if (!existsSync9(venvPython)) {
+    if (!existsSync10(venvPython)) {
       let created = false;
       const errors = [];
       for (const candidate of this.config.pythonCandidates) {
@@ -5148,7 +5858,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
 };
 
 // packages/mcp-server/src/mcp-server.ts
-import { existsSync as existsSync10 } from "node:fs";
+import { existsSync as existsSync11 } from "node:fs";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/src/case-covers.ts
@@ -5218,7 +5928,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.1.12";
+var CONNECTOR_VERSION = "1.1.13";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -7383,6 +8093,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let activeWorkbenchCaseId = null;
       let busyIds = new Set();
       let toolsBySoftware = {};
+      let bridgeFeedbackBySoftware = {};
       let hostConnected = false;
       let nextRpcId = 1;
       const pending = new Map();
@@ -7500,6 +8211,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           btnSetup: '\u4E00\u952E\u914D\u7F6E\u63A5\u5165',
           btnReconfigure: '\u91CD\u65B0\u914D\u7F6E',
           btnProbe: '\u6D4B\u8BD5\u8FDE\u63A5',
+          btnStartBridge: '\u542F\u52A8\u6865\u63A5',
           btnTools: '\u67E5\u770B\u5DE5\u5177',
           btnUseInChat: '\u5728\u5BF9\u8BDD\u4E2D\u4F7F\u7528',
           btnEnable: '\u542F\u7528\u8FDE\u63A5',
@@ -7619,6 +8331,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           btnSetup: 'One-Click Connect',
           btnReconfigure: 'Reconfigure',
           btnProbe: 'Test Connection',
+          btnStartBridge: 'Start Bridge',
           btnTools: 'View Tools',
           btnUseInChat: 'Use in Chat',
           btnEnable: 'Enable',
@@ -8284,13 +8997,21 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const detailText = a.appDetail || a.bridgeDetail || '';
         const pathHtml = detailText ? ('<div class="modal-path">' + esc(detailText) + '</div>') : '';
         const prereqHtml = prereq ? ('<div class="modal-prereq">' + esc(prereq) + '</div>') : '';
+        const brFb = bridgeFeedbackBySoftware[a.id];
+        const bridgeFeedbackHtml = brFb
+          ? ('<div class="lic-feedback show ' + (brFb.ok ? 'ok' : 'err') + '" style="margin-bottom:12px">' + esc(brFb.message) + '</div>')
+          : '';
+        const canStartBridge = Boolean((a.bridgeManaged || a.id === 'creo') && a.bridgeReady === false);
 
         let actionsHtml = '';
         if (on) {
           const btns = [
             '<button type="button" class="btn primary" data-modal-action="chat" data-id="' + esc(a.id) + '">' + esc(t('btnUseInChat')) + '</button>',
-            '<button type="button" class="btn" data-modal-action="probe" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnProbe')) + '</button>',
           ];
+          if (canStartBridge) {
+            btns.push('<button type="button" class="btn" data-modal-action="start-bridge" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnStartBridge')) + '</button>');
+          }
+          btns.push('<button type="button" class="btn" data-modal-action="probe" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnProbe')) + '</button>');
           if (a.hostTransport !== 'http') {
             btns.push('<button type="button" class="btn" data-modal-action="tools" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(t('btnTools')) + '</button>');
           }
@@ -8304,6 +9025,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const btns = [
             '<button type="button" class="btn primary" data-modal-action="enable" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnEnable')) + '</button>',
           ];
+          if (canStartBridge) {
+            btns.push('<button type="button" class="btn" data-modal-action="start-bridge" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(busy ? t('working') : t('btnStartBridge')) + '</button>');
+          }
           if (!isPlanned) {
             btns.push('<button type="button" class="btn" data-modal-action="reconfigure" data-id="' + esc(a.id) + '" ' + (busy ? 'disabled' : '') + '>' + esc(t('btnReconfigure')) + '</button>');
           }
@@ -8333,6 +9057,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           '<div class="modal-badges">' + badgesHtml + '</div>',
           pathHtml,
           prereqHtml,
+          bridgeFeedbackHtml,
           '<div class="modal-actions">' + actionsHtml + '</div>',
           toolsHtml,
         ].join('');
@@ -8965,9 +9690,27 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               toast(t('uninstalledToast'));
               appendLog(id + ' \u5DF2\u4ECE\u5BBF\u4E3B\u4E0E\u672C\u5730\u6CE8\u518C\u8868\u79FB\u9664\u3002');
             }
+          } else if (action === 'start-bridge') {
+            appendLog('\u542F\u52A8\u672C\u5730\u6865\u63A5 ' + id + ' ...');
+            const res = await callTool('connector_start_bridge', { software_id: id });
+            const bridge = res.data && res.data.bridge;
+            const msg = (bridge && bridge.message) || (res.data && (res.data.error || res.data.message)) || (res.isError ? '\u542F\u52A8\u6865\u63A5\u5931\u8D25' : '\u6865\u63A5\u5DF2\u542F\u52A8');
+            bridgeFeedbackBySoftware[id] = { ok: Boolean(bridge && bridge.ok), message: msg };
+            if (Array.isArray(res.data && res.data.adapters)) {
+              setState(res.data);
+            } else {
+              await refreshStatus(true);
+            }
+            toast(msg);
+            appendLog(id + ' \u6865\u63A5: ' + msg);
           } else if (action === 'probe') {
             appendLog('\u6D4B\u8BD5\u8FDE\u63A5 ' + id + ' ...');
             const res = await callTool('connector_probe', { software_id: id });
+            const bridge = res.data && res.data.bridge;
+            if (bridge && bridge.message) {
+              bridgeFeedbackBySoftware[id] = { ok: Boolean(bridge.ok), message: bridge.message };
+              appendLog(id + ' \u6865\u63A5: ' + bridge.message);
+            }
             const probe = res.data && res.data.probe;
             if (probe && probe.ok) {
               const list = normalizeToolNames(probe.toolNames || probe.tools);
@@ -9479,9 +10222,9 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   });
   server.requestTimeout = 0;
   server.headersTimeout = 0;
-  await new Promise((resolve2, reject) => {
+  await new Promise((resolve3, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve2());
+    server.listen(0, "127.0.0.1", () => resolve3());
   });
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
@@ -9492,7 +10235,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
     origin,
     url,
     token,
-    close: () => new Promise((resolve2, reject) => server.close((err) => err ? reject(err) : resolve2()))
+    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
   };
 }
 function escapeHtmlAttr(value) {
@@ -9787,7 +10530,7 @@ var ConnectorMcpServer = class {
       {
         name: "connector_probe",
         title: "Probe MCP Adapter",
-        description: "Run a live MCP stdio handshake and tool discovery check against an already provisioned engineering software server.",
+        description: "Run a live MCP stdio handshake and tool discovery check against an already provisioned engineering software server (and automatically start managed local bridges such as Creo CREOSON :9056 when offline).",
         inputSchema: {
           type: "object",
           required: ["software_id"],
@@ -9801,6 +10544,23 @@ var ConnectorMcpServer = class {
           additionalProperties: false
         },
         annotations: readOnlyAnnotations
+      },
+      {
+        name: "connector_start_bridge",
+        title: "Start Local Software Bridge",
+        description: "Auto-discover or provision and silently start a managed local bridge service (such as Creo CREOSON on 127.0.0.1:9056).",
+        inputSchema: {
+          type: "object",
+          required: ["software_id"],
+          properties: {
+            software_id: {
+              type: "string",
+              enum: adapterIds,
+              description: "Canonical software adapter identifier."
+            }
+          },
+          additionalProperties: false
+        }
       },
       {
         name: "connector_toggle",
@@ -10147,7 +10907,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync10(record.command)) continue;
+        if (!allowed.has(record.id) || !existsSync11(record.command)) continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
         if (!includeDisabled && !enabled) continue;
@@ -10163,11 +10923,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync10(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync10(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync10(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync11(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync11(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync11(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync10(record.command)) continue;
+      if (!allowed.has(record.id) || !existsSync11(record.command)) continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
       if (existingHost && !existingEntry) continue;
@@ -10225,7 +10985,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync10(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync11(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -10406,7 +11166,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync10(record.command)) {
+          if (!record || !existsSync11(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -10420,7 +11180,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync10(record.command)) {
+          if (!record || !existsSync11(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -10438,7 +11198,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync10(record.command)) {
+          if (!record || !existsSync11(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -10457,7 +11217,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync10(record.command)) {
+          if (!record || !existsSync11(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -10470,6 +11230,9 @@ var ConnectorMcpServer = class {
           }], targetConfigPath);
         }
       }
+      if (!enabled) {
+        this.provisioner.stopBridge(id);
+      }
       const payload = await this.buildStatusPayload();
       const updated = payload.adapters.find((a) => a.id === id);
       return jsonText({ ok: true, software_id: id, enabled, adapter: updated, ...payload });
@@ -10480,6 +11243,7 @@ var ConnectorMcpServer = class {
         return jsonText({ ok: false, error: `Software "${softwareId}" is not included in this edition.` }, true);
       }
       const id = softwareId;
+      this.provisioner.stopBridge(id);
       if (this.isDshPrimary() && this.dshBridge) {
         const removed = await this.dshBridge.removeServer(id);
         if (!removed.ok) {
@@ -10495,7 +11259,7 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync10(targetConfigPath)) {
+        if (existsSync11(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
@@ -10504,18 +11268,37 @@ var ConnectorMcpServer = class {
       const payload = await this.buildStatusPayload();
       return jsonText({ ok: true, software_id: id, ...payload });
     }
+    if (name === "connector_start_bridge") {
+      const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
+      if (!adapterById(softwareId) || !isAdapterInEdition(softwareId, this.config.edition)) {
+        return jsonText({ ok: false, error: `Software "${softwareId}" is not included in this edition.` }, true);
+      }
+      const id = softwareId;
+      const bridge = await this.provisioner.startBridge(id);
+      const payload = await this.buildStatusPayload();
+      return jsonText({ ok: bridge.ok, software_id: id, bridge, ...payload }, !bridge.ok);
+    }
     if (name === "connector_probe") {
       const softwareId = typeof rawArgs.software_id === "string" ? rawArgs.software_id : "";
       if (!adapterById(softwareId) || !isAdapterInEdition(softwareId, this.config.edition)) {
         return jsonText({ ok: false, error: `Software "${softwareId}" is not included in this edition.` }, true);
       }
       const id = softwareId;
+      let bridge;
+      if (id === "creo" && this.config.autoStartBridge !== false) {
+        const currentBefore = await this.provisioner.inspectAdapter(id);
+        if (currentBefore.bridgeReady === false) {
+          const started = await this.provisioner.startBridge(id);
+          bridge = started;
+        }
+      }
       if (this.dshBridge?.probeServer) {
         const dshProbe = await this.dshBridge.probeServer(id);
         if (dshProbe !== null) {
           return jsonText({
             ok: dshProbe.ok,
             software_id: softwareId,
+            ...bridge ? { bridge } : {},
             probe: {
               ok: dshProbe.ok,
               durationMs: dshProbe.durationMs ?? 0,
@@ -10532,7 +11315,7 @@ var ConnectorMcpServer = class {
         if (probe.ok) {
           this.provisioner.saveProbeCache(id, status.launch, probe.toolNames);
         }
-        return jsonText({ ok: probe.ok, software_id: softwareId, probe }, !probe.ok);
+        return jsonText({ ok: probe.ok, software_id: softwareId, ...bridge ? { bridge } : {}, probe }, !probe.ok);
       }
       if (status.hostConfigured && status.hostTransport === "http") {
         const httpOk = status.bridgeReady !== false;
@@ -10757,10 +11540,10 @@ var ConnectorMcpServer = class {
 // packages/mcp-server/src/sidecar-server.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { existsSync as existsSync11, readFileSync as readFileSync9 } from "node:fs";
+import { existsSync as existsSync12, readFileSync as readFileSync10 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
 import { homedir as homedir6 } from "node:os";
-import { join as join10 } from "node:path";
+import { join as join11 } from "node:path";
 var MAX_BODY_BYTES2 = 128 * 1024;
 var FALLBACK_PRELOAD_JS = [
   "(function(){",
@@ -10778,13 +11561,13 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 function loadOfficialPreloadJs(env) {
   const candidates = [
-    env.ANTIGRAVITY_APP_DATA_DIR ? join10(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
-    join10(homedir6(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
+    env.ANTIGRAVITY_APP_DATA_DIR ? join11(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
+    join11(homedir6(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
   ].filter(Boolean);
   for (const candidate of candidates) {
-    if (existsSync11(candidate)) {
+    if (existsSync12(candidate)) {
       try {
-        return readFileSync9(candidate, "utf8");
+        return readFileSync10(candidate, "utf8");
       } catch {
       }
     }
@@ -10941,16 +11724,16 @@ async function startSidecarServer(config, options = {}) {
       }
     })();
   });
-  await new Promise((resolve2, reject) => {
+  await new Promise((resolve3, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve2());
+    server.listen(port, host, () => resolve3());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     port: actualPort,
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve2, reject) => server.close((err) => err ? reject(err) : resolve2()))
+    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
   };
 }
 
@@ -11234,15 +12017,15 @@ async function startWizardServer(config, options = {}) {
   });
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 48760;
-  await new Promise((resolve2, reject) => {
+  await new Promise((resolve3, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve2());
+    server.listen(port, host, () => resolve3());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve2, reject) => server.close((err) => err ? reject(err) : resolve2()))
+    close: () => new Promise((resolve3, reject) => server.close((err) => err ? reject(err) : resolve3()))
   };
 }
 
@@ -11343,6 +12126,19 @@ async function main() {
     });
     console.log(JSON.stringify(result, null, 2));
     if (!result.ok) process.exitCode = 1;
+    return;
+  }
+  if (command === "bridge") {
+    const action = args[1] ?? "start";
+    const id = args[2] ?? "creo";
+    if (action === "stop") {
+      const stopped = provisioner.stopBridge(id);
+      console.log(JSON.stringify({ ok: true, action, id, ...stopped }, null, 2));
+      return;
+    }
+    const res = await provisioner.startBridge(id);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) process.exitCode = 1;
     return;
   }
   if (command === "probe") {

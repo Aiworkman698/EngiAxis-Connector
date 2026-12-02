@@ -1,6 +1,6 @@
 # EngiAxis Connector — DeepSeek Harness Plugin Bundle & Market
 
-Version: **v1.1.12**
+Version: **v1.1.13**
 
 Install any edition directly in DeepSeek Harness:
 
