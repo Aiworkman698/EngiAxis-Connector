@@ -5222,7 +5222,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.1.11";
+var CONNECTOR_VERSION = "1.1.12";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {

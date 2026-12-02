@@ -2,6 +2,6 @@
 # Install with: dsh plugin --profile web add <path-or-git-url>
 - insert:
     - id: engiaxis-connector-cad
-      name: '@engiaxis/dsh-connector-cad'
+      name: 'engiaxis-connector-cad'
       config:
         edition: cad

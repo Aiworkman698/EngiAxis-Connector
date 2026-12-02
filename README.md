@@ -1,6 +1,6 @@
 # EngiAxis Connector (维界工程软件连接器)
 
-Version: **v1.1.11** | Unified 4-Platform Plugin Distribution Repository
+Version: **v1.1.12** | Unified 4-Platform Plugin Distribution Repository
 
 将 **CAD / CAE / EDA** 工业软件（SolidWorks、CATIA V5、UG / Siemens NX、Creo Parametric `v0.8.0`、EPLAN、Abaqus、Ansys Workbench / Fluent / AEDT、COMSOL、CST、ANSA、HyperWorks、Adams、CalculiX、Keysight ADS 等 25 款条目）一键接入四大主流 AI 桌面端与 10+ MCP 客户端，内置可视化**软件连接面板**与**工程案例空间**。
 
@@ -16,16 +16,21 @@ Version: **v1.1.11** | Unified 4-Platform Plugin Distribution Repository
 
 ## 2. DeepSeek Harness (`dsh`)
 
-### 图形界面安装（推荐）
+### 方式 A：通过 npm 包名安装（推荐，免卸载一键在线更新，支持中国大陆镜像源）
 1. 打开 **DeepSeek Harness** → 左侧 **插件** → 点击右上角 **+ 添加插件**。
-2. **安装源**保持默认（npm 官方源或中国大陆镜像源，不要改为自定义地址）。
-3. 在上方主输入框粘贴以下地址并点击 **安装**：
-   - 全能版（Suite）：`https://github.com/Cai-aa/EngiAxis-Connector`
-   - CAD 专版：`https://github.com/Cai-aa/EngiAxis-Connector#path:dsh-market/packages/engiaxis-connector-cad`
-   - CAE 专版：`https://github.com/Cai-aa/EngiAxis-Connector#path:dsh-market/packages/engiaxis-connector-cae`
-   - EDA 专版：`https://github.com/Cai-aa/EngiAxis-Connector#path:dsh-market/packages/engiaxis-connector-eda`
+2. 在上方主输入框输入包名即可安装（国内可选「中国大陆镜像源」加速），后续有新版本时插件列表自动提示一键 **更新**：
+   - 全能版（Suite）：`engiaxis-connector-suite`
+   - CAD 专版：`engiaxis-connector-cad`
+   - CAE 专版：`engiaxis-connector-cae`
+   - EDA 专版：`engiaxis-connector-eda`
 
-### CLI 安装
+### 方式 B：添加自定义插件市场（4 个版本带图标浏览 + 一键原地更新，免卸载）
+1. 在 **插件 → 实验性插件** 下打开 **自定义插件索引**。
+2. 切到 **发现** 标签 → 点击 **添加索引源** → 填入：
+   `https://cai-aa.github.io/EngiAxis-Connector/dsh-market/index.json`
+3. 选择对应版本点击 **安装**；以后发新版直接点 **更新** 即可原地升级。
+
+### 方式 C：直接粘贴 GitHub 仓库地址 / CLI 安装
 ```bash
 # 桌面版 (Desktop)
 dsh plugin --profile desktop add https://github.com/Cai-aa/EngiAxis-Connector

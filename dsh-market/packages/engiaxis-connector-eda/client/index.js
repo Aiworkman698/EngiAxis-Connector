@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({ id: "@engiaxis/dsh-connector-eda", factory: (require) => {
+window.__ModuleLoader__.load({ id: "engiaxis-connector-eda", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
 var __defProp = Object.defineProperty;

@@ -1,6 +1,6 @@
 # EngiAxis Connector — CAD Edition — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · CAD 版 · `@engiaxis/dsh-connector-cad` · `v1.1.11` · SKU `EA-CONN-CAD`
+EngiAxis 工程连接器 · CAD 版 · `engiaxis-connector-cad` · `v1.1.12` · SKU `EA-CONN-CAD`
 
 ## Install into DeepSeek Harness / 安装方式
 
@@ -29,7 +29,7 @@ Open **DeepSeek Harness** -> **Plugins (插件)** -> **Add Plugin (添加插件)
 ## Uninstall / 卸载
 
 ```bash
-dsh plugin --profile web remove @engiaxis/dsh-connector-cad
+dsh plugin --profile web remove engiaxis-connector-cad
 ```
 
 ## Included Software Adapters (8)

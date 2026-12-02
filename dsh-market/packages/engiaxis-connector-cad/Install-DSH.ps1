@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Install EngiAxis Connector - CAD Edition (@engiaxis/dsh-connector-cad) into DeepSeek Harness (Windows).
+  Install EngiAxis Connector - CAD Edition (engiaxis-connector-cad) into DeepSeek Harness (Windows).
 #>
 [CmdletBinding(PositionalBinding=$false)]
 param(
@@ -18,11 +18,11 @@ if ($LicenseKey) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-Write-Host ("Installing " + "@engiaxis/dsh-connector-cad" + " into DeepSeek Harness profile [" + $Profile + "]...") -ForegroundColor Cyan
+Write-Host ("Installing " + "engiaxis-connector-cad" + " into DeepSeek Harness profile [" + $Profile + "]...") -ForegroundColor Cyan
 if (Get-Command $DshCommand -ErrorAction SilentlyContinue) {
   & $DshCommand plugin --profile $Profile add $BundleRoot
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  Write-Host "[OK] Installed @engiaxis/dsh-connector-cad into profile '$Profile'." -ForegroundColor Green
+  Write-Host "[OK] Installed engiaxis-connector-cad into profile '$Profile'." -ForegroundColor Green
   Write-Host ("Start DeepSeek Harness: " + $DshCommand + " --profile " + $Profile) -ForegroundColor Cyan
 } else {
   Write-Host "dsh CLI not found on PATH." -ForegroundColor Yellow

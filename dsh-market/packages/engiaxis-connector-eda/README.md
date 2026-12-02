@@ -1,6 +1,6 @@
 # EngiAxis Connector — EDA Edition — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · EDA 版 · `@engiaxis/dsh-connector-eda` · `v1.1.11` · SKU `EA-CONN-EDA`
+EngiAxis 工程连接器 · EDA 版 · `engiaxis-connector-eda` · `v1.1.12` · SKU `EA-CONN-EDA`
 
 ## Install into DeepSeek Harness / 安装方式
 
@@ -29,7 +29,7 @@ Open **DeepSeek Harness** -> **Plugins (插件)** -> **Add Plugin (添加插件)
 ## Uninstall / 卸载
 
 ```bash
-dsh plugin --profile web remove @engiaxis/dsh-connector-eda
+dsh plugin --profile web remove engiaxis-connector-eda
 ```
 
 ## Included Software Adapters (4)

@@ -2,6 +2,6 @@
 # Install with: dsh plugin --profile web add <path-or-git-url>
 - insert:
     - id: engiaxis-connector-suite
-      name: '@engiaxis/dsh-connector-suite'
+      name: 'engiaxis-connector-suite'
       config:
         edition: suite

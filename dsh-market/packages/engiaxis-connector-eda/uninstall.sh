@@ -10,8 +10,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if command -v dsh >/dev/null 2>&1; then
-  dsh plugin --profile "$PROFILE" remove @engiaxis/dsh-connector-eda
-  echo "[OK] Removed @engiaxis/dsh-connector-eda from DeepSeek Harness profile '$PROFILE'."
+  dsh plugin --profile "$PROFILE" remove engiaxis-connector-eda
+  echo "[OK] Removed engiaxis-connector-eda from DeepSeek Harness profile '$PROFILE'."
 else
   echo "dsh CLI not found on PATH. Remove the plugin via DeepSeek Harness -> Plugins."
 fi

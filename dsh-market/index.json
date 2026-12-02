@@ -70,7 +70,7 @@
   },
   "plugins": [
     {
-      "name": "@engiaxis/dsh-connector-cad",
+      "name": "engiaxis-connector-cad",
       "title": {
         "en": "EngiAxis Connector — CAD Edition",
         "zh": "EngiAxis 工程连接器 · CAD 版"
@@ -96,8 +96,8 @@
       },
       "versions": [
         {
-          "version": "1.1.11",
-          "publishTimestamp": 1796183266,
+          "version": "1.1.12",
+          "publishTimestamp": 1796186522,
           "source": {
             "type": "npm"
           },
@@ -108,7 +108,7 @@
       ]
     },
     {
-      "name": "@engiaxis/dsh-connector-cae",
+      "name": "engiaxis-connector-cae",
       "title": {
         "en": "EngiAxis Connector — CAE Edition",
         "zh": "EngiAxis 工程连接器 · CAE 版"
@@ -134,8 +134,8 @@
       },
       "versions": [
         {
-          "version": "1.1.11",
-          "publishTimestamp": 1796183266,
+          "version": "1.1.12",
+          "publishTimestamp": 1796186522,
           "source": {
             "type": "npm"
           },
@@ -146,7 +146,7 @@
       ]
     },
     {
-      "name": "@engiaxis/dsh-connector-eda",
+      "name": "engiaxis-connector-eda",
       "title": {
         "en": "EngiAxis Connector — EDA Edition",
         "zh": "EngiAxis 工程连接器 · EDA 版"
@@ -172,8 +172,8 @@
       },
       "versions": [
         {
-          "version": "1.1.11",
-          "publishTimestamp": 1796183266,
+          "version": "1.1.12",
+          "publishTimestamp": 1796186522,
           "source": {
             "type": "npm"
           },
@@ -184,7 +184,7 @@
       ]
     },
     {
-      "name": "@engiaxis/dsh-connector-suite",
+      "name": "engiaxis-connector-suite",
       "title": {
         "en": "EngiAxis Connector — All-in-One Suite (CAD + CAE + EDA)",
         "zh": "EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA）"
@@ -212,8 +212,8 @@
       },
       "versions": [
         {
-          "version": "1.1.11",
-          "publishTimestamp": 1796183266,
+          "version": "1.1.12",
+          "publishTimestamp": 1796186522,
           "source": {
             "type": "npm"
           },

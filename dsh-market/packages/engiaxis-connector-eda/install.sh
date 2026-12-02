@@ -19,7 +19,7 @@ fi
 
 if command -v dsh >/dev/null 2>&1; then
   dsh plugin --profile "$PROFILE" add "$BUNDLE_ROOT"
-  echo "[OK] Installed @engiaxis/dsh-connector-eda into DeepSeek Harness profile '$PROFILE'."
+  echo "[OK] Installed engiaxis-connector-eda into DeepSeek Harness profile '$PROFILE'."
 else
   echo "dsh CLI not found on PATH. Install via DeepSeek Harness -> Plugins -> Install Local Bundle:"
   echo "  $BUNDLE_ROOT"
