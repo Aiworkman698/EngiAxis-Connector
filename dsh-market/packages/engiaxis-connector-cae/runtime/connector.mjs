@@ -152,8 +152,10 @@ var SOFTWARE_CATALOG = [
       bundledDir: "catia"
     },
     launch: {
-      kind: "python-script",
-      scripts: ["server.py", "mcp_server.py"]
+      kind: "python-module",
+      module: "catia_mcp.server",
+      checkFile: "src/catia_mcp/server.py",
+      pythonPathSubdir: "src"
     },
     buildEnv: () => ({
       PYTHONUNBUFFERED: "1"
@@ -3353,7 +3355,7 @@ async function callMcpStdioTool(launch, toolName, args, options = {}) {
 // packages/core/dist/provisioner.js
 import { randomBytes } from "node:crypto";
 import { spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync11, mkdirSync as mkdirSync8, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
+import { existsSync as existsSync11, mkdirSync as mkdirSync8, readdirSync as readdirSync4, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
 import { cp, mkdir as mkdir2, readdir, readFile, rename, rm } from "node:fs/promises";
 import { homedir as homedir6 } from "node:os";
 import { dirname as dirname12, isAbsolute as isAbsolute4, join as join11 } from "node:path";
@@ -5018,10 +5020,7 @@ function renderDshMcpClientPatchEntry(server) {
 var BEGIN_MARKER = "# >>> engiaxis-connector managed block >>>";
 var END_MARKER = "# <<< engiaxis-connector managed block <<<";
 function upsertDshCordisPatchYml(existingContent, servers) {
-  const escapedBegin = BEGIN_MARKER.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-  const escapedEnd = END_MARKER.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-  const blockPattern = new RegExp(`\\n?${escapedBegin}[\\s\\S]*?${escapedEnd}\\n?`, "g");
-  const cleaned = existingContent.replace(/\r\n/g, "\n").replace(blockPattern, "").trimEnd();
+  const cleaned = removeDshStaticManagedBlock(existingContent).content.replace(/\r\n/g, "\n").trimEnd();
   const renderedEntries = servers.map(renderDshMcpClientPatchEntry).join("\n\n");
   const managedBlock = [
     BEGIN_MARKER,
@@ -5035,9 +5034,97 @@ ${managedBlock}
 ` : `${managedBlock}
 `;
 }
+function removeDshStaticManagedBlock(existingContent) {
+  const normalized = existingContent.replace(/\r\n/g, "\n");
+  if (!normalized.includes(BEGIN_MARKER) && !normalized.includes("id: engiaxis-mcp-")) {
+    return { content: existingContent, removed: false };
+  }
+  const lines = normalized.split("\n");
+  const out = [];
+  let removed = false;
+  let skippingInsert = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (trimmed === BEGIN_MARKER || trimmed === END_MARKER) {
+      removed = true;
+      skippingInsert = false;
+      continue;
+    }
+    if (skippingInsert) {
+      if (/^-\s+\S/.test(line)) {
+        skippingInsert = false;
+      } else {
+        continue;
+      }
+    }
+    if (trimmed === "- insert:") {
+      let j = i + 1;
+      let isEngiAxisStaticInsert = false;
+      while (j < lines.length) {
+        const nextLine = lines[j];
+        if (/^-\s+\S/.test(nextLine) || nextLine.trim() === END_MARKER)
+          break;
+        if (/^\s*-\s+id:\s*engiaxis-mcp-/.test(nextLine)) {
+          isEngiAxisStaticInsert = true;
+          break;
+        }
+        j += 1;
+      }
+      if (isEngiAxisStaticInsert) {
+        removed = true;
+        skippingInsert = true;
+        continue;
+      }
+    }
+    out.push(line);
+  }
+  if (!removed)
+    return { content: existingContent, removed: false };
+  const cleaned = out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  return { content: cleaned ? `${cleaned}
+` : "", removed: true };
+}
+function renderDshMcpManagerServerEntry(server) {
+  const lines = [
+    `      ${server.name}:`,
+    `        transport: stdio`,
+    `        command: ${yamlQuote(server.command)}`,
+    `        args:`
+  ];
+  for (const arg of server.args) {
+    lines.push(`          - ${yamlQuote(arg)}`);
+  }
+  if (server.cwd) {
+    lines.push(`        cwd: ${yamlQuote(server.cwd)}`);
+  }
+  const envEntries = Object.entries(server.env ?? {});
+  if (envEntries.length > 0) {
+    lines.push(`        env:`);
+    for (const [k, v] of envEntries) {
+      lines.push(`          ${k}: ${yamlQuote(v)}`);
+    }
+  }
+  lines.push(`        enabled: ${server.enabled === false ? "false" : "true"}`);
+  return lines.join("\n");
+}
 function syncDshProfileConfig(servers, profile = "desktop", patchPath = resolveDshProfilePatchPath(profile)) {
   const existing = existsSync8(patchPath) ? readFileSync7(patchPath, "utf8") : "";
-  const next = upsertDshCordisPatchYml(existing, servers);
+  const hasMcpManager = /^\s*-\s+id:\s*mcp-manager\b/m.test(existing);
+  let next;
+  if (hasMcpManager) {
+    const stripped = removeDshStaticManagedBlock(existing).content;
+    const missing = servers.filter((s) => !new RegExp(`^\\s{6}${s.name.replace(/[.*+?^$()|[\]\\]/g, "\\$&")}:\\s*$`, "m").test(stripped));
+    if (missing.length > 0 && /^\s{4}servers:\s*$/m.test(stripped)) {
+      const additions = missing.map(renderDshMcpManagerServerEntry).join("\n");
+      next = stripped.replace(/(^\s{4}servers:\s*$)/m, `$1
+${additions}`);
+    } else {
+      next = stripped;
+    }
+  } else {
+    next = upsertDshCordisPatchYml(existing, servers);
+  }
   mkdirSync5(dirname9(patchPath), { recursive: true });
   writeFileSync5(patchPath, next, "utf8");
   return { configPath: patchPath, updatedServers: servers.map((s) => s.name) };
@@ -6580,8 +6667,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       });
       const downloadedCheck = validateSourceDir(stagingDir, spec);
       if (!downloadedCheck.checkOk) {
+        const extractedFiles = existsSync11(stagingDir) ? readdirSync4(stagingDir) : [];
         await rm(stagingDir, { recursive: true, force: true });
-        return { ok: false, detail: `Subpath ${spec.source.repoSubpath} not found in ${archiveUrl}.` };
+        const detail = extractedFiles.length > 0 ? `Extracted ${spec.source.repoSubpath} from ${archiveUrl}, but expected MCP entrypoint was not found (files: ${extractedFiles.slice(0, 8).join(", ")}).` : `Subpath ${spec.source.repoSubpath} not found in ${archiveUrl}.`;
+        return { ok: false, detail };
       }
       await rm(cachedDir, { recursive: true, force: true });
       await mkdir2(dirname12(cachedDir), { recursive: true });
@@ -6760,7 +6849,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.1.15";
+var CONNECTOR_VERSION = "1.1.16";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -9732,6 +9821,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             const isPlanned = a.integration === 'planned';
             const on = isConnected(a);
             const disabledHost = isDisabledInHost(a);
+            const isConnecting = Boolean(!on && a.hostConfigured && (a.mcpStatus === 'connecting' || a.mcpStatus === 'starting'));
+            const hasMcpError = Boolean(!on && a.hostConfigured && a.mcpStatus === 'error');
             let statusHtml = '';
             if (on) {
               statusHtml = '<span class="st-ok">' + esc(t('mcpConnected')) + '</span>';
@@ -9740,6 +9831,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               } else if (toolCount > 0) {
                 statusHtml += '<span class="st-sub">\xB7 ' + esc(toolCount) + ' ' + esc(t('toolsUnit')) + '</span>';
               }
+            } else if (isConnecting) {
+              statusHtml = '<span class="st-warn">' + esc(isZh ? 'MCP \u8FDE\u63A5\u4E2D...' : 'MCP connecting...') + '</span>';
+            } else if (hasMcpError) {
+              statusHtml = '<span class="st-warn">' + esc(isZh ? 'MCP \u8FDE\u63A5\u5F02\u5E38' : 'MCP error') + '</span>';
             } else if (disabledHost) {
               statusHtml = '<span class="st-warn">' + esc(t('mcpDisabled')) + '</span>';
               if (a.appInstalled) {
@@ -9755,8 +9850,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               statusHtml = '<span class="st-muted">' + esc(t('notConnected')) + '</span>';
             }
 
-            const hasExisting = on || disabledHost;
-            const actKind = busy ? 'spinner' : (hasExisting ? 'dots' : 'plus');
+            const hasExisting = on || disabledHost || isConnecting || hasMcpError;
+            const actKind = (busy || isConnecting) ? 'spinner' : (hasExisting ? 'dots' : 'plus');
             const actType = (hasExisting || isPlanned) ? 'detail' : 'setup';
             const actTitle = hasExisting ? name : (isPlanned ? t('plannedSoon') : t('btnSetup'));
 
@@ -9840,7 +9935,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const detailText = a.appDetail || a.bridgeDetail || '';
         const pathHtml = detailText ? ('<div class="modal-path">' + esc(detailText) + '</div>') : '';
         const prereqHtml = prereq ? ('<div class="modal-prereq">' + esc(prereq) + '</div>') : '';
-        const brFb = bridgeFeedbackBySoftware[a.id];
+        const brFb = bridgeFeedbackBySoftware[a.id]
+          || (!on && a.mcpError ? { ok: false, message: (isZh ? '\u5BBF\u4E3B MCP \u542F\u52A8\u5F02\u5E38\uFF1A' : 'Host MCP error: ') + a.mcpError } : null);
         const bridgeFeedbackHtml = brFb
           ? ('<div class="lic-feedback show ' + (brFb.ok ? 'ok' : 'err') + '" style="margin-bottom:12px">' + esc(brFb.message) + '</div>')
           : '';
@@ -10513,14 +10609,18 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               }
               const pluginRes = res.data.inAppPluginResult;
               const bridgeRes = res.data.bridgeResult;
-              if (pluginRes && pluginRes.message) {
+              const hostDshErr = res.data.hostSync && res.data.hostSync.dshError;
+              if (hostDshErr) {
+                bridgeFeedbackBySoftware[id] = { ok: false, message: (isZh ? '\u5BBF\u4E3B MCP \u542F\u52A8\u5F02\u5E38\uFF1A' : 'Host MCP error: ') + hostDshErr };
+                appendLog(id + ' \u5BBF\u4E3B\u8FDE\u63A5\u5F02\u5E38: ' + hostDshErr);
+              } else if (pluginRes && pluginRes.message) {
                 bridgeFeedbackBySoftware[id] = { ok: Boolean(pluginRes.ok), message: pluginRes.message };
                 appendLog(id + ' \u8F6F\u4EF6\u5185\u63D2\u4EF6: ' + pluginRes.message);
               } else if (bridgeRes && bridgeRes.message) {
                 bridgeFeedbackBySoftware[id] = { ok: Boolean(bridgeRes.ok), message: bridgeRes.message };
                 appendLog(id + ' \u6865\u63A5: ' + bridgeRes.message);
               }
-              toast(id + ' \u5DF2\u8FDE\u63A5 (' + names.length + ' ' + t('toolsUnit') + ')' + (pluginRes && pluginRes.ok ? ' \xB7 \u5DF2\u81EA\u52A8\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6' : ''));
+              toast(hostDshErr ? (id + ' \u5DF2\u914D\u7F6E\uFF0C\u4F46\u5BBF\u4E3B\u8FDE\u63A5\u5F02\u5E38: ' + hostDshErr) : (id + ' \u5DF2\u8FDE\u63A5 (' + names.length + ' ' + t('toolsUnit') + ')' + (pluginRes && pluginRes.ok ? ' \xB7 \u5DF2\u81EA\u52A8\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6' : '')));
               appendLog(id + ' \u914D\u7F6E\u6210\u529F\uFF0C\u63A2\u6D4B\u5230 ' + names.length + ' \u4E2A MCP \u5DE5\u5177\u3002');
               await refreshStatus(true);
             }
@@ -11786,15 +11886,45 @@ var ConnectorMcpServer = class {
       machineFingerprint: computeMachineFingerprint()
     };
   }
+  async waitForDshServerSettle(id, timeoutMs = 4500) {
+    if (!this.dshBridge) return void 0;
+    const aliases = new Set(resolveAdapterHostServerNames(id));
+    const findRow = () => {
+      const rows = this.dshBridge.listManagedServers().filter((r) => aliases.has(r.name));
+      return rows.find((r) => r.configured) ?? rows[0];
+    };
+    const deadline = Date.now() + timeoutMs;
+    let row = findRow();
+    while (Date.now() < deadline) {
+      if (row && row.configured && row.status.state !== "connecting" && row.status.state !== "starting" && row.status.state !== "idle") {
+        return row;
+      }
+      await new Promise((r) => setTimeout(r, 200));
+      row = findRow();
+    }
+    return row;
+  }
   async buildStatusPayload() {
     const rawAdapters = await this.provisioner.listEditionAdapters();
-    const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
+    const managedByName = this.dshBridge ? (() => {
+      const map = /* @__PURE__ */ new Map();
+      for (const row of this.dshBridge.listManagedServers()) {
+        const prev = map.get(row.name);
+        if (!prev || row.configured && !prev.configured || row.configured === prev.configured && row.status.state === "connected") {
+          map.set(row.name, row);
+        }
+      }
+      return map;
+    })() : null;
     const adapters = managedByName ? rawAdapters.map((adapter) => {
-      const row = resolveAdapterHostServerNames(adapter.id).map((alias) => managedByName.get(alias)).find(Boolean);
+      const matchedRows = resolveAdapterHostServerNames(adapter.id).map((alias) => managedByName.get(alias)).filter((r) => r !== void 0);
+      const row = matchedRows.find((r) => r.configured) ?? matchedRows.find((r) => r.status.state === "connected") ?? matchedRows[0];
       const toolCount = row?.status.state === "connected" && typeof row.status.toolCount === "number" ? row.status.toolCount : adapter.toolCount;
       const hostConfigured = Boolean(row?.configured);
       const hostEnabled = Boolean(row?.configured && row.status.state !== "disabled");
-      const connected = Boolean(row?.configured && row.status.state === "connected");
+      const connected = Boolean(
+        row?.configured && row.status.state === "connected" || !row?.configured && row?.status.state === "connected"
+      );
       return {
         ...adapter,
         hostConfigured,
@@ -12069,7 +12199,13 @@ var ConnectorMcpServer = class {
       let hostSync;
       if (this.isDshPrimary() && this.dshBridge && (syncHost === "dsh" || syncHost === "detected" || syncHost === "all")) {
         const dshRes = await this.dshBridge.upsertServer(outcome.record);
-        hostSync = { synced: dshRes.ok, count: dshRes.ok ? 1 : 0, targets: { dsh: dshRes } };
+        const settledRow = dshRes.ok ? await this.waitForDshServerSettle(outcome.record.id) : void 0;
+        hostSync = {
+          synced: dshRes.ok,
+          count: dshRes.ok ? 1 : 0,
+          targets: { dsh: dshRes },
+          ...settledRow ? { dshState: settledRow.status.state, ...settledRow.status.lastError ? { dshError: settledRow.status.lastError } : {} } : {}
+        };
       } else if (syncHost === "workbuddy" && this.config.workbuddyConfigPath) {
         const wbRes = syncWorkBuddyDesktopConfig([{
           name: outcome.record.id,
@@ -12122,6 +12258,9 @@ var ConnectorMcpServer = class {
           if (!upserted.ok) {
             return jsonText({ ok: false, error: upserted.error ?? `Failed to register "${id}" in DeepSeek Harness.` }, true);
           }
+        }
+        if (enabled) {
+          await this.waitForDshServerSettle(id);
         }
       } else if (this.isWorkBuddyPrimary()) {
         const wbPath = this.resolveTargetWorkBuddyConfigPath();
