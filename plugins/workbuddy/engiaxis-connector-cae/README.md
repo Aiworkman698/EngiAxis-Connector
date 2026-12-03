@@ -1,12 +1,14 @@
 # EngiAxis Connector — CAE Edition — Tencent WorkBuddy Desktop Plugin
 
-EngiAxis 工程连接器 · CAE 版 · `v1.4.3` · SKU `EA-CONN-CAE`
+EngiAxis 工程连接器 · CAE 版 · `v1.5.0` · SKU `EA-CONN-CAE`
 
 ## Features / 核心特性
 
-- **Native WorkBuddy MCP Apps UI (`text/html;profile=mcp-app`)**: Uses WorkBuddy's lightweight thin-shell + loopback iframe architecture (under the 256 KiB prefetch ceiling) so the full Software Connections, Case Space, and Commercial License workspace renders natively inside WorkBuddy.
-- **Direct `~/.workbuddy/mcp.json` Sync**: One-click setup, enable/disable toggle, probe, and uninstall write directly into WorkBuddy Desktop's MCP config.
-- **Slash Command**: Run `/engiaxis-connector-cae:connector` or ask *"打开 EngiAxis 软件连接面板"* to launch the visual workspace anytime.
+- **Right-Tab Browser Docking + Native MCP Apps UI**: Starts a token-authenticated loopback workspace (`http://127.0.0.1:48765/?token=...`, fallback ephemeral port) so you can either use it inline in chat OR dock it permanently in WorkBuddy's native right-hand multi-tab area (`+ → 打开浏览器`).
+- **3-Tier Skills Management**: Manage `~/.workbuddy-ai/skills` + `~/.agents/skills`, 6 free engineering templates, and license-gated commercial Skills (such as `fluent-aircraft-cfd`) in both Split and Bento views.
+- **One-Click Online Auto-Update**: Check and apply new releases directly from 「授权与设置」 via GitHub Releases ZIP (SHA-256) or `npmmirror` mirror tarball while preserving license & settings.
+- **Direct `~/.workbuddy-ai/mcp.json` Sync**: One-click setup, enable/disable toggle, probe, and uninstall write directly into WorkBuddy Desktop's MCP config.
+- **Slash Command**: Run `/engiaxis-connector-cae:connector` or ask *"打开 EngiAxis 软件连接面板"* to launch and dock the visual workspace anytime.
 
 ## Quick Install / 快速安装
 

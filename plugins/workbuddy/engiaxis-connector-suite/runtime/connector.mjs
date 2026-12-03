@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // packages/mcp-server/src/cli.ts
-import { dirname as dirname17, resolve as resolve7 } from "node:path";
+import { dirname as dirname18, resolve as resolve8 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // packages/core/dist/editions.js
@@ -1619,9 +1619,10 @@ ${skillLine.trim()}`;
 }
 function resolvePublicCase(item, licensed, runtimeCtx) {
   const bundledAssets = runtimeCtx ? resolveCaseAssets(item, runtimeCtx) : void 0;
-  const bundledSkill = runtimeCtx ? resolveCaseSkill(item, runtimeCtx) : void 0;
-  const fullPromptZh = licensed ? resolveCasePromptText(item.fullPromptZh, item, runtimeCtx, bundledAssets, bundledSkill) : void 0;
-  const fullPromptEn = licensed ? resolveCasePromptText(item.fullPromptEn, item, runtimeCtx, bundledAssets, bundledSkill) : void 0;
+  const rawBundledSkill = runtimeCtx ? resolveCaseSkill(item, runtimeCtx) : void 0;
+  const bundledSkill = rawBundledSkill ? licensed ? rawBundledSkill : { name: rawBundledSkill.name, available: rawBundledSkill.available } : void 0;
+  const fullPromptZh = licensed ? resolveCasePromptText(item.fullPromptZh, item, runtimeCtx, bundledAssets, rawBundledSkill) : void 0;
+  const fullPromptEn = licensed ? resolveCasePromptText(item.fullPromptEn, item, runtimeCtx, bundledAssets, rawBundledSkill) : void 0;
   return {
     id: item.id,
     category: item.category,
@@ -2102,12 +2103,12 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
 }
 function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve8) => {
+  return new Promise((resolve9) => {
     const socket = createConnection({ host, port });
     const done = (ok) => {
       socket.removeAllListeners();
       socket.destroy();
-      resolve8(ok);
+      resolve9(ok);
     };
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => done(true));
@@ -3150,7 +3151,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     reqHeaders["content-length"] = String(bodyBuf.byteLength);
   }
   if (target.protocol === "http:") {
-    return new Promise((resolve8, reject) => {
+    return new Promise((resolve9, reject) => {
       const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
       const headers = {
         ...reqHeaders,
@@ -3169,7 +3170,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () => {
           const status = res.statusCode ?? 0;
-          resolve8({
+          resolve9({
             ok: status >= 200 && status < 300,
             status,
             text: Buffer.concat(chunks).toString("utf8"),
@@ -3186,7 +3187,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     });
   }
   const targetPort = target.port ? Number(target.port) : 443;
-  return new Promise((resolve8, reject) => {
+  return new Promise((resolve9, reject) => {
     let settled = false;
     const done = (err, res) => {
       if (settled)
@@ -3196,7 +3197,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
       if (err)
         reject(err);
       else
-        resolve8(res);
+        resolve9(res);
     };
     const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
     const connectReq = connectReqFn({
@@ -3304,7 +3305,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
     "}",
     "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
   ].join("\n");
-  return new Promise((resolve8, reject) => {
+  return new Promise((resolve9, reject) => {
     execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
       encoding: "utf8",
       timeout: timeoutMs + 5e3,
@@ -3330,7 +3331,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
           throw new Error("Empty WinINet response");
         const parsed = JSON.parse(line);
         const status = Number(parsed.status) || 0;
-        resolve8({
+        resolve9({
           ok: status >= 200 && status < 300,
           status,
           text: typeof parsed.text === "string" ? parsed.text : "",
@@ -3663,8 +3664,8 @@ async function withMcpSession(launch, timeoutMs, action, signal) {
   };
   const rpc = (method, params) => {
     const id = nextId++;
-    return new Promise((resolve8, reject) => {
-      pending.set(id, { resolve: resolve8, reject });
+    return new Promise((resolve9, reject) => {
+      pending.set(id, { resolve: resolve9, reject });
       try {
         sendMessage({ jsonrpc: "2.0", id, method, ...params ? { params } : {} });
       } catch (err) {
@@ -5687,13 +5688,11 @@ function resolveWorkBuddyHomeDir() {
     return override;
   const modernDir = join10(homedir4(), ".workbuddy-ai");
   const legacyDir = join10(homedir4(), ".workbuddy");
-  if (existsSync10(join10(modernDir, "mcp.json")))
+  if (existsSync10(modernDir))
     return modernDir;
   if (existsSync10(legacyDir))
     return legacyDir;
-  if (existsSync10(modernDir))
-    return modernDir;
-  return legacyDir;
+  return modernDir;
 }
 function resolveWorkBuddyMcpJsonPath() {
   const override = process.env.WORKBUDDY_MCP_CONFIG?.trim();
@@ -7552,10 +7551,10 @@ async function readAllPythonSources(dir) {
   return out;
 }
 function runSubprocess(argv, cwd, timeoutMs, signal, env) {
-  return new Promise((resolve8) => {
+  return new Promise((resolve9) => {
     const [cmd, ...args] = argv;
     if (!cmd) {
-      resolve8({ ok: false, notFound: true, diagnostic: "Empty command." });
+      resolve9({ ok: false, notFound: true, diagnostic: "Empty command." });
       return;
     }
     const child = spawn3(cmd, args, {
@@ -7583,7 +7582,7 @@ function runSubprocess(argv, cwd, timeoutMs, signal, env) {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      resolve8(res);
+      resolve9(res);
     };
     const onAbort = () => {
       try {
@@ -8477,14 +8476,14 @@ function firstLine2(text) {
   return text.split(/\r?\n/u).map((s) => s.trim()).find(Boolean) ?? "";
 }
 function probeTcpPort2(host, port, timeoutMs = 600) {
-  return new Promise((resolve8) => {
+  return new Promise((resolve9) => {
     let settled = false;
     const finish = (ok) => {
       if (settled)
         return;
       settled = true;
       socket.destroy();
-      resolve8(ok);
+      resolve9(ok);
     };
     const socket = createConnection4({ host, port });
     socket.setTimeout(timeoutMs);
@@ -8902,10 +8901,46 @@ default = true
 }
 
 // packages/core/dist/dsh-skills.js
-import { existsSync as existsSync15, mkdirSync as mkdirSync12, readdirSync as readdirSync7, readFileSync as readFileSync13, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync11 } from "node:fs";
+import { cpSync as cpSync2, existsSync as existsSync15, mkdirSync as mkdirSync12, readdirSync as readdirSync7, readFileSync as readFileSync13, renameSync, rmSync as rmSync3, statSync as statSync4, writeFileSync as writeFileSync11 } from "node:fs";
 import { homedir as homedir9 } from "node:os";
-import { join as join15, resolve as resolve6 } from "node:path";
+import { basename as basename2, join as join15, relative as relative2, resolve as resolve6 } from "node:path";
 var DSH_SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var COMMERCIAL_SKILL_CATALOG = [
+  {
+    name: "fluent-aircraft-cfd",
+    dirName: "fluent-aircraft-cfd",
+    category: "cae",
+    softwareId: "ansys-fluent",
+    softwareTitle: "Ansys Fluent",
+    titleZh: "\u98DE\u884C\u5668\u5916\u6D41\u573A\u6C14\u52A8 CFD \u5168\u6D41\u7A0B\u81EA\u52A8\u5316 Skill",
+    titleEn: "Aircraft & UAV External-Flow CFD Skill",
+    description: "\u5B8C\u6574\u8986\u76D6\u98DE\u884C\u5668/\u65E0\u4EBA\u673A/\u673A\u7FFC\u5916\u90E8\u6C14\u52A8 CFD \u4EFF\u771F\u5168\u94FE\u8DEF\uFF1A\u51E0\u4F55\u5750\u6807\u4E0E\u6765\u6D41\u8F74\u5BA1\u6821\u3001Fluent Meshing Watertight \u8FB9\u754C\u5C42\u7F51\u683C\u3001\u6C42\u89E3\u5668\u4E0E\u7406\u60F3\u6C14\u4F53/Sutherland \u914D\u7F6E\u3001\u653B\u89D2\u6821\u6B63 Cl/Cd \u76D1\u6D4B\u53CA Cp/\u9A6C\u8D6B\u6570\u540E\u5904\u7406\u811A\u672C\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u4F7F\u7528 Ansys Fluent \u8FDB\u884C\u65E0\u4EBA\u673A\u3001\u56FA\u5B9A\u7FFC\u98DE\u884C\u5668\u6216\u7FFC\u578B\u5916\u6D41\u573A\u6C14\u52A8\u4EFF\u771F\u3001\u8BA1\u7B97\u5347\u963B\u529B\u7CFB\u6570 Cl/Cd \u6216\u81EA\u52A8\u751F\u6210\u7F51\u683C/\u6C42\u89E3 Journal \u4E0E PyFluent \u811A\u672C\u65F6\u4F7F\u7528\u3002",
+    highlightsZh: [
+      "\u542B YAML \u5DE5\u7A0B\u53C2\u6570\u6A21\u677F\uFF08config_template.yaml\uFF09\u4E0E\u5B8C\u6574 5 \u9636\u6BB5\u53C2\u8003\u624B\u518C",
+      "\u5185\u7F6E\u7F51\u683C/\u6C42\u89E3 TUI Journal \u751F\u6210\u4E0E\u540E\u5904\u7406 Python \u81EA\u52A8\u5316\u811A\u672C",
+      "\u5185\u7F6E\u5750\u6807\u8F74\u4E00\u81F4\u6027\u6821\u9A8C\u3001\u8FDC\u573A\u5C3A\u5EA6\u6838\u9A8C\u4E0E\u653B\u89D2\u5411\u91CF Cl/Cd \u9632\u9519\u5B88\u536B"
+    ],
+    highlightsEn: [
+      "Includes YAML parameter template (config_template.yaml) and 5-stage reference guides",
+      "Ships mesh/solver TUI journal generators and post-processing Python scripts",
+      "Enforces axis audit, farfield sizing, and AoA-corrected Cl/Cd convergence checks"
+    ],
+    includedFiles: [
+      "SKILL.md",
+      "config_template.yaml",
+      "references/01_geometry_prep.md",
+      "references/02_meshing_workflow.md",
+      "references/03_solver_setup.md",
+      "references/04_post_processing.md",
+      "references/05_validation_guidelines.md",
+      "scripts/generate_mesh_journal.py",
+      "scripts/generate_solver_journal.py",
+      "scripts/post_process.py",
+      "scripts/run_pipeline.py"
+    ]
+  }
+];
 var FREE_SKILL_TEMPLATES = [
   {
     name: "engineering-report-writer",
@@ -9021,9 +9056,45 @@ function resolveAgentsHomeDir() {
     return resolve6(override);
   return join15(homedir9(), ".agents");
 }
-function resolveSkillRootDir(scope, customDshHome, customAgentsHome) {
+function resolveAntigravityConfigDir() {
+  const override = process.env.ANTIGRAVITY_CONFIG_HOME?.trim();
+  if (override)
+    return resolve6(override);
+  return join15(homedir9(), ".gemini", "config");
+}
+function resolveCodexHomeDir() {
+  const override = process.env.CODEX_HOME?.trim();
+  if (override)
+    return resolve6(override);
+  return join15(homedir9(), ".codex");
+}
+function resolvePrimarySkillScope(primaryHost) {
+  if (primaryHost === "antigravity")
+    return "antigravity";
+  if (primaryHost === "workbuddy")
+    return "workbuddy";
+  if (primaryHost === "chatgpt")
+    return "codex";
+  return "dsh";
+}
+function normalizeSkillScope(raw, primaryHost) {
+  if (raw === "agents" || raw === "dsh" || raw === "antigravity" || raw === "workbuddy" || raw === "codex") {
+    return raw;
+  }
+  return resolvePrimarySkillScope(primaryHost);
+}
+function resolveSkillRootDir(scope, customDshHome, customAgentsHome, extraHomes) {
   if (scope === "agents") {
     return join15(customAgentsHome ? resolve6(customAgentsHome) : resolveAgentsHomeDir(), "skills");
+  }
+  if (scope === "antigravity") {
+    return join15(extraHomes?.antigravityHome ? resolve6(extraHomes.antigravityHome) : resolveAntigravityConfigDir(), "skills");
+  }
+  if (scope === "workbuddy") {
+    return join15(extraHomes?.workbuddyHome ? resolve6(extraHomes.workbuddyHome) : resolveWorkBuddyHomeDir(), "skills");
+  }
+  if (scope === "codex") {
+    return join15(extraHomes?.codexHome ? resolve6(extraHomes.codexHome) : resolveCodexHomeDir(), "skills");
   }
   return join15(customDshHome ? resolve6(customDshHome) : resolveDshHomeDir(), "skills");
 }
@@ -9116,11 +9187,19 @@ function formatSkillMarkdown(input) {
   lines.push("---", "", input.body.trim(), "");
   return lines.join("\n");
 }
+function skillRootFromOptions(scope, options = {}) {
+  return resolveSkillRootDir(scope, options.dshHome, options.agentsHome, {
+    ...options.antigravityHome ? { antigravityHome: options.antigravityHome } : {},
+    ...options.workbuddyHome ? { workbuddyHome: options.workbuddyHome } : {},
+    ...options.codexHome ? { codexHome: options.codexHome } : {}
+  });
+}
 function listUserSkills(options = {}) {
   const out = [];
-  const scopes = ["dsh", "agents"];
+  const primaryScope = resolvePrimarySkillScope(options.primaryHost);
+  const scopes = [primaryScope, "agents"];
   for (const scope of scopes) {
-    const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
+    const root = skillRootFromOptions(scope, options);
     if (!existsSync15(root))
       continue;
     let entries;
@@ -9175,8 +9254,8 @@ function upsertUserSkill(input, options = {}) {
   if (!body) {
     return { ok: false, error: "\u8BF7\u586B\u5199\u6280\u80FD\u6B63\u6587\uFF08Markdown \u63D0\u793A\u8BCD\u4E0E\u6267\u884C\u6B65\u9AA4\uFF09\u3002" };
   }
-  const scope = input.scope === "agents" ? "agents" : "dsh";
-  const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
+  const scope = normalizeSkillScope(input.scope, options.primaryHost);
+  const root = skillRootFromOptions(scope, options);
   const dir = join15(root, name);
   mkdirSync12(dir, { recursive: true });
   const enabled = input.enabled !== false;
@@ -9211,44 +9290,720 @@ function upsertUserSkill(input, options = {}) {
     }
   };
 }
-function toggleUserSkill(name, enabled, scope = "dsh", options = {}) {
+function toggleUserSkill(name, enabled, scope, options = {}) {
   const clean = name.trim().toLowerCase();
   if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
     return { ok: false, error: `Invalid skill name: "${name}"` };
   }
-  const dir = join15(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  const targetScope = normalizeSkillScope(scope, options.primaryHost);
+  const dir = join15(skillRootFromOptions(targetScope, options), clean);
   const activeFile = join15(dir, "SKILL.md");
   const disabledFile = join15(dir, "SKILL.md.disabled");
   if (enabled) {
     if (existsSync15(activeFile))
       return { ok: true };
     if (!existsSync15(disabledFile))
-      return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
+      return { ok: false, error: `Skill "${clean}" not found in ${targetScope}.` };
     renameSync(disabledFile, activeFile);
     return { ok: true };
   }
   if (existsSync15(disabledFile))
     return { ok: true };
   if (!existsSync15(activeFile))
-    return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
+    return { ok: false, error: `Skill "${clean}" not found in ${targetScope}.` };
   renameSync(activeFile, disabledFile);
   return { ok: true };
 }
-function deleteUserSkill(name, scope = "dsh", options = {}) {
+function deleteUserSkill(name, scope, options = {}) {
   const clean = name.trim().toLowerCase();
   if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
     return { ok: false, error: `Invalid skill name: "${name}"` };
   }
-  const dir = join15(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  const targetScope = normalizeSkillScope(scope, options.primaryHost);
+  const dir = join15(skillRootFromOptions(targetScope, options), clean);
   if (!existsSync15(dir))
     return { ok: true };
   rmSync3(dir, { recursive: true, force: true });
   return { ok: true };
 }
+function listRelativeFiles(rootDir, curDir = rootDir, out = []) {
+  if (!existsSync15(curDir))
+    return out;
+  for (const name of readdirSync7(curDir).sort()) {
+    if (name === "__pycache__" || name.endsWith(".pyc"))
+      continue;
+    const full = join15(curDir, name);
+    let st;
+    try {
+      st = statSync4(full);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      listRelativeFiles(rootDir, full, out);
+    } else if (st.isFile()) {
+      out.push(relative2(rootDir, full).replaceAll("\\", "/"));
+    }
+  }
+  return out;
+}
+function findCommercialSkillSourceDir(dirName, pluginRoot) {
+  const roots = [];
+  const push = (dir) => {
+    if (!dir)
+      return;
+    const resolved = resolve6(dir);
+    if (!roots.includes(resolved))
+      roots.push(resolved);
+  };
+  push(pluginRoot);
+  push(process.cwd());
+  for (const root of roots) {
+    const assetCandidate = join15(root, "assets", "skills", dirName);
+    if (existsSync15(join15(assetCandidate, "SKILL.md")))
+      return assetCandidate;
+    const legacyCandidate = join15(root, "skills", dirName);
+    if (existsSync15(join15(legacyCandidate, "SKILL.md")))
+      return legacyCandidate;
+  }
+  return void 0;
+}
+function projectCommercialSkillsForLicense(edition, licenseActivated, options = {}) {
+  const installedList = options.installedSkills ?? listUserSkills(options);
+  const installedByName = /* @__PURE__ */ new Map();
+  for (const item of installedList) {
+    if (!installedByName.has(item.name))
+      installedByName.set(item.name, item);
+  }
+  return COMMERCIAL_SKILL_CATALOG.map((spec) => {
+    const editionCovered = editionCoversCategory(edition, spec.category);
+    const unlocked = Boolean(licenseActivated && editionCovered);
+    const sourceDir = findCommercialSkillSourceDir(spec.dirName, options.pluginRoot);
+    const existing = installedByName.get(spec.name);
+    const diskFiles = sourceDir ? listRelativeFiles(sourceDir) : [];
+    const includedFiles = diskFiles.length > 0 ? diskFiles : spec.includedFiles;
+    let body;
+    if (unlocked && sourceDir) {
+      try {
+        const parsed = parseSkillMarkdown(readFileSync13(join15(sourceDir, "SKILL.md"), "utf8"), spec.name);
+        body = parsed.body;
+      } catch {
+      }
+    }
+    return {
+      name: spec.name,
+      dirName: spec.dirName,
+      category: spec.category,
+      softwareId: spec.softwareId,
+      softwareTitle: spec.softwareTitle,
+      titleZh: spec.titleZh,
+      titleEn: spec.titleEn,
+      description: spec.description,
+      whenToUse: spec.whenToUse,
+      highlightsZh: spec.highlightsZh,
+      highlightsEn: spec.highlightsEn,
+      includedFiles,
+      fileCount: includedFiles.length,
+      editionCovered,
+      locked: !unlocked,
+      installed: Boolean(existing),
+      ...existing ? { installedScope: existing.scope } : {},
+      availableOnDisk: Boolean(sourceDir),
+      ...unlocked && body ? { body } : {},
+      ...unlocked && sourceDir ? { sourceDir } : {}
+    };
+  });
+}
+function installCommercialSkillToUserDir(skillName, options) {
+  const clean = skillName.trim().toLowerCase();
+  const spec = COMMERCIAL_SKILL_CATALOG.find((item) => item.name === clean);
+  if (!spec) {
+    return { ok: false, error: `\u672A\u627E\u5230\u6388\u6743\u4E13\u5C5E\u6280\u80FD "${skillName}"\u3002` };
+  }
+  if (!editionCoversCategory(options.edition, spec.category)) {
+    return {
+      ok: false,
+      requiresLicense: true,
+      error: `\u5F53\u524D\u7248\u672C\uFF08${options.edition.toUpperCase()}\uFF09\u672A\u5305\u542B ${spec.category.toUpperCase()} \u4E13\u5C5E\u6280\u80FD "${spec.name}"\uFF0C\u8BF7\u5347\u7EA7\u5BF9\u5E94\u7248\u672C\u6216\u5168\u80FD\u7248\u6388\u6743\u3002`
+    };
+  }
+  if (!options.licenseActivated) {
+    return {
+      ok: false,
+      requiresLicense: true,
+      error: `\u6280\u80FD "${spec.name}" \u5C5E\u4E8E\u6388\u6743\u4E13\u5C5E Skill\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u5546\u4E1A\u6388\u6743\u540E\u518D\u4E00\u952E\u540C\u6B65\u3002`
+    };
+  }
+  const sourceDir = findCommercialSkillSourceDir(spec.dirName, options.pluginRoot);
+  if (!sourceDir) {
+    return {
+      ok: false,
+      error: `\u5F53\u524D\u5B89\u88C5\u5305\u5185\u672A\u627E\u5230 "${spec.name}" \u7684\u5B8C\u6574\u8D44\u6E90\u76EE\u5F55\uFF0C\u8BF7\u5148\u66F4\u65B0\u5230\u6700\u65B0\u7248\u63D2\u4EF6\u3002`
+    };
+  }
+  const targetScope = normalizeSkillScope(options.scope, options.primaryHost);
+  const targetRoot = skillRootFromOptions(targetScope, options);
+  const targetDir = join15(targetRoot, spec.name);
+  mkdirSync12(targetDir, { recursive: true });
+  cpSync2(sourceDir, targetDir, {
+    recursive: true,
+    force: true,
+    filter: (srcPath) => {
+      const base = basename2(srcPath);
+      return base !== "__pycache__" && !base.endsWith(".pyc");
+    }
+  });
+  const disabledFile = join15(targetDir, "SKILL.md.disabled");
+  if (existsSync15(disabledFile)) {
+    rmSync3(disabledFile, { force: true });
+  }
+  const copiedFiles = listRelativeFiles(targetDir);
+  return {
+    ok: true,
+    name: spec.name,
+    scope: targetScope,
+    targetDir,
+    copiedFiles
+  };
+}
+
+// packages/core/dist/updater.js
+import { createHash as createHash3, randomUUID } from "node:crypto";
+import { cpSync as cpSync3, existsSync as existsSync16, lstatSync, mkdirSync as mkdirSync13, readdirSync as readdirSync8, readFileSync as readFileSync14, rmSync as rmSync4, writeFileSync as writeFileSync12 } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname as dirname16, join as join16, relative as relative3, resolve as resolve7 } from "node:path";
+import { Readable as Readable2 } from "node:stream";
+var DEFAULT_NPMMIRROR_REGISTRY = "https://registry.npmmirror.com";
+var DEFAULT_GITHUB_REPO = "Cai-aa/EngiAxis-Connector";
+var DEFAULT_GITHUB_API_BASE = "https://api.github.com";
+var DEFAULT_GITHUB_WEB_BASE = "https://github.com";
+var UPDATE_CACHE_TTL_MS = 15 * 60 * 1e3;
+var MAX_DOWNLOAD_BYTES = 80 * 1024 * 1024;
+var MAX_EXTRACTED_BYTES = 160 * 1024 * 1024;
+var checkCache = /* @__PURE__ */ new Map();
+function clearUpdateCheckCache() {
+  checkCache.clear();
+}
+function getCachedPluginUpdate(edition, primaryHost, currentVersion) {
+  const key = `${edition}:${primaryHost}:${currentVersion}`;
+  const hit = checkCache.get(key);
+  if (!hit)
+    return void 0;
+  if (Date.now() > hit.expiresAt) {
+    checkCache.delete(key);
+    return void 0;
+  }
+  return hit.result;
+}
+function isAutoUpdateSupported(primaryHost, pluginRoot) {
+  if (primaryHost !== "antigravity" && primaryHost !== "workbuddy")
+    return false;
+  if (!pluginRoot)
+    return false;
+  return existsSync16(join16(pluginRoot, "runtime", "connector.mjs"));
+}
+function manualGuidanceForHost(edition, primaryHost) {
+  const slug = EDITION_SPECS[edition].slug;
+  if (primaryHost === "dsh") {
+    return {
+      zh: `\u5728 DeepSeek Harness \u5DE6\u4FA7\u300C\u63D2\u4EF6\u300D\u5217\u8868\u70B9\u51FB\u4E00\u952E\u66F4\u65B0\uFF0C\u6216\u8FD0\u884C dsh plugin update ${slug}\u3002`,
+      en: `Click Update in DeepSeek Harness Plugins list, or run: dsh plugin update ${slug}.`
+    };
+  }
+  if (primaryHost === "chatgpt") {
+    return {
+      zh: "\u5728 ChatGPT \u684C\u9762\u7AEF\u63D2\u4EF6\u5E02\u573A\u91CD\u65B0\u540C\u6B65\uFF0C\u6216\u4E0B\u8F7D\u6700\u65B0\u5B89\u88C5\u5305\u8FD0\u884C Install-ChatGPT-Desktop.ps1 \u8986\u76D6\u5347\u7EA7\u3002",
+      en: "Refresh from ChatGPT Desktop Plugin Marketplace, or run Install-ChatGPT-Desktop.ps1 from the latest release."
+    };
+  }
+  if (primaryHost === "antigravity") {
+    return {
+      zh: "\u53EF\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9\u300C\u4E00\u952E\u5728\u7EBF\u66F4\u65B0\u300D\uFF0C\u6216\u4E0B\u8F7D\u6700\u65B0 *-antigravity.zip \u8FD0\u884C install.ps1 \u8986\u76D6\u5347\u7EA7\u3002",
+      en: "Use One-Click Online Update above, or run install.ps1 from the latest *-antigravity.zip release."
+    };
+  }
+  return {
+    zh: "\u53EF\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9\u300C\u4E00\u952E\u5728\u7EBF\u66F4\u65B0\u300D\uFF0C\u6216\u5728 WorkBuddy \u63D2\u4EF6\u5E02\u573A\u6267\u884C /plugin install \u66F4\u65B0\u3002",
+    en: "Use One-Click Online Update above, or update via /plugin install in WorkBuddy Desktop."
+  };
+}
+function buildGithubAssetUrls(webBase, repo, edition, version, primaryHost) {
+  const cleanWeb = webBase.replace(/\/+$/u, "");
+  const cleanVer = version.replace(/^v/iu, "");
+  const tag = `v${cleanVer}`;
+  const releaseUrl = `${cleanWeb}/${repo}/releases/tag/${tag}`;
+  const checksumsUrl = `${cleanWeb}/${repo}/releases/download/${tag}/SHA256SUMS.txt`;
+  const slug = EDITION_SPECS[edition].slug;
+  const platformSlug = primaryHost === "antigravity" ? "antigravity" : primaryHost === "workbuddy" ? "workbuddy" : void 0;
+  const zipUrl = platformSlug ? `${cleanWeb}/${repo}/releases/download/${tag}/${slug}-v${cleanVer}-${platformSlug}.zip` : void 0;
+  return { releaseUrl, ...zipUrl ? { zipUrl } : {}, checksumsUrl };
+}
+async function fetchNpmLatest(registryBase, slug, timeoutMs, fetchImpl) {
+  const url = `${registryBase.replace(/\/+$/u, "")}/${encodeURIComponent(slug)}/latest`;
+  const res = await requestWithSystemProxy(url, {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      "user-agent": "EngiAxis-Connector-Updater"
+    },
+    timeoutMs,
+    ...fetchImpl ? { fetchImpl } : {}
+  });
+  if (!res.ok)
+    return null;
+  const parsed = JSON.parse(res.text);
+  if (typeof parsed.version !== "string" || !parsed.version.trim())
+    return null;
+  return {
+    version: parsed.version.trim().replace(/^v/iu, ""),
+    ...typeof parsed.dist?.tarball === "string" ? { tarballUrl: parsed.dist.tarball.trim() } : {},
+    ...typeof parsed.dist?.integrity === "string" ? { integrity: parsed.dist.integrity.trim() } : {},
+    ...typeof parsed.dist?.shasum === "string" ? { shasum: parsed.dist.shasum.trim() } : {}
+  };
+}
+async function fetchGithubLatestVersion(apiBase, repo, timeoutMs, fetchImpl) {
+  const url = `${apiBase.replace(/\/+$/u, "")}/repos/${repo}/releases/latest`;
+  const res = await requestWithSystemProxy(url, {
+    method: "GET",
+    headers: {
+      accept: "application/vnd.github+json",
+      "user-agent": "EngiAxis-Connector-Updater"
+    },
+    timeoutMs,
+    ...fetchImpl ? { fetchImpl } : {}
+  });
+  if (!res.ok)
+    return null;
+  const parsed = JSON.parse(res.text);
+  if (typeof parsed.tag_name !== "string" || !parsed.tag_name.trim())
+    return null;
+  return parsed.tag_name.trim().replace(/^v/iu, "");
+}
+async function checkPluginUpdate(options) {
+  const cacheKey = `${options.edition}:${options.primaryHost}:${options.currentVersion}`;
+  if (!options.force) {
+    const cached = getCachedPluginUpdate(options.edition, options.primaryHost, options.currentVersion);
+    if (cached)
+      return cached;
+  }
+  const slug = EDITION_SPECS[options.edition].slug;
+  const npmBase = options.npmRegistryBaseUrl ?? DEFAULT_NPMMIRROR_REGISTRY;
+  const ghApiBase = options.githubApiBaseUrl ?? DEFAULT_GITHUB_API_BASE;
+  const ghWebBase = options.githubWebBaseUrl ?? DEFAULT_GITHUB_WEB_BASE;
+  const ghRepo = options.githubRepo ?? DEFAULT_GITHUB_REPO;
+  const timeoutMs = options.timeoutMs ?? 8e3;
+  const autoSupported = isAutoUpdateSupported(options.primaryHost, options.pluginRoot);
+  const guidance = manualGuidanceForHost(options.edition, options.primaryHost);
+  const fallbackReleaseUrl = `${ghWebBase.replace(/\/+$/u, "")}/${ghRepo}/releases/latest`;
+  const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const errors = [];
+  let npmMeta = null;
+  try {
+    npmMeta = await fetchNpmLatest(npmBase, slug, timeoutMs, options.fetchImpl);
+  } catch (err) {
+    errors.push(`npmmirror: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  let latestVersion = npmMeta?.version;
+  let source = npmMeta ? "npmmirror" : void 0;
+  if (!latestVersion) {
+    try {
+      const ghVer = await fetchGithubLatestVersion(ghApiBase, ghRepo, timeoutMs, options.fetchImpl);
+      if (ghVer) {
+        latestVersion = ghVer;
+        source = "github";
+      }
+    } catch (err) {
+      errors.push(`github: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (!latestVersion) {
+    return {
+      ok: false,
+      edition: options.edition,
+      primaryHost: options.primaryHost,
+      currentVersion: options.currentVersion,
+      updateAvailable: false,
+      autoUpdateSupported: autoSupported,
+      releaseUrl: fallbackReleaseUrl,
+      checkedAt,
+      manualGuidanceZh: guidance.zh,
+      manualGuidanceEn: guidance.en,
+      error: errors.join("; ") || "\u65E0\u6CD5\u8FDE\u63A5\u66F4\u65B0\u6E90\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002"
+    };
+  }
+  const ghUrls = buildGithubAssetUrls(ghWebBase, ghRepo, options.edition, latestVersion, options.primaryHost);
+  const updateAvailable = compareSemver(latestVersion, options.currentVersion) > 0;
+  const result = {
+    ok: true,
+    edition: options.edition,
+    primaryHost: options.primaryHost,
+    currentVersion: options.currentVersion,
+    latestVersion,
+    updateAvailable,
+    autoUpdateSupported: autoSupported,
+    source,
+    releaseUrl: ghUrls.releaseUrl,
+    ...npmMeta?.tarballUrl ? { tarballUrl: npmMeta.tarballUrl } : {},
+    ...npmMeta?.integrity ? { tarballIntegrity: npmMeta.integrity } : {},
+    ...npmMeta?.shasum ? { tarballShasum: npmMeta.shasum } : {},
+    ...ghUrls.zipUrl ? { githubZipUrl: ghUrls.zipUrl } : {},
+    githubChecksumsUrl: ghUrls.checksumsUrl,
+    checkedAt,
+    manualGuidanceZh: guidance.zh,
+    manualGuidanceEn: guidance.en
+  };
+  checkCache.set(cacheKey, { expiresAt: Date.now() + UPDATE_CACHE_TTL_MS, result });
+  return result;
+}
+async function downloadBuffer(url, timeoutMs, fetchImpl) {
+  const fn = fetchImpl ?? globalThis.fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fn(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "user-agent": "EngiAxis-Connector-Updater" },
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} while downloading ${url}`);
+    }
+    const arr = await res.arrayBuffer();
+    if (arr.byteLength > MAX_DOWNLOAD_BYTES) {
+      throw new Error(`Update archive exceeds maximum allowed size (${MAX_DOWNLOAD_BYTES} bytes).`);
+    }
+    return Buffer.from(arr);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function parseExpectedSha256(checksumsText, archiveName) {
+  for (const rawLine of checksumsText.split(/\r?\n/u)) {
+    const line = rawLine.trim();
+    if (!line)
+      continue;
+    const match = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line);
+    if (!match)
+      continue;
+    const hash = match[1].toLowerCase();
+    const file = match[2].trim().replace(/^\.\//u, "");
+    if (file === archiveName || file.endsWith(`/${archiveName}`)) {
+      return hash;
+    }
+  }
+  return void 0;
+}
+function verifyTarballIntegrity(buf, integrity, shasum) {
+  if (integrity) {
+    const dash = integrity.indexOf("-");
+    if (dash > 0) {
+      const algo = integrity.slice(0, dash).toLowerCase();
+      const expectedB64 = integrity.slice(dash + 1);
+      if (algo === "sha512" || algo === "sha256" || algo === "sha384") {
+        const actualB64 = createHash3(algo).update(buf).digest("base64");
+        if (actualB64 !== expectedB64) {
+          throw new Error(`Tarball ${algo} integrity mismatch.`);
+        }
+        return;
+      }
+    }
+  }
+  if (shasum) {
+    const actualSha1 = createHash3("sha1").update(buf).digest("hex");
+    if (actualSha1.toLowerCase() !== shasum.toLowerCase()) {
+      throw new Error("Tarball SHA-1 checksum mismatch.");
+    }
+  }
+}
+function resolveExtractedPayloadRoot(stageDir) {
+  if (existsSync16(join16(stageDir, "runtime", "connector.mjs")))
+    return stageDir;
+  const entries = readdirSync8(stageDir).filter((n) => !n.startsWith("."));
+  if (entries.length === 1) {
+    const nested = join16(stageDir, entries[0]);
+    if (existsSync16(join16(nested, "runtime", "connector.mjs")))
+      return nested;
+  }
+  return stageDir;
+}
+function patchJsonVersion(filePath, version) {
+  if (!existsSync16(filePath))
+    return;
+  try {
+    const parsed = JSON.parse(readFileSync14(filePath, "utf8"));
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      parsed.version = version;
+      writeFileSync12(filePath, `${JSON.stringify(parsed, null, 2)}
+`, "utf8");
+    }
+  } catch {
+  }
+}
+function collectFilesWithSha256(rootDir, curDir = rootDir, out = []) {
+  for (const name of readdirSync8(curDir).sort()) {
+    if (name === ".agy-install.json")
+      continue;
+    const full = join16(curDir, name);
+    let st;
+    try {
+      st = lstatSync(full);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink())
+      continue;
+    if (st.isDirectory()) {
+      collectFilesWithSha256(rootDir, full, out);
+    } else if (st.isFile()) {
+      const rel = relative3(rootDir, full).replaceAll("\\", "/");
+      const hash = createHash3("sha256").update(readFileSync14(full)).digest("hex");
+      out.push({ path: rel, sha256: hash });
+    }
+  }
+  return out;
+}
+function replaceSubtree(srcDir, dstDir) {
+  if (!existsSync16(srcDir))
+    return;
+  rmSync4(dstDir, { recursive: true, force: true });
+  mkdirSync13(dirname16(dstDir), { recursive: true });
+  cpSync3(srcDir, dstDir, { recursive: true, force: true });
+}
+function copyIfExists(srcFile, dstFile) {
+  if (!existsSync16(srcFile))
+    return;
+  mkdirSync13(dirname16(dstFile), { recursive: true });
+  cpSync3(srcFile, dstFile, { force: true });
+}
+function syncWorkBuddyBaseSkills(pluginRoot, customWorkBuddyHome) {
+  const skillsSrc = join16(pluginRoot, "skills");
+  if (!existsSync16(skillsSrc))
+    return;
+  const targetHome = customWorkBuddyHome ? resolve7(customWorkBuddyHome) : resolveWorkBuddyHomeDir();
+  const skillsDst = join16(targetHome, "skills");
+  mkdirSync13(skillsDst, { recursive: true });
+  for (const name of readdirSync8(skillsSrc)) {
+    const src = join16(skillsSrc, name);
+    try {
+      if (lstatSync(src).isDirectory()) {
+        cpSync3(src, join16(skillsDst, name), { recursive: true, force: true });
+      }
+    } catch {
+    }
+  }
+}
+function refreshAntigravityReceipt(pluginRoot, newVersion, previousVersion, source) {
+  const receiptPath = join16(pluginRoot, ".agy-install.json");
+  if (!existsSync16(receiptPath))
+    return;
+  try {
+    const parsed = JSON.parse(readFileSync14(receiptPath, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return;
+    const nextReceipt = {
+      ...parsed,
+      version: newVersion,
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      updatedFrom: previousVersion,
+      updateSource: source,
+      files: collectFilesWithSha256(pluginRoot)
+    };
+    writeFileSync12(receiptPath, `${JSON.stringify(nextReceipt, null, 2)}
+`, "utf8");
+  } catch {
+  }
+}
+async function applyPluginUpdate(options) {
+  const { edition, currentVersion, primaryHost, pluginRoot } = options;
+  if (primaryHost !== "antigravity" && primaryHost !== "workbuddy") {
+    const guide = manualGuidanceForHost(edition, primaryHost);
+    return {
+      ok: false,
+      updated: false,
+      edition,
+      primaryHost,
+      previousVersion: currentVersion,
+      messageZh: `\u5F53\u524D\u5BA2\u6237\u7AEF\uFF08${primaryHost}\uFF09\u8BF7\u4F7F\u7528\u5BBF\u4E3B\u5185\u7F6E\u66F4\u65B0\u901A\u9053\uFF1A${guide.zh}`,
+      messageEn: `Please update via host native flow (${primaryHost}): ${guide.en}`,
+      error: `Auto-update is supported for Antigravity and WorkBuddy; host=${primaryHost}.`
+    };
+  }
+  if (!pluginRoot || !existsSync16(join16(pluginRoot, "runtime", "connector.mjs"))) {
+    return {
+      ok: false,
+      updated: false,
+      edition,
+      primaryHost,
+      previousVersion: currentVersion,
+      messageZh: "\u672A\u5B9A\u4F4D\u5230\u53EF\u5199\u5165\u7684\u63D2\u4EF6\u5B89\u88C5\u76EE\u5F55\uFF08\u7F3A\u5C11 runtime/connector.mjs\uFF09\uFF0C\u65E0\u6CD5\u6267\u884C\u539F\u5730\u5728\u7EBF\u66F4\u65B0\u3002",
+      messageEn: "Cannot locate a writable plugin install directory containing runtime/connector.mjs.",
+      error: "Invalid or missing pluginRoot."
+    };
+  }
+  const check = await checkPluginUpdate({ ...options, force: true });
+  if (!check.ok || !check.latestVersion) {
+    return {
+      ok: false,
+      updated: false,
+      edition,
+      primaryHost,
+      previousVersion: currentVersion,
+      messageZh: `\u68C0\u67E5\u6700\u65B0\u7248\u672C\u5931\u8D25\uFF1A${check.error ?? "\u7F51\u7EDC\u4E0D\u53EF\u8FBE"}`,
+      messageEn: `Failed to check latest version: ${check.error ?? "network unavailable"}`,
+      error: check.error ?? "Failed to check latest version."
+    };
+  }
+  if (!check.updateAvailable && !options.force) {
+    return {
+      ok: true,
+      updated: false,
+      alreadyLatest: true,
+      edition,
+      primaryHost,
+      previousVersion: currentVersion,
+      newVersion: check.latestVersion,
+      pluginRoot,
+      restartRequired: false,
+      messageZh: `\u5F53\u524D\u5DF2\u662F\u6700\u65B0\u7248\u672C v${currentVersion}\uFF0C\u65E0\u9700\u66F4\u65B0\u3002`,
+      messageEn: `Already on the latest version v${currentVersion}.`
+    };
+  }
+  const targetVersion = check.latestVersion;
+  const stageRoot = join16(tmpdir(), `engiaxis-update-${randomUUID()}`);
+  mkdirSync13(stageRoot, { recursive: true });
+  try {
+    let payloadDir;
+    let source;
+    const downloadErrors = [];
+    if (check.githubZipUrl) {
+      const ghStage = join16(stageRoot, "github");
+      mkdirSync13(ghStage, { recursive: true });
+      try {
+        const archiveName = check.githubZipUrl.split("/").pop() ?? "";
+        let expectedSha256;
+        if (check.githubChecksumsUrl) {
+          try {
+            const sumRes = await requestWithSystemProxy(check.githubChecksumsUrl, {
+              method: "GET",
+              timeoutMs: options.timeoutMs ?? 8e3,
+              ...options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}
+            });
+            if (sumRes.ok) {
+              expectedSha256 = parseExpectedSha256(sumRes.text, archiveName);
+            }
+          } catch {
+          }
+        }
+        const zipBuf = await downloadBuffer(check.githubZipUrl, options.timeoutMs ?? 15e3, options.fetchImpl);
+        if (expectedSha256) {
+          const actualSha256 = createHash3("sha256").update(zipBuf).digest("hex");
+          if (actualSha256 !== expectedSha256) {
+            throw new Error(`GitHub ZIP SHA-256 verification failed (${actualSha256} !== ${expectedSha256}).`);
+          }
+        }
+        await extractZipBuffer(zipBuf, ghStage, { maxExtractedBytes: MAX_EXTRACTED_BYTES });
+        const candidate = resolveExtractedPayloadRoot(ghStage);
+        if (!existsSync16(join16(candidate, "runtime", "connector.mjs"))) {
+          throw new Error("Downloaded ZIP is missing runtime/connector.mjs.");
+        }
+        payloadDir = candidate;
+        source = "github";
+      } catch (err) {
+        downloadErrors.push(`github-zip: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (!payloadDir) {
+      const tarballUrl = check.tarballUrl ?? `${(options.npmRegistryBaseUrl ?? DEFAULT_NPMMIRROR_REGISTRY).replace(/\/+$/u, "")}/${EDITION_SPECS[edition].slug}/-/${EDITION_SPECS[edition].slug}-${targetVersion}.tgz`;
+      const npmStage = join16(stageRoot, "npm");
+      mkdirSync13(npmStage, { recursive: true });
+      try {
+        const tgzBuf = await downloadBuffer(tarballUrl, Math.max(options.timeoutMs ?? 25e3, 15e3), options.fetchImpl);
+        verifyTarballIntegrity(tgzBuf, check.tarballIntegrity, check.tarballShasum);
+        const webStream = Readable2.toWeb(Readable2.from([tgzBuf]));
+        await extractTarGzStream(webStream, npmStage, {
+          stripComponents: 1,
+          maxCompressedBytes: MAX_DOWNLOAD_BYTES,
+          maxExtractedBytes: MAX_EXTRACTED_BYTES
+        });
+        if (!existsSync16(join16(npmStage, "runtime", "connector.mjs"))) {
+          throw new Error("Downloaded tarball is missing runtime/connector.mjs.");
+        }
+        payloadDir = npmStage;
+        source = "npmmirror";
+      } catch (err) {
+        downloadErrors.push(`npmmirror-tgz: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (!payloadDir || !source) {
+      return {
+        ok: false,
+        updated: false,
+        edition,
+        primaryHost,
+        previousVersion: currentVersion,
+        newVersion: targetVersion,
+        pluginRoot,
+        messageZh: `\u4E0B\u8F7D\u6216\u6821\u9A8C\u66F4\u65B0\u5305\u5931\u8D25\uFF1A${downloadErrors.join("\uFF1B")}`,
+        messageEn: `Failed to download or verify update archive: ${downloadErrors.join("; ")}`,
+        error: downloadErrors.join("; ")
+      };
+    }
+    replaceSubtree(join16(payloadDir, "runtime"), join16(pluginRoot, "runtime"));
+    if (existsSync16(join16(payloadDir, "assets"))) {
+      replaceSubtree(join16(payloadDir, "assets"), join16(pluginRoot, "assets"));
+    }
+    if (existsSync16(join16(payloadDir, "skills"))) {
+      replaceSubtree(join16(payloadDir, "skills"), join16(pluginRoot, "skills"));
+    }
+    if (existsSync16(join16(payloadDir, "bundled-mcp"))) {
+      replaceSubtree(join16(payloadDir, "bundled-mcp"), join16(pluginRoot, "bundled-mcp"));
+    }
+    if (source === "github") {
+      const hostDirs = primaryHost === "antigravity" ? ["sidecars", "rules", "docs", "scripts"] : ["commands", ".codebuddy-plugin", "ai.workbuddy"];
+      for (const dirName of hostDirs) {
+        if (existsSync16(join16(payloadDir, dirName))) {
+          replaceSubtree(join16(payloadDir, dirName), join16(pluginRoot, dirName));
+        }
+      }
+      const hostFiles = primaryHost === "antigravity" ? ["plugin.json", "package.json", "README.md", "install.ps1", "uninstall.ps1", "install.sh", "uninstall.sh"] : ["Install-WorkBuddy.ps1", "Uninstall-WorkBuddy.ps1", "install.sh", "uninstall.sh", "README.md", "README.txt"];
+      for (const fileName of hostFiles) {
+        copyIfExists(join16(payloadDir, fileName), join16(pluginRoot, fileName));
+      }
+    } else {
+      patchJsonVersion(join16(pluginRoot, "package.json"), targetVersion);
+      patchJsonVersion(join16(pluginRoot, "plugin.json"), targetVersion);
+      patchJsonVersion(join16(pluginRoot, ".codebuddy-plugin", "plugin.json"), targetVersion);
+    }
+    if (primaryHost === "antigravity") {
+      refreshAntigravityReceipt(pluginRoot, targetVersion, currentVersion, source);
+    } else if (primaryHost === "workbuddy") {
+      syncWorkBuddyBaseSkills(pluginRoot, options.workbuddyHome);
+    }
+    clearUpdateCheckCache();
+    const hostLabelZh = primaryHost === "antigravity" ? "Antigravity" : "WorkBuddy";
+    const sourceLabelZh = source === "github" ? "GitHub Release \u5B8C\u6574\u5305" : "npmmirror \u9AD8\u901F\u955C\u50CF\u6E90";
+    return {
+      ok: true,
+      updated: true,
+      edition,
+      primaryHost,
+      previousVersion: currentVersion,
+      newVersion: targetVersion,
+      source,
+      pluginRoot,
+      restartRequired: true,
+      messageZh: `\u5DF2\u901A\u8FC7${sourceLabelZh}\u66F4\u65B0\u81F3 v${targetVersion}\uFF08\u6388\u6743\u4E0E\u4E2A\u4EBA\u914D\u7F6E\u5DF2\u5B8C\u6574\u4FDD\u7559\uFF09\u3002\u8BF7\u91CD\u542F ${hostLabelZh} \u4F7F\u65B0\u7248\u672C\u751F\u6548\u3002`,
+      messageEn: `Updated to v${targetVersion} via ${source} (license and user settings preserved). Restart ${hostLabelZh} to activate.`
+    };
+  } finally {
+    rmSync4(stageRoot, { recursive: true, force: true });
+  }
+}
 
 // packages/mcp-server/src/mcp-server.ts
-import { existsSync as existsSync16 } from "node:fs";
-import { dirname as dirname16, join as join16 } from "node:path";
+import { existsSync as existsSync17 } from "node:fs";
+import { dirname as dirname17, join as join17 } from "node:path";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/src/case-covers.ts
@@ -9318,7 +10073,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.4.3";
+var CONNECTOR_VERSION = "1.5.0";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -10253,6 +11008,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     html[data-surface="thread"] .conn-grid,
     html[data-surface="widget"] .conn-grid {
       grid-template-columns: 1fr;
+    }
+    @media (max-width: 1080px) {
+      .sidebar { width: 218px; }
+      .container { padding: 22px 22px 44px; }
+      .conn-grid { column-gap: 16px; }
+    }
+    @media (max-width: 940px) {
+      .conn-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 680px) {
       .conn-grid { grid-template-columns: 1fr; }
@@ -13142,8 +13905,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .wb-tpl-installed { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--ea-ok); }
 
     /* ---- Skills Mode B (Design #4): Raycast Store / Stripe Bento Dashboard ---- */
-    .bento-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-    @media (max-width: 700px) { .bento-kpi-strip { grid-template-columns: 1fr; } }
+    .bento-kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; margin-bottom: 14px; }
+    @media (max-width: 1080px) { .bento-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) { .bento-kpi-strip { grid-template-columns: 1fr; } }
     .bento-kpi-card {
       position: relative;
       display: flex;
@@ -13166,9 +13930,105 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .bento-kpi-card.tone-green { background: linear-gradient(135deg, rgba(22, 163, 74, 0.055) 0%, var(--ea-bento-card) 68%); }
     .bento-kpi-card.tone-indigo { background: linear-gradient(135deg, rgba(79, 70, 229, 0.06) 0%, var(--ea-bento-card) 68%); }
     .bento-kpi-card.tone-amber { background: linear-gradient(135deg, rgba(217, 119, 6, 0.065) 0%, var(--ea-bento-card) 68%); }
+    .bento-kpi-card.tone-violet { background: linear-gradient(135deg, rgba(124, 58, 237, 0.07) 0%, var(--ea-bento-card) 68%); }
     html[data-theme="dark"] .bento-kpi-card.tone-green { background: linear-gradient(135deg, rgba(74, 222, 128, 0.085) 0%, var(--ea-bento-card) 72%); }
     html[data-theme="dark"] .bento-kpi-card.tone-indigo { background: linear-gradient(135deg, rgba(129, 140, 248, 0.09) 0%, var(--ea-bento-card) 72%); }
     html[data-theme="dark"] .bento-kpi-card.tone-amber { background: linear-gradient(135deg, rgba(251, 191, 36, 0.09) 0%, var(--ea-bento-card) 72%); }
+    html[data-theme="dark"] .bento-kpi-card.tone-violet { background: linear-gradient(135deg, rgba(167, 139, 250, 0.11) 0%, var(--ea-bento-card) 72%); }
+    .bento-kpi-icon.tone-violet { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+    html[data-theme="dark"] .bento-kpi-icon.tone-violet { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; }
+
+    /* ---- Licensed Commercial Skills Cards ---- */
+    .sk-comm-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 11px 14px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      border: 1px solid rgba(124, 58, 237, 0.24);
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.06) 0%, var(--ea-surface) 75%);
+    }
+    .sk-comm-banner.unlocked {
+      border-color: rgba(22, 163, 74, 0.25);
+      background: linear-gradient(135deg, rgba(22, 163, 74, 0.06) 0%, var(--ea-surface) 75%);
+    }
+    .sk-comm-banner-info { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ea-text); min-width: 0; }
+    .sk-comm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .sk-comm-grid.is-single {
+      grid-template-columns: minmax(0, 720px);
+    }
+    @media (max-width: 1080px) {
+      .sk-comm-grid,
+      .sk-comm-grid.is-single { grid-template-columns: 1fr; }
+    }
+    .sk-comm-card {
+      border-radius: 14px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bento-card);
+      box-shadow: var(--ea-bento-shadow);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .sk-comm-card:hover { border-color: var(--ea-border-strong); box-shadow: var(--ea-bento-shadow-hover); }
+    .sk-comm-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .sk-comm-title { font-size: 14.5px; font-weight: 650; color: var(--ea-text); line-height: 1.3; }
+    .sk-comm-slug { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--ea-muted); margin-top: 2px; }
+    .sk-comm-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sk-comm-desc { font-size: 12.4px; color: var(--ea-muted); line-height: 1.55; }
+    .sk-comm-highlights { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ea-text); line-height: 1.48; }
+    .sk-comm-files { display: flex; flex-wrap: wrap; gap: 5px; }
+    .sk-comm-file-chip {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface-sub);
+      color: var(--ea-muted);
+    }
+    .sk-comm-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 10px;
+      border-top: 1px solid var(--ea-divider);
+      margin-top: auto;
+    }
+    .sk-comm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* ---- Settings Update Card ---- */
+    .upd-meta {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--ea-bg);
+      border: 1px solid var(--ea-border);
+    }
+    @media (max-width: 640px) { .upd-meta { grid-template-columns: 1fr; } }
+    .upd-note { font-size: 12px; color: var(--ea-muted); line-height: 1.5; }
+    .upd-pill-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #2563eb;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
     .bento-kpi-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
     .bento-kpi-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--ea-muted); }
     .bento-pulse-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--ea-ok); box-shadow: 0 0 0 3px var(--ea-ok-soft); flex-shrink: 0; }
@@ -13410,11 +14270,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <button type="button" class="sb-nav-btn" id="navMcpManager" data-nav="mcp-manager">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/><path d="M11 7h6M11 17h6"/></svg>
           <span id="navMcpManagerLabel">MCP \u7BA1\u7406</span>
-        </button>
+        </button>` : ""}
         <button type="button" class="sb-nav-btn" id="navSkills" data-nav="skills">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg>
           <span id="navSkillsLabel">\u6280\u80FD\u7BA1\u7406</span>
-        </button>` : ""}
+        </button>
         <button type="button" class="sb-nav-btn" id="navCases" data-nav="cases">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
           <span id="navCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
@@ -13445,10 +14305,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           </button>${primaryHost === "dsh" ? `
           <button type="button" class="mobile-nav-btn" id="mNavMcpManager" data-mobile-nav="mcp-manager">
             <span id="mNavMcpManagerLabel">MCP \u7BA1\u7406</span>
-          </button>
+          </button>` : ""}
           <button type="button" class="mobile-nav-btn" id="mNavSkills" data-mobile-nav="skills">
             <span id="mNavSkillsLabel">\u6280\u80FD</span>
-          </button>` : ""}
+          </button>
           <button type="button" class="mobile-nav-btn" id="mNavCases" data-mobile-nav="cases">
             <span id="mNavCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
           </button>
@@ -13472,6 +14332,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <p class="page-subtitle" id="pageSubtitle">\u8FDE\u63A5\u5DE5\u7A0B\u8F6F\u4EF6\uFF0C\u4E0E Agent \u534F\u540C\u5DE5\u4F5C</p>
             </div>
             <div class="header-controls">
+              <button type="button" class="btn sm hidden" id="btnWorkBuddyDock" title="\u590D\u5236\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
               <div class="search-box">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="searchInput" class="search-input" type="search" placeholder="\u641C\u7D22\u8FDE\u63A5" />
@@ -13572,15 +14433,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <div id="mcpPaneMigrate" class="hidden">
             <div id="mcpMigrateContainer"></div>
           </div>
-        </section>
+        </section>` : ""}
 
-        <!-- View 1.6: Visual DSH Skills Manager & Free Templates (Dual-Mode: Split Workbench #1 <-> Bento Dashboard #4) -->
+        <!-- View 1.6: Cross-Host 3-Tier Visual Skills Manager (My Skills + Free Templates + Licensed Commercial Skills) -->
         <section class="view hidden" id="viewSkills">
           <div class="cc-header">
             <div class="cc-header-left">
               <h1 class="cc-title" id="skillsPageTitle">\u6280\u80FD\u7BA1\u7406</h1>
               <span class="cc-live-pill" id="skillsLivePill"><span class="cc-live-pill-dot idle"></span><span>0 \u5DF2\u542F\u7528 / 0</span></span>
-              <span class="cc-free-tag" id="skillsFreeBadge" title="\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528">\u514D\u8D39\u901A\u7528</span>
             </div>
             <div class="cc-header-actions">
               <div class="layout-seg" id="skillsLayoutSeg" role="group" aria-label="\u6280\u80FD\u89C6\u56FE\u5207\u6362">
@@ -13599,7 +14459,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <button type="button" class="cc-btn primary" id="btnSkillAdd">+ \u65B0\u5EFA\u6280\u80FD</button>
             </div>
           </div>
-          <p class="cc-header-sub" id="skillsPageSubtitle">\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u652F\u6301\u5206\u680F\u5DE5\u4F5C\u53F0\u4E0E Bento \u770B\u677F\u968F\u65F6\u5207\u6362\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548</p>
+          <p class="cc-header-sub" id="skillsPageSubtitle">\u7EDF\u4E00\u7BA1\u7406\u672C\u7AEF\u5168\u5C40\u6280\u80FD\u3001\u5185\u7F6E\u514D\u8D39\u5DE5\u7A0B\u6A21\u677F\u4E0E\u6388\u6743\u4E13\u5C5E Skill\uFF0C\u652F\u6301\u5206\u680F\u4E0E\u770B\u677F\u89C6\u56FE\u968F\u65F6\u5207\u6362</p>
 
           <!-- Mode A (Design #1): Cherry Studio / Raycast Master-Detail Split Workbench -->
           <div id="skillsModeSplit">
@@ -13612,6 +14472,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 <button type="button" class="wb-tab" role="tab" aria-selected="false" data-skills-subtab="templates">
                   <span class="sk-tab-tpl-lbl">\u514D\u8D39\u6A21\u677F\u5E93</span>
                   <span class="wb-tab-count" id="tabSkillsTemplatesCountSplit">6</span>
+                </button>
+                <button type="button" class="wb-tab" role="tab" aria-selected="false" data-skills-subtab="commercial">
+                  <span class="sk-tab-comm-lbl">\u6388\u6743\u4E13\u5C5E</span>
+                  <span class="wb-tab-count" id="tabSkillsCommercialCountSplit">1</span>
                 </button>
               </div>
               <div class="summary-hint" id="skillsSummaryHintSplit"></div>
@@ -13638,6 +14502,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               </div>
             </div>
             <div id="skillsPaneTemplatesSplit" class="hidden"></div>
+            <div id="skillsPaneCommercialSplit" class="hidden"></div>
           </div>
 
           <!-- Mode B (Design #4): Raycast Store / Stripe Bento Dashboard -->
@@ -13646,12 +14511,13 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             <div class="bento-cmd-bar">
               <div class="bento-spotlight">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="skillsSearchInputBento" class="bento-spotlight-input" type="search" placeholder="\u5FEB\u901F\u68C0\u7D22\u7528\u6237\u6280\u80FD\u6216\u5DE5\u7A0B\u6A21\u677F..." autocomplete="off" />
+                <input id="skillsSearchInputBento" class="bento-spotlight-input" type="search" placeholder="\u5FEB\u901F\u68C0\u7D22\u6211\u7684\u6280\u80FD\u3001\u514D\u8D39\u6A21\u677F\u6216\u6388\u6743\u4E13\u5C5E Skill..." autocomplete="off" />
                 <kbd class="bento-kbd" aria-hidden="true">/</kbd>
               </div>
               <div class="layout-seg" id="skillsSubtabsBento" role="tablist">
                 <button type="button" class="layout-seg-btn active" data-skills-subtab="mine"><span class="sk-tab-mine-lbl">\u6211\u7684\u6280\u80FD</span></button>
                 <button type="button" class="layout-seg-btn" data-skills-subtab="templates"><span class="sk-tab-tpl-lbl">\u514D\u8D39\u6A21\u677F\u5E93</span></button>
+                <button type="button" class="layout-seg-btn" data-skills-subtab="commercial"><span class="sk-tab-comm-lbl">\u6388\u6743\u4E13\u5C5E</span></button>
               </div>
             </div>
             <div class="bento-subfilter-row" id="skillsFilterRowBento">
@@ -13662,7 +14528,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <div class="empty">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
             </div>
           </div>
-        </section>` : ""}
+        </section>
         <section class="view hidden" id="viewCases">
           <div class="page-header">
             <div>
@@ -13673,6 +14539,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <p class="page-subtitle" id="casesPageSubtitle">\u7CBE\u9009\u771F\u5B9E\u5DE5\u7A0B\u6848\u4F8B\u4E0E\u590D\u73B0\u63D0\u793A\u8BCD\uFF0C\u6388\u6743\u540E\u4E00\u952E\u590D\u5236\u6216\u53D1\u9001\u5230\u5F53\u524D\u5BF9\u8BDD\u81EA\u52A8\u6267\u884C</p>
             </div>
             <div class="header-controls">
+              <button type="button" class="btn sm hidden" id="btnWorkBuddyDock" title="\u590D\u5236\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
               <div class="search-box">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="caseSearchInput" class="search-input" type="search" placeholder="\u641C\u7D22\u6848\u4F8B\u3001\u8F6F\u4EF6\u6216\u5173\u952E\u8BCD" autocomplete="off" />
@@ -13754,6 +14621,23 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <div class="lic-feedback hidden" id="settingsLicenseFeedback" role="alert"></div>
             </div>
 
+            <div class="s-card" id="settingsUpdateCard">
+              <div class="s-card-head">
+                <div>
+                  <h2 class="s-card-title" id="secUpdateTitle">\u7248\u672C\u4E0E\u5728\u7EBF\u66F4\u65B0</h2>
+                  <p class="s-card-desc" id="secUpdateDesc">\u81EA\u52A8\u67E5\u8BE2\u6700\u65B0\u7248\u672C\u5E76\u652F\u6301\u5B89\u5168\u6821\u9A8C\u540E\u4E00\u952E\u539F\u5730\u5347\u7EA7\uFF08\u5B8C\u6574\u4FDD\u7559\u6388\u6743\u4E0E\u4E2A\u4EBA\u914D\u7F6E\uFF09\u3002</p>
+                </div>
+                <div class="s-card-actions">
+                  <span class="badge" id="settingsUpdateBadge">v${CONNECTOR_VERSION}</span>
+                  <button type="button" class="btn sm" id="btnCheckUpdate">\u68C0\u67E5\u66F4\u65B0</button>
+                  <button type="button" class="btn primary sm hidden" id="btnApplyUpdate">\u4E00\u952E\u5728\u7EBF\u66F4\u65B0</button>
+                </div>
+              </div>
+              <div class="upd-meta" id="settingsUpdateMeta"></div>
+              <div class="upd-note" id="settingsUpdateNote"></div>
+              <div class="lic-feedback hidden" id="settingsUpdateFeedback" role="status"></div>
+            </div>
+
             <div class="s-card">
               <div class="s-card-head">
                 <div>
@@ -13829,17 +14713,17 @@ function renderMcpAppHtml(edition, surface, options = {}) {
   <!-- Universal DSH MCP Batch Import Modal -->
   <div class="modal-backdrop" id="mcpImportBackdrop" aria-hidden="true">
     <div class="modal" id="mcpImportModal" role="dialog" aria-modal="true" style="max-width:560px"></div>
-  </div>
+  </div>` : ""}
 
-  <!-- DSH Skill Create/Edit Modal -->
+  <!-- Cross-Host Skill Create/Edit Modal -->
   <div class="modal-backdrop" id="skillEditorBackdrop" aria-hidden="true">
     <div class="modal" id="skillEditorModal" role="dialog" aria-modal="true" style="max-width:620px"></div>
   </div>
 
-  <!-- DSH Skill Bento Preview Modal (Mode B) -->
+  <!-- Cross-Host Skill Preview Modal (My Skills / Templates / Licensed Commercial Skills) -->
   <div class="modal-backdrop" id="skillBentoPreviewBackdrop" aria-hidden="true">
     <div class="modal bento-modal-wide" id="skillBentoPreviewModal" role="dialog" aria-modal="true"></div>
-  </div>` : ""}
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -13847,6 +14731,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     (function () {
       const EDITION = ${JSON.stringify(edition)};
       const EDITION_SKU = ${JSON.stringify(spec.sku)};
+      const CURRENT_VERSION = ${JSON.stringify(CONNECTOR_VERSION)};
       const TRANSPORT = ${JSON.stringify(transport)};
       const PRIMARY_HOST = ${JSON.stringify(primaryHost)};
       const IS_DSH_HOST = PRIMARY_HOST === 'dsh';
@@ -13915,7 +14800,43 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let doctorData = null;
       let doctorLoading = false;
       let doctorFixingAction = null;
+      let updateInfo = null;
+      let updateChecking = false;
+      let updateApplying = false;
+      let updateFeedback = null;
+      let autoCheckedUpdate = false;
       let hostConnected = false;
+
+      function getPrimarySkillScope() {
+        if (dshSkillsData && dshSkillsData.primaryScope) return dshSkillsData.primaryScope;
+        if (PRIMARY_HOST === 'antigravity') return 'antigravity';
+        if (PRIMARY_HOST === 'workbuddy') return 'workbuddy';
+        if (PRIMARY_HOST === 'chatgpt') return 'codex';
+        return 'dsh';
+      }
+
+      function formatSkillScopeShort(scope) {
+        if (scope === 'agents') return '~/.agents';
+        if (scope === 'antigravity') return '~/.gemini';
+        if (scope === 'workbuddy') return '~/.workbuddy';
+        if (scope === 'codex') return '~/.codex';
+        return '~/.dsh';
+      }
+
+      function formatSkillScopeFull(scope) {
+        if (scope === 'agents') return '~/.agents/skills';
+        if (scope === 'antigravity') return '~/.gemini/config/skills';
+        if (scope === 'workbuddy') return '~/.workbuddy-ai/skills';
+        if (scope === 'codex') return '~/.codex/skills';
+        return '~/.dsh/skills';
+      }
+
+      function primaryHostDisplayName() {
+        if (PRIMARY_HOST === 'antigravity') return 'Antigravity 2.0';
+        if (PRIMARY_HOST === 'workbuddy') return isZh ? '\u817E\u8BAF WorkBuddy' : 'WorkBuddy Desktop';
+        if (PRIMARY_HOST === 'dsh') return 'DeepSeek Harness';
+        return 'ChatGPT Desktop / Codex';
+      }
       let nextRpcId = 1;
       const pending = new Map();
 
@@ -14343,28 +15264,48 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (docFree) docFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39' : 'Free \xB7 No License';
         if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, and local engineering software readiness';
         if (docBtn) docBtn.textContent = isZh ? '\u91CD\u65B0\u4F53\u68C0' : 'Run Check';
+        const primaryDirFull = formatSkillScopeFull(getPrimarySkillScope());
+        const skTitle = document.getElementById('skillsPageTitle');
+        const skSub = document.getElementById('skillsPageSubtitle');
+        const skAdd = document.getElementById('btnSkillAdd');
+        const skRef = document.getElementById('btnSkillsRefresh');
+        const skSplitLbl = document.getElementById('skillsLayoutSplitLabel');
+        const skBentoLbl = document.getElementById('skillsLayoutBentoLabel');
+        if (skTitle) skTitle.textContent = isZh ? '\u6280\u80FD\u7BA1\u7406' : 'Skills';
+        if (skSub) skSub.textContent = isZh
+          ? ('\u7EDF\u4E00\u7BA1\u7406 ' + primaryDirFull + ' \u4E0E ~/.agents/skills \u4E2D\u7684\u6211\u7684\u6280\u80FD\u3001\u514D\u8D39\u6A21\u677F\u5E93\u53CA\u6388\u6743\u4E13\u5C5E Skill\uFF0C\u652F\u6301\u5206\u680F\u4E0E\u770B\u677F\u89C6\u56FE\u5207\u6362')
+          : ('Manage ' + primaryDirFull + ' & ~/.agents/skills, free engineering templates, and licensed commercial Skills');
+        if (skAdd) skAdd.textContent = isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill';
+        if (skRef) skRef.title = isZh ? '\u5237\u65B0\u6280\u80FD\u5217\u8868' : 'Refresh skills';
+        if (skSplitLbl) skSplitLbl.textContent = isZh ? '\u5206\u680F' : 'Split';
+        if (skBentoLbl) skBentoLbl.textContent = isZh ? '\u770B\u677F' : 'Bento';
+        document.querySelectorAll('.sk-tab-mine-lbl').forEach(function (el) { el.textContent = isZh ? '\u6211\u7684\u6280\u80FD' : 'My Skills'; });
+        document.querySelectorAll('.sk-tab-tpl-lbl').forEach(function (el) { el.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Templates'; });
+        document.querySelectorAll('.sk-tab-comm-lbl').forEach(function (el) { el.textContent = isZh ? '\u6388\u6743\u4E13\u5C5E' : 'Licensed'; });
+
+        const wbDockBtn = document.getElementById('btnWorkBuddyDock');
+        if (wbDockBtn) {
+          const showDockBtn = PRIMARY_HOST === 'workbuddy' && window.self !== window.top;
+          wbDockBtn.classList.toggle('hidden', !showDockBtn);
+          wbDockBtn.textContent = isZh ? '\u2197 \u53F3\u4FA7\u505C\u9760' : '\u2197 Dock Tab';
+          wbDockBtn.title = isZh ? '\u590D\u5236\u505C\u9760\u5730\u5740\uFF0C\u5728 WorkBuddy \u53F3\u4FA7\u70B9\u300C+ \u2192 \u6253\u5F00\u6D4F\u89C8\u5668\u300D\u5E38\u9A7B\u505C\u9760' : 'Copy local URL to dock in WorkBuddy right-hand browser tab';
+        }
+
+        const updTitle = document.getElementById('secUpdateTitle');
+        const updDesc = document.getElementById('secUpdateDesc');
+        const btnCheckUpd = document.getElementById('btnCheckUpdate');
+        if (updTitle) updTitle.textContent = isZh ? '\u7248\u672C\u4E0E\u5728\u7EBF\u66F4\u65B0' : 'Version & Online Updates';
+        if (updDesc) updDesc.textContent = isZh
+          ? '\u81EA\u52A8\u68C0\u6D4B\u6700\u65B0\u7248\u672C\uFF0CAntigravity \u4E0E WorkBuddy \u652F\u6301\u5B89\u5168\u6821\u9A8C\u540E\u4E00\u952E\u539F\u5730\u5347\u7EA7\uFF08\u5B8C\u6574\u4FDD\u7559\u6388\u6743\u4E0E\u4E2A\u4EBA\u914D\u7F6E\uFF09\u3002'
+          : 'Check for newer releases; Antigravity and WorkBuddy support verified 1-click in-place upgrades while preserving licenses.';
+        if (btnCheckUpd && !updateChecking) btnCheckUpd.textContent = isZh ? '\u68C0\u67E5\u66F4\u65B0' : 'Check Updates';
+
         if (IS_DSH_HOST) {
-          const skTitle = document.getElementById('skillsPageTitle');
-          const skFree = document.getElementById('skillsFreeBadge');
-          const skSub = document.getElementById('skillsPageSubtitle');
-          const skAdd = document.getElementById('btnSkillAdd');
-          const skRef = document.getElementById('btnSkillsRefresh');
-          const skSplitLbl = document.getElementById('skillsLayoutSplitLabel');
-          const skBentoLbl = document.getElementById('skillsLayoutBentoLabel');
           const tInst = document.getElementById('tabMcpInstalledLabel');
           const tMig = document.getElementById('tabMcpMigrateLabel');
           const mcpExpHint = document.getElementById('mcpExpandHint');
-          if (skTitle) skTitle.textContent = isZh ? '\u6280\u80FD\u7BA1\u7406' : 'Skills';
-          if (skFree) skFree.textContent = isZh ? '\u514D\u8D39\u901A\u7528' : 'Free';
-          if (skSub) skSub.textContent = isZh ? '\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u652F\u6301\u5206\u680F\u5DE5\u4F5C\u53F0\u4E0E Bento \u770B\u677F\u968F\u65F6\u5207\u6362\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548' : 'Manage ~/.dsh/skills and ~/.agents/skills with switchable Split Workbench and Bento Grid views';
-          if (skAdd) skAdd.textContent = isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill';
-          if (skRef) skRef.title = isZh ? '\u5237\u65B0\u6280\u80FD\u5217\u8868' : 'Refresh skills';
-          if (skSplitLbl) skSplitLbl.textContent = isZh ? '\u5206\u680F' : 'Split';
-          if (skBentoLbl) skBentoLbl.textContent = isZh ? '\u770B\u677F' : 'Bento';
           if (tInst) tInst.textContent = isZh ? '\u5DF2\u5B89\u88C5' : 'Installed';
           if (tMig) tMig.textContent = isZh ? '\u8DE8\u7AEF\u642C\u5BB6' : 'Migrate';
-          document.querySelectorAll('.sk-tab-mine-lbl').forEach(function (el) { el.textContent = isZh ? '\u6211\u7684\u6280\u80FD' : 'My Skills'; });
-          document.querySelectorAll('.sk-tab-tpl-lbl').forEach(function (el) { el.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Templates'; });
           if (mcpExpHint) mcpExpHint.textContent = isZh ? '\u70B9\u51FB\u4EFB\u610F\u884C\u5C55\u5F00\u5B8C\u6574\u547D\u4EE4\u4E0E\u5DE5\u5177\u5217\u8868' : 'Click any row to inspect command & tools';
         }
         if (IS_DSH_HOST) {
@@ -14649,7 +15590,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       function syncMainLayoutClasses() {
         const mainEl = document.querySelector('.main');
         if (!mainEl) return;
-        const isSkills = activeView === 'skills' && IS_DSH_HOST;
+        const isSkills = activeView === 'skills';
         const isSplitMine = isSkills && skillsLayout === 'split' && skillsSubtab === 'mine';
         const isWide = isSkills && !isSplitMine;
         mainEl.classList.toggle('is-skills-split', isSplitMine);
@@ -14658,7 +15599,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       function setView(view) {
         const prevView = activeView;
-        activeView = (view === 'settings' || view === 'cases' || view === 'doctor' || (IS_DSH_HOST && (view === 'mcp-manager' || view === 'skills'))) ? view : 'connections';
+        activeView = (view === 'settings' || view === 'cases' || view === 'doctor' || view === 'skills' || (IS_DSH_HOST && view === 'mcp-manager')) ? view : 'connections';
         syncMainLayoutClasses();
         const mainEl = document.querySelector('.main');
         if (mainEl && prevView !== activeView) mainEl.scrollTop = 0;
@@ -14702,9 +15643,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           renderMcpManager();
           void refreshDshMcpList(true);
         }
-        if (activeView === 'skills' && IS_DSH_HOST) {
+        if (activeView === 'skills') {
           renderSkillsView();
           void refreshDshSkills(true);
+        }
+        if (activeView === 'settings') {
+          renderUpdateCard();
         }
       }
 
@@ -14714,17 +15658,25 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (IS_DSH_HOST && next.dshMcp && Array.isArray(next.dshMcp.servers)) {
           mcpManagerData = next.dshMcp;
         }
-        if (IS_DSH_HOST && next.dshSkills && Array.isArray(next.dshSkills.skills)) {
+        if (next.dshSkills && Array.isArray(next.dshSkills.skills)) {
           dshSkillsData = next.dshSkills;
+        }
+        if (next.update && typeof next.update === 'object') {
+          updateInfo = next.update;
         }
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
         render();
         if (IS_DSH_HOST) {
           renderMcpManager();
-          renderSkillsView();
         }
+        renderSkillsView();
+        renderUpdateCard();
         updateModelContext();
         void autoProbeMissingToolCounts();
+        if (!autoCheckedUpdate && (PRIMARY_HOST === 'antigravity' || PRIMARY_HOST === 'workbuddy')) {
+          autoCheckedUpdate = true;
+          void checkForPluginUpdate(false, true);
+        }
       }
 
       async function refreshStatus(silent) {
@@ -15593,6 +16545,163 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      function renderUpdateCard() {
+        const badge = document.getElementById('settingsUpdateBadge');
+        const meta = document.getElementById('settingsUpdateMeta');
+        const note = document.getElementById('settingsUpdateNote');
+        const btnCheck = document.getElementById('btnCheckUpdate');
+        const btnApply = document.getElementById('btnApplyUpdate');
+        const fb = document.getElementById('settingsUpdateFeedback');
+        if (!badge || !meta || !note) return;
+
+        const info = updateInfo;
+        const curVer = (state && state.version) || CURRENT_VERSION;
+        const autoSupported = info
+          ? Boolean(info.autoUpdateSupported)
+          : Boolean(state && state.autoUpdateSupported);
+        const hasUpdate = Boolean(info && info.ok && info.updateAvailable && info.latestVersion);
+
+        if (updateApplying) {
+          badge.className = 'badge warn';
+          badge.textContent = isZh ? '\u6B63\u5728\u66F4\u65B0...' : 'Updating...';
+        } else if (updateChecking) {
+          badge.className = 'badge';
+          badge.textContent = isZh ? '\u6B63\u5728\u68C0\u67E5...' : 'Checking...';
+        } else if (hasUpdate) {
+          badge.className = 'badge warn';
+          badge.textContent = isZh ? ('\u53D1\u73B0\u65B0\u7248\u672C v' + info.latestVersion) : ('Update v' + info.latestVersion);
+        } else if (info && info.ok) {
+          badge.className = 'badge ok';
+          badge.textContent = isZh ? ('\u5DF2\u662F\u6700\u65B0 v' + curVer) : ('Up to date v' + curVer);
+        } else {
+          badge.className = 'badge';
+          badge.textContent = 'v' + curVer;
+        }
+
+        const latestLabel = (info && info.latestVersion)
+          ? ('v' + info.latestVersion + (info.source ? (' (' + info.source + ')') : ''))
+          : (updateChecking ? (isZh ? '\u67E5\u8BE2\u4E2D...' : 'Checking...') : (isZh ? '\u5C1A\u672A\u68C0\u67E5' : 'Not checked'));
+        const channelLabel = autoSupported
+          ? (isZh ? '\u5185\u7F6E\u5B89\u5168\u539F\u5730\u66F4\u65B0 (ZIP / npmmirror)' : 'Built-in verified updater')
+          : (isZh ? '\u5BBF\u4E3B\u539F\u751F\u66F4\u65B0\u901A\u9053' : 'Host native update');
+
+        meta.innerHTML = ''
+          + '<div class="meta-item"><span class="meta-label">' + esc(isZh ? '\u5F53\u524D\u5BA2\u6237\u7AEF / \u7248\u672C' : 'Host / Current') + '</span><span class="meta-val">' + esc(primaryHostDisplayName() + ' \xB7 v' + curVer) + '</span></div>'
+          + '<div class="meta-item"><span class="meta-label">' + esc(isZh ? '\u8FDC\u7AEF\u6700\u65B0\u7248\u672C' : 'Latest Release') + '</span><span class="meta-val mono">' + esc(latestLabel) + '</span></div>'
+          + '<div class="meta-item"><span class="meta-label">' + esc(isZh ? '\u66F4\u65B0\u65B9\u5F0F' : 'Update Channel') + '</span><span class="meta-val">' + esc(channelLabel) + '</span></div>';
+
+        if (btnCheck) {
+          btnCheck.disabled = updateChecking || updateApplying;
+          btnCheck.textContent = updateChecking ? (isZh ? '\u68C0\u67E5\u4E2D...' : 'Checking...') : (isZh ? '\u68C0\u67E5\u66F4\u65B0' : 'Check Updates');
+        }
+        if (btnApply) {
+          const canApply = Boolean(autoSupported && hasUpdate);
+          btnApply.classList.toggle('hidden', !canApply);
+          btnApply.disabled = updateApplying || updateChecking;
+          btnApply.textContent = updateApplying
+            ? (isZh ? '\u4E0B\u8F7D\u6821\u9A8C\u5E76\u66F4\u65B0\u4E2D...' : 'Updating...')
+            : (isZh ? ('\u4E00\u952E\u66F4\u65B0\u81F3 v' + (info && info.latestVersion ? info.latestVersion : '')) : ('Update to v' + (info && info.latestVersion ? info.latestVersion : '')));
+        }
+
+        if (info && info.manualGuidanceZh) {
+          note.textContent = isZh ? info.manualGuidanceZh : (info.manualGuidanceEn || info.manualGuidanceZh);
+        } else {
+          note.textContent = autoSupported
+            ? (isZh ? '\u652F\u6301\u81EA\u52A8\u4ECE GitHub Releases\uFF08SHA-256 \u6821\u9A8C\uFF09\u6216\u9AD8\u901F npmmirror \u955C\u50CF\u6E90\u539F\u5730\u66F4\u65B0\u63D2\u4EF6\uFF0C\u5347\u7EA7\u8FC7\u7A0B\u4E0D\u4F1A\u8986\u76D6\u5546\u4E1A\u6388\u6743\u4E0E\u4E2A\u4EBA\u914D\u7F6E\u3002' : 'Supports verified in-place upgrades via GitHub Releases (SHA-256) or npmmirror without touching license keys.')
+            : (isZh ? '\u70B9\u51FB\u300C\u68C0\u67E5\u66F4\u65B0\u300D\u67E5\u770B\u6700\u65B0\u7248\u672C\u4FE1\u606F\u4E0E\u5F53\u524D\u5BA2\u6237\u7AEF\u63A8\u8350\u7684\u5347\u7EA7\u65B9\u5F0F\u3002' : 'Click Check Updates to inspect the latest version and recommended upgrade path.');
+        }
+
+        if (fb) {
+          if (updateFeedback && updateFeedback.message) {
+            fb.className = 'lic-feedback ' + (updateFeedback.kind || 'ok');
+            fb.textContent = updateFeedback.message;
+          } else {
+            fb.className = 'lic-feedback hidden';
+            fb.textContent = '';
+          }
+        }
+      }
+
+      async function checkForPluginUpdate(force, silent) {
+        if (updateChecking || updateApplying) return;
+        updateChecking = true;
+        if (!silent) updateFeedback = null;
+        renderUpdateCard();
+        try {
+          const res = await callTool('connector_check_update', { force: Boolean(force) });
+          if (res.data && typeof res.data === 'object') {
+            updateInfo = res.data;
+            if (!res.data.ok) {
+              if (!silent) {
+                const errMsg = res.data.error || (isZh ? '\u68C0\u67E5\u66F4\u65B0\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5' : 'Failed to check updates');
+                updateFeedback = { kind: 'err', message: errMsg };
+                toast(errMsg);
+              }
+            } else if (res.data.updateAvailable) {
+              const msg = isZh
+                ? ('\u53D1\u73B0\u65B0\u7248\u672C v' + res.data.latestVersion + '\uFF08\u5F53\u524D v' + res.data.currentVersion + '\uFF09')
+                : ('New version v' + res.data.latestVersion + ' available (current v' + res.data.currentVersion + ')');
+              if (!silent) {
+                updateFeedback = { kind: 'ok', message: msg };
+                toast(msg);
+              }
+              appendLog('\u7248\u672C\u68C0\u67E5: ' + msg);
+            } else if (!silent) {
+              const msg = isZh ? ('\u5F53\u524D\u5DF2\u662F\u6700\u65B0\u7248\u672C v' + res.data.currentVersion) : ('Already on latest v' + res.data.currentVersion);
+              updateFeedback = { kind: 'ok', message: msg };
+              toast(msg);
+            }
+          }
+        } catch (err) {
+          if (!silent) {
+            const msg = err && err.message ? err.message : String(err);
+            updateFeedback = { kind: 'err', message: msg };
+            toast(msg);
+          }
+        } finally {
+          updateChecking = false;
+          renderUpdateCard();
+        }
+      }
+
+      async function applyOnlinePluginUpdate() {
+        if (updateApplying) return;
+        updateApplying = true;
+        updateFeedback = { kind: 'busy', message: isZh ? '\u6B63\u5728\u4E0B\u8F7D\u66F4\u65B0\u5305\u5E76\u8FDB\u884C\u5B8C\u6574\u6027\u6821\u9A8C\uFF0C\u8BF7\u52FF\u5173\u95ED\u5BA2\u6237\u7AEF...' : 'Downloading and verifying update archive...' };
+        renderUpdateCard();
+        try {
+          const res = await callTool('connector_apply_update', {});
+          const data = res.data || {};
+          if (res.isError || !data.ok) {
+            const msg = (isZh ? data.messageZh : data.messageEn) || data.error || (isZh ? '\u5728\u7EBF\u66F4\u65B0\u5931\u8D25' : 'Update failed');
+            updateFeedback = { kind: 'err', message: msg };
+            toast(msg);
+            appendLog('\u5728\u7EBF\u66F4\u65B0\u5931\u8D25: ' + msg);
+          } else {
+            const msg = (isZh ? data.messageZh : data.messageEn) || (isZh ? '\u66F4\u65B0\u5B8C\u6210\uFF0C\u8BF7\u91CD\u542F\u5BA2\u6237\u7AEF\u751F\u6548' : 'Updated successfully. Please restart client.');
+            updateFeedback = { kind: 'ok', message: msg };
+            if (data.updated && data.newVersion) {
+              updateInfo = Object.assign({}, updateInfo || {}, {
+                ok: true,
+                updateAvailable: false,
+                currentVersion: data.newVersion,
+                latestVersion: data.newVersion,
+              });
+            }
+            toast(msg);
+            appendLog('\u5728\u7EBF\u66F4\u65B0: ' + msg);
+          }
+        } catch (err) {
+          const msg = err && err.message ? err.message : String(err);
+          updateFeedback = { kind: 'err', message: msg };
+          toast(msg);
+          appendLog('\u5728\u7EBF\u66F4\u65B0\u5F02\u5E38: ' + msg);
+        } finally {
+          updateApplying = false;
+          renderUpdateCard();
+        }
+      }
+
       function render() {
         if (!state || !Array.isArray(state.adapters)) return;
         renderLicenseState(state.license);
@@ -15602,6 +16711,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         renderDetailModal();
         renderCaseSpace();
         renderHostSyncGrid();
+        renderUpdateCard();
       }
 
       function copyMachineFingerprint() {
@@ -16955,16 +18065,18 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function updateSkillsSidebarCount() {
-        if (!IS_DSH_HOST) return;
         const skills = (dshSkillsData && Array.isArray(dshSkillsData.skills)) ? dshSkillsData.skills : [];
         const templates = (dshSkillsData && Array.isArray(dshSkillsData.templates)) ? dshSkillsData.templates : [];
+        const commercial = (dshSkillsData && Array.isArray(dshSkillsData.commercialSkills)) ? dshSkillsData.commercialSkills : [];
         const count = skills.length;
         const enabled = skills.filter(function (s) { return s.enabled; }).length;
         const tMineCnt = document.getElementById('tabSkillsMineCountSplit');
         const tTplCnt = document.getElementById('tabSkillsTemplatesCountSplit');
+        const tCommCnt = document.getElementById('tabSkillsCommercialCountSplit');
         const livePill = document.getElementById('skillsLivePill');
         if (tMineCnt) tMineCnt.textContent = String(count);
         if (tTplCnt) tTplCnt.textContent = String(templates.length);
+        if (tCommCnt) tCommCnt.textContent = String(commercial.length);
         if (livePill) {
           livePill.innerHTML = '<span class="cc-live-pill-dot' + (enabled > 0 ? '' : ' idle') + '"></span><span>'
             + esc(isZh ? (enabled + ' \u5DF2\u542F\u7528 / ' + count) : (enabled + ' enabled / ' + count))
@@ -16973,7 +18085,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       async function refreshDshSkills(silent) {
-        if (!IS_DSH_HOST) return;
         const btn = document.getElementById('btnSkillsRefresh');
         const ico = document.getElementById('skillsRefreshIcon');
         if (btn) btn.disabled = true;
@@ -16997,15 +18108,95 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const target = nextLayout === 'bento' ? 'bento' : 'split';
         skillsLayout = target;
         try { localStorage.setItem(SKILLS_LAYOUT_KEY, skillsLayout); } catch {}
-        if (skillsLayout === 'split' && skillPreviewTarget) {
+        if (skillsLayout === 'split' && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
           skillPreviewTarget = null;
           renderSkillBentoPreviewModal();
         }
         renderSkillsView();
       }
 
+      function renderCommercialSkillsPaneHtml(commercialSkills, query) {
+        const primaryScope = getPrimarySkillScope();
+        const primaryFull = formatSkillScopeFull(primaryScope);
+        const licensed = isLicensedActive();
+        const q = (query || '').trim().toLowerCase();
+        const list = (Array.isArray(commercialSkills) ? commercialSkills : []).filter(function (item) {
+          if (!q) return true;
+          const hay = [
+            item.name, item.titleZh, item.titleEn, item.softwareTitle, item.category,
+            item.description, item.whenToUse, (item.includedFiles || []).join(' '),
+          ].join(' ').toLowerCase();
+          return hay.indexOf(q) >= 0;
+        });
+
+        const bannerHtml = '<div class="sk-comm-banner' + (licensed ? ' unlocked' : '') + '">'
+          + '<div class="sk-comm-banner-info">'
+          + '<span class="case-dot" style="background:' + (licensed ? 'var(--ea-ok)' : '#7c3aed') + '"></span>'
+          + '<span>' + esc(licensed
+            ? (isZh ? ('\u5546\u4E1A\u6388\u6743\u5DF2\u6FC0\u6D3B \xB7 \u53EF\u4E00\u952E\u5C06\u6388\u6743\u4E13\u5C5E Skill \u5B8C\u6574\u76EE\u5F55\uFF08\u542B\u6A21\u677F\u4E0E\u811A\u672C\uFF09\u540C\u6B65\u81F3 ' + primaryFull) : ('License active \xB7 Sync full commercial Skill bundles to ' + primaryFull))
+            : (isZh ? '\u6388\u6743\u4E13\u5C5E Skill \u5305\u542B\u5B8C\u6574\u5DE5\u7A0B\u53C2\u6570\u6A21\u677F\u3001\u53C2\u8003\u624B\u518C\u4E0E\u81EA\u52A8\u5316\u811A\u672C\uFF1B\u6FC0\u6D3B\u5BF9\u5E94\u7248\u672C\u6388\u6743\u540E\u7ACB\u5373\u89E3\u9501\u3002' : 'Commercial Skills include full templates, references, and scripts. Activate a commercial license to unlock.'))
+          + '</span></div>'
+          + (!licensed
+            ? '<button type="button" class="btn primary sm" data-skill-go-license="1">' + esc(isZh ? '\u53BB\u6FC0\u6D3B\u6388\u6743' : 'Activate License') + '</button>'
+            : '')
+          + '</div>';
+
+        if (list.length === 0) {
+          return bannerHtml + '<div class="empty">' + esc(isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u6388\u6743\u4E13\u5C5E Skill' : 'No matching commercial skills') + '</div>';
+        }
+
+        const cardsHtml = list.map(function (item) {
+          const title = isZh ? item.titleZh : item.titleEn;
+          const highlights = isZh ? (item.highlightsZh || []) : (item.highlightsEn || []);
+          const files = Array.isArray(item.includedFiles) ? item.includedFiles : [];
+          const visibleFiles = files.slice(0, 6);
+          const extraFileCount = Math.max(0, files.length - visibleFiles.length);
+          const busy = skillBusyNames.has('commercial:' + item.name);
+          const catCls = 'cat-' + String(item.category || 'cae').toLowerCase();
+          const lockLabel = !item.editionCovered
+            ? (isZh ? ('\u9700 ' + String(item.category || 'CAE').toUpperCase() + ' / Suite \u6388\u6743') : ('Requires ' + String(item.category || 'CAE').toUpperCase() + ' / Suite'))
+            : (isZh ? '\u9700\u6FC0\u6D3B\u6388\u6743\u89E3\u9501' : 'License Required');
+
+          return '<article class="sk-comm-card">'
+            + '<div class="sk-comm-head">'
+            + '<div style="min-width:0">'
+            + '<div class="sk-comm-title">' + esc(title) + '</div>'
+            + '<div class="sk-comm-slug">' + esc(item.name) + '</div>'
+            + '</div>'
+            + '<div class="sk-comm-badges">'
+            + '<span class="case-chip ' + catCls + '">' + esc(String(item.category || '').toUpperCase()) + '</span>'
+            + '<span class="case-chip">' + esc(item.softwareTitle || '') + '</span>'
+            + (item.locked
+              ? '<span class="case-chip warn">' + esc(lockLabel) + '</span>'
+              : '<span class="case-chip ok">' + esc(item.installed ? (isZh ? '\u5DF2\u540C\u6B65\u81F3\u672C\u7AEF' : 'Synced') : (isZh ? '\u6388\u6743\u5DF2\u89E3\u9501' : 'Unlocked')) + '</span>')
+            + '</div>'
+            + '</div>'
+            + '<div class="sk-comm-desc">' + esc(item.description || '') + '</div>'
+            + (highlights.length > 0
+              ? '<ul class="sk-comm-highlights">' + highlights.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul>'
+              : '')
+            + '<div class="sk-comm-files">'
+            + visibleFiles.map(function (f) { return '<span class="sk-comm-file-chip">' + esc(f) + '</span>'; }).join('')
+            + (extraFileCount > 0 ? '<span class="sk-comm-file-chip">+' + extraFileCount + ' ' + esc(isZh ? '\u4E2A\u6587\u4EF6' : 'files') + '</span>' : '')
+            + '</div>'
+            + '<div class="sk-comm-foot">'
+            + '<span class="mcp-hint">' + esc(isZh ? ('\u5B8C\u6574\u76EE\u5F55 \xB7 \u5171 ' + (item.fileCount || files.length) + ' \u4E2A\u6587\u4EF6') : ((item.fileCount || files.length) + ' bundled files')) + '</span>'
+            + '<div class="sk-comm-actions">'
+            + (item.locked
+              ? '<button type="button" class="btn primary sm" data-skill-go-license="1">' + esc(isZh ? '\u6FC0\u6D3B\u6388\u6743\u89E3\u9501' : 'Activate to Unlock') + '</button>'
+              : ('<button type="button" class="btn sm" data-skill-comm-preview="' + esc(item.name) + '">' + esc(isZh ? '\u9884\u89C8 SKILL.md' : 'Preview') + '</button>'
+                + '<button type="button" class="btn sm ' + (item.installed ? '' : 'primary') + '" data-skill-comm-install="' + esc(item.name) + '"' + (busy ? ' disabled' : '') + '>'
+                + esc(busy ? (isZh ? '\u540C\u6B65\u4E2D...' : 'Syncing...') : (item.installed ? (isZh ? '\u91CD\u65B0\u540C\u6B65\u5230\u6211\u7684\u6280\u80FD' : 'Resync Skill') : (isZh ? '\u4E00\u952E\u540C\u6B65\u5230\u6211\u7684\u6280\u80FD' : 'Sync to My Skills')))
+                + '</button>'))
+            + '</div>'
+            + '</div>'
+            + '</article>';
+        }).join('');
+
+        return bannerHtml + '<div class="sk-comm-grid' + (list.length === 1 ? ' is-single' : '') + '">' + cardsHtml + '</div>';
+      }
+
       function renderSkillsView() {
-        if (!IS_DSH_HOST) return;
         syncMainLayoutClasses();
         updateSkillsSidebarCount();
         const layoutSeg = document.getElementById('skillsLayoutSeg');
@@ -17034,6 +18225,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       function renderSkillsSplitMode() {
         const paneMine = document.getElementById('skillsPaneMineSplit');
         const paneTpl = document.getElementById('skillsPaneTemplatesSplit');
+        const paneComm = document.getElementById('skillsPaneCommercialSplit');
         const listEl = document.getElementById('skillsMasterList');
         const inspEl = document.getElementById('skillsInspectorPane');
         const pillsEl = document.getElementById('skillsFilterPillsSplit');
@@ -17049,20 +18241,39 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
         if (!paneMine || !paneTpl || !summaryEl) return;
 
-        const data = dshSkillsData || { skills: [], templates: [] };
+        const data = dshSkillsData || { skills: [], templates: [], commercialSkills: [] };
         const skills = Array.isArray(data.skills) ? data.skills : [];
         const templates = Array.isArray(data.templates) ? data.templates : [];
+        const commercialSkills = Array.isArray(data.commercialSkills) ? data.commercialSkills : [];
+        const primaryScope = getPrimarySkillScope();
+        const primaryShort = formatSkillScopeShort(primaryScope);
+        const primaryFull = formatSkillScopeFull(primaryScope);
 
         paneMine.classList.toggle('hidden', skillsSubtab !== 'mine');
         paneTpl.classList.toggle('hidden', skillsSubtab !== 'templates');
+        if (paneComm) paneComm.classList.toggle('hidden', skillsSubtab !== 'commercial');
+
+        if (skillsSubtab === 'commercial') {
+          const unlockedCnt = commercialSkills.filter(function (c) { return !c.locked; }).length;
+          summaryEl.textContent = isZh
+            ? ('\u5171 ' + commercialSkills.length + ' \u5957\u6388\u6743\u4E13\u5C5E Skill \xB7 \u5DF2\u89E3\u9501 ' + unlockedCnt + ' \u5957')
+            : (commercialSkills.length + ' commercial skills \xB7 ' + unlockedCnt + ' unlocked');
+          if (paneComm) {
+            paneComm.innerHTML = renderCommercialSkillsPaneHtml(commercialSkills, skillsSearchQuery);
+          }
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
+          return;
+        }
 
         if (skillsSubtab === 'templates') {
-          summaryEl.textContent = isZh ? ('\u5185\u7F6E ' + templates.length + ' \u5957\u514D\u8D39\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F \xB7 \u4E00\u952E\u5199\u5165 ~/.dsh/skills') : (templates.length + ' free built-in templates');
+          summaryEl.textContent = isZh
+            ? ('\u5185\u7F6E ' + templates.length + ' \u5957\u514D\u8D39\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F \xB7 \u4E00\u952E\u5199\u5165 ' + primaryFull)
+            : (templates.length + ' free built-in templates -> ' + primaryFull);
           paneTpl.innerHTML = '<div class="wb-tpl-grid">' + templates.map(function (tpl) {
             const catLabel = tpl.category === 'engineering'
               ? (isZh ? '\u5DE5\u7A0B\u4E13\u4E1A' : 'Engineering')
               : (tpl.category === 'office' ? (isZh ? '\u7814\u53D1\u6587\u6863' : 'Office & R&D') : (isZh ? '\u7814\u53D1\u5DE5\u5177' : 'Dev'));
-            return '<div class="wb-tpl-card">'
+            return '<div class="wb-tpl-card" style="cursor:pointer" data-skill-tpl-preview="' + esc(tpl.name) + '">'
               + '<div class="wb-tpl-top">'
               + renderSkillTemplateIcon(tpl, 'md')
               + '<div class="wb-tpl-ident">'
@@ -17084,6 +18295,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               + '</div>'
               + '</div>';
           }).join('') + '</div>';
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
           return;
         }
 
@@ -17098,14 +18310,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
         const skCounts = {
           all: skills.length,
-          dsh: skills.filter(function (s) { return s.scope === 'dsh'; }).length,
+          primary: skills.filter(function (s) { return s.scope !== 'agents'; }).length,
           agents: skills.filter(function (s) { return s.scope === 'agents'; }).length,
           enabled: enabledCount,
           disabled: skills.length - enabledCount,
         };
         const skFilters = [
           { key: 'all', label: isZh ? '\u5168\u90E8' : 'All' },
-          { key: 'dsh', label: '~/.dsh' + (skCounts.dsh > 0 ? (' ' + skCounts.dsh) : '') },
+          { key: 'primary', label: primaryShort + (skCounts.primary > 0 ? (' ' + skCounts.primary) : '') },
           { key: 'agents', label: '~/.agents' + (skCounts.agents > 0 ? (' ' + skCounts.agents) : '') },
           { key: 'enabled', label: isZh ? '\u5DF2\u542F\u7528' : 'Enabled' },
           { key: 'disabled', label: isZh ? '\u5DF2\u505C\u7528' : 'Disabled' },
@@ -17116,7 +18328,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
         const q = skillsSearchQuery.trim().toLowerCase();
         const filtered = skills.filter(function (sk) {
-          if (skillsFilter === 'dsh' && sk.scope !== 'dsh') return false;
+          if ((skillsFilter === 'primary' || skillsFilter === 'dsh') && sk.scope === 'agents') return false;
           if (skillsFilter === 'agents' && sk.scope !== 'agents') return false;
           if (skillsFilter === 'enabled' && !sk.enabled) return false;
           if (skillsFilter === 'disabled' && sk.enabled) return false;
@@ -17129,19 +18341,20 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
         summaryEl.textContent = (q || skillsFilter !== 'all')
           ? (isZh ? ('\u7B5B\u9009\u663E\u793A ' + filtered.length + ' / ' + skills.length + ' \u9879') : ('Showing ' + filtered.length + ' of ' + skills.length))
-          : (isZh ? '\u2191\u2193 \u65B9\u5411\u952E\u5207\u6362 \xB7 \u4FEE\u6539\u5373\u70ED\u751F\u6548' : 'Use \u2191\u2193 keys to browse \xB7 Hot-reloaded');
+          : (isZh ? '\u2191\u2193 \u65B9\u5411\u952E\u5207\u6362 \xB7 \u4FEE\u6539\u5373\u751F\u6548' : 'Use \u2191\u2193 keys to browse \xB7 Instant save');
 
         if (filtered.length === 0) {
           listEl.innerHTML = '<div class="wb-master-empty">' + esc(skills.length === 0 ? (isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u7528\u6237\u6280\u80FD' : 'No user skills yet') : (isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u6280\u80FD' : 'No matching skills')) + '</div>';
           inspEl.innerHTML = '<div class="wb-insp-empty">'
             + '<div class="wb-insp-empty-title">' + esc(skills.length === 0 ? (isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') : (isZh ? '\u6CA1\u6709\u7B26\u5408\u7B5B\u9009\u6761\u4EF6\u7684\u6280\u80FD' : 'No skills match your filter')) + '</div>'
             + '<div class="wb-insp-empty-desc">' + esc(skills.length === 0
-              ? (isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.')
+              ? (isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u300C\u6388\u6743\u4E13\u5C5E\u300D\u4E00\u952E\u540C\u6B65\u5DE5\u7A0B\u6280\u80FD\u3002' : 'Create a custom SKILL.md or install from Free Templates / Licensed Skills.')
               : (isZh ? '\u8BD5\u8BD5\u6E05\u9664\u641C\u7D22\u8BCD\u6216\u5207\u6362\u5DE6\u4FA7\u7B5B\u9009\u6807\u7B7E\u3002' : 'Try clearing your search query or switching filter pills.')) + '</div>'
             + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">'
             + (skills.length > 0 ? '<button type="button" class="btn sm" data-skill-clear-filter="1">' + esc(isZh ? '\u91CD\u7F6E\u7B5B\u9009\u6761\u4EF6' : 'Reset filters') + '</button>' : '')
             + '<button type="button" class="btn primary sm" data-skill-empty-add="1">' + esc(isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill') + '</button>'
             + '<button type="button" class="btn sm" data-skill-empty-tpl="1">' + esc(isZh ? '\u6D4F\u89C8\u514D\u8D39\u6A21\u677F\u5E93' : 'Browse Templates') + '</button>'
+            + '<button type="button" class="btn sm" data-skill-empty-comm="1">' + esc(isZh ? '\u67E5\u770B\u6388\u6743\u4E13\u5C5E' : 'Licensed Skills') + '</button>'
             + '</div></div>';
           return;
         }
@@ -17154,7 +18367,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const key = sk.scope + ':' + sk.name;
           const active = key === selectedSkillKey;
           const busy = skillBusyNames.has(key);
-          const scopeLabel = sk.scope === 'agents' ? '~/.agents' : '~/.dsh';
+          const scopeLabel = formatSkillScopeShort(sk.scope);
           const shortDesc = sk.description || (isZh ? '\u6682\u65E0\u7B80\u4ECB' : 'No description');
           return '<div class="wb-row' + (active ? ' active' : '') + (!sk.enabled ? ' is-disabled' : '') + '" role="option" tabindex="0" aria-selected="' + (active ? 'true' : 'false') + '" data-skill-select="' + esc(key) + '">'
             + renderSkillIcon(sk, 'sm')
@@ -17174,7 +18387,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const key = sk.scope + ':' + sk.name;
         const busy = skillBusyNames.has(key);
         const confirming = skillConfirmDeleteKey === key;
-        const scopeLabel = sk.scope === 'agents' ? '~/.agents/skills' : '~/.dsh/skills';
+        const scopeLabel = formatSkillScopeFull(sk.scope);
         const lineCount = sk.body ? String(sk.body).replace(/\\r\\n/g, '\\n').split('\\n').length : 0;
 
         inspEl.innerHTML = '<div class="wb-insp-head">'
@@ -17249,30 +18462,35 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
         if (!container) return;
 
-        const data = dshSkillsData || { skills: [], templates: [] };
+        const data = dshSkillsData || { skills: [], templates: [], commercialSkills: [] };
         const skills = Array.isArray(data.skills) ? data.skills : [];
         const templates = Array.isArray(data.templates) ? data.templates : [];
+        const commercialSkills = Array.isArray(data.commercialSkills) ? data.commercialSkills : [];
+        const primaryScope = getPrimarySkillScope();
+        const primaryShort = formatSkillScopeShort(primaryScope);
         const total = skills.length;
         const enabled = skills.filter(function (s) { return s.enabled; }).length;
-        const dshCount = skills.filter(function (s) { return s.scope !== 'agents'; }).length;
+        const primaryCount = skills.filter(function (s) { return s.scope !== 'agents'; }).length;
         const agentsCount = skills.filter(function (s) { return s.scope === 'agents'; }).length;
         const tplCount = templates.length || 6;
         const tplInstalled = templates.filter(function (x) { return x.installed; }).length;
+        const commCount = commercialSkills.length;
+        const commUnlocked = commercialSkills.filter(function (x) { return !x.locked; }).length;
 
         if (strip) {
           strip.innerHTML = ''
             + '<button type="button" class="bento-kpi-card tone-green is-clickable" data-kpi-skill="enabled">'
             + '<div class="bento-kpi-body">'
             + '<div class="bento-kpi-label"><span class="bento-pulse-dot' + (enabled > 0 ? '' : ' muted') + '"></span><span>' + esc(isZh ? '\u5DF2\u542F\u7528\u6280\u80FD' : 'Enabled Skills') + '</span></div>'
-            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + enabled + ' / ' + total + '</span><span class="bento-kpi-sub">' + esc(isZh ? '\u70ED\u52A0\u8F7D\u751F\u6548' : 'hot-reloaded') + '</span></div>'
+            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + enabled + ' / ' + total + '</span><span class="bento-kpi-sub">' + esc(isZh ? '\u672C\u5730\u751F\u6548' : 'active') + '</span></div>'
             + '</div>'
             + '<div class="bento-kpi-icon tone-green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg></div>'
             + '</button>'
             + '<div class="bento-kpi-card tone-indigo">'
             + '<div class="bento-kpi-body">'
-            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u7528\u6237\u76EE\u5F55\u5206\u5E03' : 'Directory Breakdown') + '</span></div>'
+            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u6280\u80FD\u76EE\u5F55\u5206\u5E03' : 'Directory Breakdown') + '</span></div>'
             + '<div class="bento-kpi-split">'
-            + '<span class="bento-dir-chip"><code>~/.dsh</code> ' + dshCount + '</span>'
+            + '<span class="bento-dir-chip"><code>' + esc(primaryShort) + '</code> ' + primaryCount + '</span>'
             + '<span class="bento-dir-chip"><code>~/.agents</code> ' + agentsCount + '</span>'
             + '</div>'
             + '</div>'
@@ -17280,22 +18498,38 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             + '</div>'
             + '<button type="button" class="bento-kpi-card tone-amber is-clickable" data-kpi-skill="templates">'
             + '<div class="bento-kpi-body">'
-            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u5185\u7F6E\u514D\u8D39\u6A21\u677F' : 'Built-in Templates') + '</span></div>'
-            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + esc(isZh ? (tplCount + ' \u5957\u5DE5\u7A0B\u6A21\u677F') : (tplCount + ' Templates')) + '</span><span class="bento-kpi-sub">' + esc(isZh ? ('\u5DF2\u88C5 ' + tplInstalled + ' \u5957 \u203A') : (tplInstalled + ' installed \u203A')) + '</span></div>'
+            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Free Templates') + '</span></div>'
+            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + esc(isZh ? (tplCount + ' \u5957\u6A21\u677F') : (tplCount + ' Templates')) + '</span><span class="bento-kpi-sub">' + esc(isZh ? ('\u5DF2\u88C5 ' + tplInstalled + ' \u203A') : (tplInstalled + ' installed \u203A')) + '</span></div>'
             + '</div>'
             + '<div class="bento-kpi-icon tone-amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>'
+            + '</button>'
+            + '<button type="button" class="bento-kpi-card tone-violet is-clickable" data-kpi-skill="commercial">'
+            + '<div class="bento-kpi-body">'
+            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u6388\u6743\u4E13\u5C5E Skill' : 'Licensed Skills') + '</span></div>'
+            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + esc(isZh ? (commCount + ' \u5957\u4E13\u5C5E') : (commCount + ' Bundles')) + '</span><span class="bento-kpi-sub">' + esc(commUnlocked > 0 ? (isZh ? ('\u5DF2\u89E3\u9501 ' + commUnlocked + ' \u203A') : (commUnlocked + ' unlocked \u203A')) : (isZh ? '\u6FC0\u6D3B\u89E3\u9501 \u203A' : 'Unlock \u203A')) + '</span></div>'
+            + '</div>'
+            + '<div class="bento-kpi-icon tone-violet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>'
             + '</button>';
         }
 
         if (searchEl) {
-          searchEl.placeholder = skillsSubtab === 'templates'
-            ? (isZh ? ('\u68C0\u7D22 ' + templates.length + ' \u5957\u5DE5\u7A0B\u4E0E\u529E\u516C\u6A21\u677F...') : ('Search ' + templates.length + ' free templates...'))
-            : (skills.length > 0
-              ? (isZh ? ('\u5FEB\u901F\u68C0\u7D22 ' + skills.length + ' \u4E2A\u6280\u80FD...') : ('Quick search ' + skills.length + ' skills...'))
-              : (isZh ? '\u5FEB\u901F\u68C0\u7D22\u7528\u6237\u6280\u80FD\u6216\u5173\u952E\u8BCD...' : 'Quick search skills or keywords...'));
+          searchEl.placeholder = skillsSubtab === 'commercial'
+            ? (isZh ? '\u68C0\u7D22\u6388\u6743\u4E13\u5C5E Skill\u3001\u8F6F\u4EF6\u6216\u6587\u4EF6...' : 'Search licensed commercial skills...')
+            : (skillsSubtab === 'templates'
+              ? (isZh ? ('\u68C0\u7D22 ' + templates.length + ' \u5957\u5DE5\u7A0B\u4E0E\u529E\u516C\u6A21\u677F...') : ('Search ' + templates.length + ' free templates...'))
+              : (skills.length > 0
+                ? (isZh ? ('\u5FEB\u901F\u68C0\u7D22 ' + skills.length + ' \u4E2A\u6280\u80FD...') : ('Quick search ' + skills.length + ' skills...'))
+                : (isZh ? '\u5FEB\u901F\u68C0\u7D22\u7528\u6237\u6280\u80FD\u6216\u5173\u952E\u8BCD...' : 'Quick search skills or keywords...')));
         }
 
         const q = skillsSearchQuery.trim().toLowerCase();
+
+        if (skillsSubtab === 'commercial') {
+          if (filterRow) filterRow.classList.add('hidden');
+          container.innerHTML = renderCommercialSkillsPaneHtml(commercialSkills, q);
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
+          return;
+        }
 
         if (skillsSubtab === 'templates') {
           if (filterRow) filterRow.classList.add('hidden');
@@ -17344,7 +18578,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (pillsEl) {
           const filters = [
             { key: 'all', label: (isZh ? '\u5168\u90E8' : 'All') + ' (' + total + ')' },
-            { key: 'dsh', label: '~/.dsh (' + dshCount + ')' },
+            { key: 'primary', label: primaryShort + ' (' + primaryCount + ')' },
             { key: 'agents', label: '~/.agents (' + agentsCount + ')' },
             { key: 'enabled', label: (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') + ' (' + enabled + ')' },
             { key: 'disabled', label: (isZh ? '\u5DF2\u505C\u7528' : 'Disabled') + ' (' + (total - enabled) + ')' },
@@ -17355,7 +18589,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
 
         const filtered = skills.filter(function (sk) {
-          if (skillsFilter === 'dsh' && sk.scope === 'agents') return false;
+          if ((skillsFilter === 'primary' || skillsFilter === 'dsh') && sk.scope === 'agents') return false;
           if (skillsFilter === 'agents' && sk.scope !== 'agents') return false;
           if (skillsFilter === 'enabled' && !sk.enabled) return false;
           if (skillsFilter === 'disabled' && sk.enabled) return false;
@@ -17375,10 +18609,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (skills.length === 0) {
           container.innerHTML = '<div class="cc-table"><div class="cc-empty-row">'
             + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') + '</div>'
-            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.') + '</div>'
-            + '<div style="display:flex;gap:8px;margin-top:4px">'
+            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u300C\u6388\u6743\u4E13\u5C5E\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u6280\u80FD\u3002' : 'Create a custom SKILL.md or install from Free Templates / Licensed Skills.') + '</div>'
+            + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">'
             + '<button type="button" class="btn primary sm" data-skill-empty-add="1">' + esc(isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill') + '</button>'
             + '<button type="button" class="btn sm" data-skill-empty-tpl="1">' + esc(isZh ? '\u6D4F\u89C8\u514D\u8D39\u6A21\u677F\u5E93' : 'Browse Templates') + '</button>'
+            + '<button type="button" class="btn sm" data-skill-empty-comm="1">' + esc(isZh ? '\u67E5\u770B\u6388\u6743\u4E13\u5C5E' : 'Licensed Skills') + '</button>'
             + '</div></div></div>';
           if (skillPreviewTarget) renderSkillBentoPreviewModal();
           return;
@@ -17396,7 +18631,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const confirming = skillConfirmDeleteKey === key;
           const tone = bentoHashTone(sk.name);
           const mono = skillMonogram(sk.name);
-          const scopeTag = sk.scope === 'agents' ? '~/.agents' : '~/.dsh';
+          const scopeTag = formatSkillScopeShort(sk.scope);
           const scopeTone = sk.scope === 'agents' ? 'teal' : 'indigo';
           const desc = (sk.description || '').trim() || (isZh ? '\u70B9\u51FB\u67E5\u770B\u5B8C\u6574 SKILL.md \u6280\u80FD\u8BF4\u660E\u4E0E\u6307\u4EE4\u6B63\u6587' : 'Click to inspect full SKILL.md instructions');
           return '<article class="bento-skill-card' + (sk.enabled ? '' : ' is-disabled') + '" data-skill-preview="1" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '">'
@@ -17439,7 +18674,51 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           backdrop.setAttribute('aria-hidden', 'true');
           return;
         }
-        const data = dshSkillsData || { skills: [], templates: [] };
+        const data = dshSkillsData || { skills: [], templates: [], commercialSkills: [] };
+        const primaryFull = formatSkillScopeFull(getPrimarySkillScope());
+
+        if (skillPreviewTarget.kind === 'commercial') {
+          const comm = (data.commercialSkills || []).find(function (x) { return x.name === skillPreviewTarget.name; });
+          if (!comm || comm.locked) {
+            skillPreviewTarget = null;
+            backdrop.classList.remove('open');
+            backdrop.setAttribute('aria-hidden', 'true');
+            return;
+          }
+          const files = Array.isArray(comm.includedFiles) ? comm.includedFiles : [];
+          modal.innerHTML = ''
+            + '<div class="modal-head">'
+            + '<div class="bento-skill-ico indigo" style="width:42px;height:42px;border-radius:11px;font-size:13px">' + esc(String(comm.category || 'CAE').toUpperCase()) + '</div>'
+            + '<div class="modal-ident">'
+            + '<h2 class="modal-title">' + esc(isZh ? comm.titleZh : comm.titleEn) + '</h2>'
+            + '<div class="modal-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">'
+            + '<span class="bento-micro-tag mono">' + esc(comm.name) + '</span>'
+            + '<span class="bento-micro-tag ok">' + esc(isZh ? '\u6388\u6743\u4E13\u5C5E\u5DF2\u89E3\u9501' : 'Licensed Unlocked') + '</span>'
+            + '<span class="bento-micro-tag">' + esc(comm.softwareTitle || '') + '</span>'
+            + '</div></div>'
+            + '<button type="button" class="icon-btn" data-close-skill-preview="1" aria-label="Close">' + iconSvg('close') + '</button>'
+            + '</div>'
+            + '<div class="bento-kv-section">'
+            + '<div class="bento-section-label"><span>' + esc(isZh ? '\u6280\u80FD\u7B80\u4ECB' : 'Description') + '</span></div>'
+            + '<div class="bento-info-card">' + esc(comm.description || '') + '</div>'
+            + '</div>'
+            + (files.length > 0
+              ? '<div class="bento-kv-section"><div class="bento-section-label"><span>' + esc(isZh ? ('\u968F\u9644\u5B8C\u6574\u6587\u4EF6\uFF08' + files.length + ' \u4E2A\uFF09') : ('Included Files (' + files.length + ')')) + '</span></div>'
+                + '<div class="sk-comm-files">' + files.map(function (f) { return '<span class="sk-comm-file-chip">' + esc(f) + '</span>'; }).join('') + '</div></div>'
+              : '')
+            + '<div class="bento-kv-section">'
+            + '<div class="bento-section-label"><span>' + esc(isZh ? 'SKILL.md \u6B63\u6587\u9884\u89C8' : 'SKILL.md Preview') + '</span></div>'
+            + '<pre class="bento-md-preview">' + esc(comm.body || '') + '</pre>'
+            + '</div>'
+            + '<div class="modal-actions">'
+            + '<button type="button" class="btn primary sm" data-skill-preview-install-comm="' + esc(comm.name) + '">' + esc(comm.installed ? (isZh ? ('\u91CD\u65B0\u540C\u6B65\u5230 ' + primaryFull) : ('Resync to ' + primaryFull)) : (isZh ? ('\u4E00\u952E\u540C\u6B65\u5230 ' + primaryFull) : ('Sync to ' + primaryFull))) + '</button>'
+            + '<button type="button" class="btn sm ghost" style="margin-left:auto" data-close-skill-preview="1">' + esc(isZh ? '\u5173\u95ED' : 'Close') + '</button>'
+            + '</div>';
+          backdrop.classList.add('open');
+          backdrop.setAttribute('aria-hidden', 'false');
+          return;
+        }
+
         if (skillPreviewTarget.kind === 'template') {
           const tpl = (data.templates || []).find(function (x) { return x.name === skillPreviewTarget.name; });
           if (!tpl) {
@@ -17473,7 +18752,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             + '<pre class="bento-md-preview">' + esc(tpl.body || '') + '</pre>'
             + '</div>'
             + '<div class="modal-actions">'
-            + '<button type="button" class="btn primary sm" data-skill-preview-install="' + esc(tpl.name) + '">' + esc(tpl.installed ? (isZh ? '\u91CD\u65B0\u5B89\u88C5\u5230 ~/.dsh/skills' : 'Reinstall to ~/.dsh/skills') : (isZh ? '\u4E00\u952E\u5B89\u88C5\u5230 ~/.dsh/skills' : 'Install to ~/.dsh/skills')) + '</button>'
+            + '<button type="button" class="btn primary sm" data-skill-preview-install="' + esc(tpl.name) + '">' + esc(tpl.installed ? (isZh ? ('\u91CD\u65B0\u5B89\u88C5\u5230 ' + primaryFull) : ('Reinstall to ' + primaryFull)) : (isZh ? ('\u4E00\u952E\u5B89\u88C5\u5230 ' + primaryFull) : ('Install to ' + primaryFull))) + '</button>'
             + '<button type="button" class="btn sm ghost" style="margin-left:auto" data-close-skill-preview="1">' + esc(isZh ? '\u5173\u95ED' : 'Close') + '</button>'
             + '</div>';
           backdrop.classList.add('open');
@@ -17494,7 +18773,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const mono = skillMonogram(sk.name);
         const key = sk.scope + ':' + sk.name;
         const busy = skillBusyNames.has(key);
-        const scopeLabel = sk.scope === 'agents' ? '~/.agents/skills' : '~/.dsh/skills';
+        const scopeLabel = formatSkillScopeFull(sk.scope);
 
         modal.innerHTML = ''
           + '<div class="modal-head">'
@@ -17538,10 +18817,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function openSkillEditorModal(existing) {
+        const primaryScope = getPrimarySkillScope();
         skillEditorState = {
           mode: existing ? 'edit' : 'add',
           name: existing ? existing.name : '',
-          scope: existing ? existing.scope : 'dsh',
+          scope: existing ? existing.scope : primaryScope,
           description: existing ? existing.description : '',
           whenToUse: existing ? (existing.whenToUse || '') : '',
           body: existing ? existing.body : '# \u6280\u80FD\u6267\u884C\u89C4\u8303\\n\\n\u8BF7\u6309\u4EE5\u4E0B\u6B65\u9AA4\u5B8C\u6210\u4EFB\u52A1\uFF1A\\n1. ',
@@ -17564,11 +18844,13 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           return;
         }
         const ed = skillEditorState;
+        const primaryScope = getPrimarySkillScope();
+        const primaryFull = formatSkillScopeFull(primaryScope);
         modal.innerHTML = ''
           + '<div class="modal-head">'
           + '<div class="modal-ident">'
-          + '<h2 class="modal-title">' + esc(ed.mode === 'edit' ? ((isZh ? '\u7F16\u8F91\u6280\u80FD \xB7 ' : 'Edit Skill \xB7 ') + ed.name) : (isZh ? '\u65B0\u5EFA DSH \u7528\u6237\u6280\u80FD' : 'New DSH User Skill')) + '</h2>'
-          + '<div class="modal-sub">' + esc(isZh ? '\u4FDD\u5B58\u4E3A\u6807\u51C6 SKILL.md\uFF0CDeepSeek Harness \u6587\u4EF6\u76D1\u542C\u5668\u81EA\u52A8\u70ED\u52A0\u8F7D\uFF0C\u514D\u91CD\u542F\u751F\u6548' : 'Saved as standard SKILL.md with instant live reload') + '</div>'
+          + '<h2 class="modal-title">' + esc(ed.mode === 'edit' ? ((isZh ? '\u7F16\u8F91\u6280\u80FD \xB7 ' : 'Edit Skill \xB7 ') + ed.name) : (isZh ? '\u65B0\u5EFA\u7528\u6237\u6280\u80FD' : 'New User Skill')) + '</h2>'
+          + '<div class="modal-sub">' + esc(isZh ? ('\u4FDD\u5B58\u4E3A\u6807\u51C6 SKILL.md\uFF0C\u5199\u5165 ' + primaryFull + ' \u6216 ~/.agents/skills') : ('Saved as standard SKILL.md under ' + primaryFull + ' or ~/.agents/skills')) + '</div>'
           + '</div>'
           + '<button type="button" class="icon-btn" data-close-skill-editor="1" aria-label="Close">' + iconSvg('close') + '</button>'
           + '</div>'
@@ -17577,7 +18859,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           + '<div class="mcp-field"><label class="mcp-label" for="skEdName"><span>' + esc(isZh ? '\u6280\u80FD\u6807\u8BC6 (kebab-case)' : 'Skill Name') + '</span></label>'
           + '<input id="skEdName" class="text-input" type="text" value="' + esc(ed.name) + '" placeholder="my-review-skill"' + (ed.mode === 'edit' ? ' readonly style="opacity:0.68"' : '') + ' /></div>'
           + '<div class="mcp-field"><label class="mcp-label" for="skEdScope"><span>' + esc(isZh ? '\u4FDD\u5B58\u76EE\u5F55' : 'Scope') + '</span></label>'
-          + '<select id="skEdScope" class="select-input"' + (ed.mode === 'edit' ? ' disabled' : '') + '><option value="dsh"' + (ed.scope === 'dsh' ? ' selected' : '') + '>~/.dsh/skills (DSH \u4E13\u5C5E)</option><option value="agents"' + (ed.scope === 'agents' ? ' selected' : '') + '>~/.agents/skills (\u901A\u7528)</option></select></div>'
+          + '<select id="skEdScope" class="select-input"' + (ed.mode === 'edit' ? ' disabled' : '') + '><option value="' + esc(primaryScope) + '"' + (ed.scope !== 'agents' ? ' selected' : '') + '>' + esc(primaryFull) + ' (' + esc(isZh ? '\u672C\u7AEF\u4E13\u5C5E' : 'Host') + ')</option><option value="agents"' + (ed.scope === 'agents' ? ' selected' : '') + '>~/.agents/skills (' + esc(isZh ? '\u8DE8\u7AEF\u901A\u7528' : 'Shared') + ')</option></select></div>'
           + '</div>'
           + '<div class="mcp-field"><label class="mcp-label" for="skEdDesc"><span>' + esc(isZh ? '\u7B80\u4ECB (description)' : 'Description') + '</span></label>'
           + '<input id="skEdDesc" class="text-input" type="text" value="' + esc(ed.description) + '" placeholder="' + esc(isZh ? '\u4E00\u53E5\u8BDD\u63CF\u8FF0\u8BE5\u6280\u80FD\u7684\u7528\u9014' : 'Short routing description') + '" /></div>'
@@ -17592,7 +18874,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           + (ed.error ? '<div class="mcp-err-box">' + esc(ed.error) + '</div>' : '')
           + '</div>'
           + '<div class="modal-actions">'
-          + '<button type="button" class="btn primary" data-skill-save="1"' + (ed.saving ? ' disabled' : '') + '>' + esc(ed.saving ? (isZh ? '\u4FDD\u5B58\u4E2D...' : 'Saving...') : (isZh ? '\u4FDD\u5B58\u5E76\u70ED\u751F\u6548' : 'Save & Apply')) + '</button>'
+          + '<button type="button" class="btn primary" data-skill-save="1"' + (ed.saving ? ' disabled' : '') + '>' + esc(ed.saving ? (isZh ? '\u4FDD\u5B58\u4E2D...' : 'Saving...') : (isZh ? '\u4FDD\u5B58\u5E76\u751F\u6548' : 'Save & Apply')) + '</button>'
           + '<button type="button" class="btn" data-close-skill-editor="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
           + '</div>';
         backdrop.classList.add('open');
@@ -17605,7 +18887,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const val = function (id) { const el = document.getElementById(id); return el ? el.value : ''; };
         if (ed.mode === 'add') {
           ed.name = val('skEdName').trim().toLowerCase();
-          ed.scope = val('skEdScope') === 'agents' ? 'agents' : 'dsh';
+          ed.scope = val('skEdScope') === 'agents' ? 'agents' : getPrimarySkillScope();
         }
         ed.description = val('skEdDesc').trim();
         ed.whenToUse = val('skEdWhen').trim();
@@ -17637,7 +18919,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           skillEditorState = null;
           renderSkillEditorModal();
           renderSkillsView();
-          toast(isZh ? ('\u6280\u80FD\u5DF2\u4FDD\u5B58\u5E76\u70ED\u751F\u6548\uFF1A' + ed.name) : ('Skill saved: ' + ed.name));
+          toast(isZh ? ('\u6280\u80FD\u5DF2\u4FDD\u5B58\uFF1A' + ed.name) : ('Skill saved: ' + ed.name));
           appendLog('\u6280\u80FD\u7BA1\u7406: \u5DF2\u4FDD\u5B58 ' + ed.name);
         } catch (err) {
           ed.saving = false;
@@ -17704,11 +18986,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       async function installSkillTemplate(tplName) {
+        const primaryScope = getPrimarySkillScope();
         try {
-          const res = await callTool('dsh_skills_install_template', { template_name: tplName, scope: 'dsh' });
+          const res = await callTool('dsh_skills_install_template', { template_name: tplName, scope: primaryScope });
           if (res.data && res.data.ok) {
             dshSkillsData = res.data;
-            selectedSkillKey = 'dsh:' + tplName;
+            selectedSkillKey = primaryScope + ':' + tplName;
             renderSkillsView();
             toast(isZh ? ('\u5DF2\u4E00\u952E\u5B89\u88C5\u6280\u80FD\u6A21\u677F\uFF1A' + tplName) : ('Installed template: ' + tplName));
             appendLog('\u6280\u80FD\u6A21\u677F: \u5DF2\u5B89\u88C5 ' + tplName);
@@ -17717,6 +19000,37 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           }
         } catch (err) {
           toast(err && err.message ? err.message : String(err));
+        }
+      }
+
+      async function installCommercialSkill(skillName) {
+        const busyKey = 'commercial:' + skillName;
+        if (skillBusyNames.has(busyKey)) return;
+        const primaryScope = getPrimarySkillScope();
+        skillBusyNames.add(busyKey);
+        renderSkillsView();
+        try {
+          const res = await callTool('dsh_skills_install_commercial', { skill_name: skillName, scope: primaryScope });
+          if (res.data && res.data.ok) {
+            dshSkillsData = res.data;
+            selectedSkillKey = primaryScope + ':' + skillName;
+            const fileCnt = Array.isArray(res.data.copiedFiles) ? res.data.copiedFiles.length : 0;
+            toast(isZh
+              ? ('\u5DF2\u540C\u6B65\u6388\u6743\u4E13\u5C5E Skill\uFF1A' + skillName + (fileCnt > 0 ? ('\uFF08\u5171 ' + fileCnt + ' \u4E2A\u6587\u4EF6\uFF09') : ''))
+              : ('Synced commercial skill: ' + skillName));
+            appendLog('\u6388\u6743\u4E13\u5C5E Skill: \u5DF2\u540C\u6B65 ' + skillName + ' -> ' + (res.data.targetDir || formatSkillScopeFull(primaryScope)));
+          } else {
+            const msg = (res.data && res.data.error) || (isZh ? '\u540C\u6B65\u6388\u6743\u4E13\u5C5E Skill \u5931\u8D25' : 'Sync failed');
+            toast(msg);
+            if (res.data && res.data.requiresLicense) {
+              setView('settings');
+            }
+          }
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        } finally {
+          skillBusyNames.delete(busyKey);
+          renderSkillsView();
         }
       }
 
@@ -18130,6 +19444,232 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       });
 
+      const btnCheckUpdEl = document.getElementById('btnCheckUpdate');
+      if (btnCheckUpdEl) btnCheckUpdEl.addEventListener('click', function () { void checkForPluginUpdate(true, false); });
+      const btnApplyUpdEl = document.getElementById('btnApplyUpdate');
+      if (btnApplyUpdEl) btnApplyUpdEl.addEventListener('click', function () { void applyOnlinePluginUpdate(); });
+      const btnWbDockEl = document.getElementById('btnWorkBuddyDock');
+      if (btnWbDockEl) {
+        btnWbDockEl.addEventListener('click', function () {
+          copyTextWithToast(
+            window.location.href,
+            isZh ? '\u5DF2\u590D\u5236\u505C\u9760\u5730\u5740\uFF01\u5728 WorkBuddy \u53F3\u4FA7\u70B9\u300C+ \u2192 \u6253\u5F00\u6D4F\u89C8\u5668\u300D\u7C98\u8D34\u5373\u53EF\u5E38\u9A7B\u505C\u9760' : 'Copied URL! Open a right-hand Browser tab in WorkBuddy and paste it',
+          );
+        });
+      }
+
+      // Cross-Host 3-Tier Skills Event Bindings (enabled on ALL 4 AI Agent clients)
+      const skRefBtn = document.getElementById('btnSkillsRefresh');
+      if (skRefBtn) skRefBtn.addEventListener('click', function () { void refreshDshSkills(false); });
+      const skAddBtn = document.getElementById('btnSkillAdd');
+      if (skAddBtn) skAddBtn.addEventListener('click', function () { openSkillEditorModal(null); });
+      const skLayoutSeg = document.getElementById('skillsLayoutSeg');
+      if (skLayoutSeg) {
+        skLayoutSeg.addEventListener('click', function (e) {
+          const btn = e.target.closest('button[data-skills-layout]');
+          if (btn) setSkillsLayout(btn.getAttribute('data-skills-layout'));
+        });
+      }
+      const skSearchSplit = document.getElementById('skillsSearchInputSplit');
+      if (skSearchSplit) skSearchSplit.addEventListener('input', function () {
+        skillsSearchQuery = skSearchSplit.value || '';
+        renderSkillsView();
+      });
+      const skSearchBento = document.getElementById('skillsSearchInputBento');
+      if (skSearchBento) skSearchBento.addEventListener('input', function () {
+        skillsSearchQuery = skSearchBento.value || '';
+        renderSkillsView();
+      });
+      const viewSkillsEl = document.getElementById('viewSkills');
+      if (viewSkillsEl) {
+        viewSkillsEl.addEventListener('click', function (e) {
+          const subBtn = e.target.closest('button[data-skills-subtab]');
+          if (subBtn) {
+            const rawSub = subBtn.getAttribute('data-skills-subtab');
+            skillsSubtab = (rawSub === 'templates' || rawSub === 'commercial') ? rawSub : 'mine';
+            renderSkillsView();
+            return;
+          }
+          const fBtn = e.target.closest('button[data-skills-filter]');
+          if (fBtn) {
+            skillsFilter = fBtn.getAttribute('data-skills-filter') || 'all';
+            renderSkillsView();
+            return;
+          }
+          const kpiBtn = e.target.closest('[data-kpi-skill]');
+          if (kpiBtn) {
+            const target = kpiBtn.getAttribute('data-kpi-skill');
+            if (target === 'templates') {
+              skillsSubtab = 'templates';
+            } else if (target === 'commercial') {
+              skillsSubtab = 'commercial';
+            } else if (target === 'enabled') {
+              skillsSubtab = 'mine';
+              skillsFilter = skillsFilter === 'enabled' ? 'all' : 'enabled';
+            }
+            renderSkillsView();
+            return;
+          }
+          if (e.target.closest('button[data-skill-go-license]')) {
+            setView('settings');
+            const inp = document.getElementById('settingsLicenseInput');
+            if (inp) setTimeout(function () { inp.focus(); }, 60);
+            return;
+          }
+          if (e.target.closest('button[data-skill-empty-add]')) { openSkillEditorModal(null); return; }
+          if (e.target.closest('button[data-skill-empty-tpl]')) { skillsSubtab = 'templates'; renderSkillsView(); return; }
+          if (e.target.closest('button[data-skill-empty-comm]')) { skillsSubtab = 'commercial'; renderSkillsView(); return; }
+          if (e.target.closest('button[data-skill-clear-filter]')) {
+            skillsFilter = 'all';
+            skillsSearchQuery = '';
+            renderSkillsView();
+            return;
+          }
+          const mdBtn = e.target.closest('button[data-skill-md-mode]');
+          if (mdBtn) {
+            skillMdRawMode = mdBtn.getAttribute('data-skill-md-mode') === 'raw';
+            renderSkillsView();
+            return;
+          }
+          const copyTxtBtn = e.target.closest('button[data-copy-text]');
+          if (copyTxtBtn) {
+            copyTextWithToast(copyTxtBtn.getAttribute('data-copy-text') || '', isZh ? '\u5DF2\u590D\u5236\u8DEF\u5F84' : 'Copied');
+            return;
+          }
+          const copyBodyBtn = e.target.closest('button[data-copy-skill-body]');
+          if (copyBodyBtn) {
+            const targetKey = copyBodyBtn.getAttribute('data-copy-skill-body') || '';
+            const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+              ? dshSkillsData.skills.find(function (x) { return (x.scope + ':' + x.name) === targetKey; })
+              : null;
+            if (sk && sk.body) copyTextWithToast(sk.body, isZh ? '\u5DF2\u590D\u5236 SKILL.md \u6B63\u6587' : 'Copied SKILL.md');
+            return;
+          }
+          const commInstBtn = e.target.closest('button[data-skill-comm-install]');
+          if (commInstBtn) {
+            e.stopPropagation();
+            void installCommercialSkill(commInstBtn.getAttribute('data-skill-comm-install'));
+            return;
+          }
+          const commPrevBtn = e.target.closest('button[data-skill-comm-preview]');
+          if (commPrevBtn) {
+            e.stopPropagation();
+            openSkillBentoPreview({ kind: 'commercial', name: commPrevBtn.getAttribute('data-skill-comm-preview') });
+            return;
+          }
+          const tplBtn = e.target.closest('button[data-skill-tpl]');
+          if (tplBtn) {
+            e.stopPropagation();
+            void installSkillTemplate(tplBtn.getAttribute('data-skill-tpl'));
+            return;
+          }
+          const tplPrev = e.target.closest('[data-skill-tpl-preview]');
+          if (tplPrev) {
+            openSkillBentoPreview({ kind: 'template', name: tplPrev.getAttribute('data-skill-tpl-preview') });
+            return;
+          }
+          const act = e.target.closest('button[data-skill-action]');
+          if (act) {
+            e.stopPropagation();
+            void runSkillAction(
+              act.getAttribute('data-skill-action'),
+              act.getAttribute('data-skill-name'),
+              act.getAttribute('data-skill-scope'),
+              act.getAttribute('data-skill-next')
+            );
+            return;
+          }
+          const prevBtn = e.target.closest('button[data-skill-preview-btn]');
+          if (prevBtn) {
+            e.stopPropagation();
+            openSkillBentoPreview({
+              kind: 'skill',
+              scope: prevBtn.getAttribute('data-skill-scope'),
+              name: prevBtn.getAttribute('data-skill-name'),
+            });
+            return;
+          }
+          const bentoCard = e.target.closest('[data-skill-preview]');
+          if (bentoCard) {
+            openSkillBentoPreview({
+              kind: 'skill',
+              scope: bentoCard.getAttribute('data-skill-scope'),
+              name: bentoCard.getAttribute('data-skill-name'),
+            });
+            return;
+          }
+          const selRow = e.target.closest('[data-skill-select]');
+          if (selRow) {
+            const nextKey = selRow.getAttribute('data-skill-select');
+            if (nextKey && nextKey !== selectedSkillKey) {
+              selectedSkillKey = nextKey;
+              renderSkillsView();
+            }
+          }
+        });
+        viewSkillsEl.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            const selRow = e.target.closest('[data-skill-select]');
+            if (selRow) {
+              e.preventDefault();
+              selectedSkillKey = selRow.getAttribute('data-skill-select');
+              renderSkillsView();
+            }
+          }
+        });
+      }
+      const skBentoPrevBd = document.getElementById('skillBentoPreviewBackdrop');
+      if (skBentoPrevBd) {
+        skBentoPrevBd.addEventListener('click', function (e) {
+          if (e.target === skBentoPrevBd || e.target.closest('[data-close-skill-preview]')) {
+            closeSkillBentoPreview();
+            return;
+          }
+          if (e.target.closest('button[data-skill-preview-copy-path]')) {
+            const pEl = document.getElementById('skillPreviewPathVal');
+            if (pEl && pEl.textContent) copyTextWithToast(pEl.textContent, isZh ? '\u5DF2\u590D\u5236\u6587\u4EF6\u8DEF\u5F84' : 'Copied file path');
+            return;
+          }
+          if (e.target.closest('button[data-skill-preview-edit]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
+            const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+              ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
+              : null;
+            closeSkillBentoPreview();
+            if (sk) openSkillEditorModal(sk);
+            return;
+          }
+          if (e.target.closest('button[data-skill-preview-toggle]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
+            const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+              ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
+              : null;
+            if (sk) void runSkillAction('toggle', sk.name, sk.scope, sk.enabled ? '0' : '1');
+            return;
+          }
+          const instCommBtn = e.target.closest('button[data-skill-preview-install-comm]');
+          if (instCommBtn) {
+            void installCommercialSkill(instCommBtn.getAttribute('data-skill-preview-install-comm'));
+            return;
+          }
+          const instBtn = e.target.closest('button[data-skill-preview-install]');
+          if (instBtn) {
+            void installSkillTemplate(instBtn.getAttribute('data-skill-preview-install'));
+          }
+        });
+      }
+      const skModalBd = document.getElementById('skillEditorBackdrop');
+      if (skModalBd) {
+        skModalBd.addEventListener('click', function (e) {
+          if (e.target === skModalBd || e.target.closest('[data-close-skill-editor]')) {
+            skillEditorState = null;
+            renderSkillEditorModal();
+            return;
+          }
+          if (e.target.closest('button[data-skill-save]')) {
+            void saveSkillEditor();
+          }
+        });
+      }
+
       if (IS_DSH_HOST) {
         const mcpSearchEl = document.getElementById('mcpSearchInput');
         if (mcpSearchEl) mcpSearchEl.addEventListener('input', function () {
@@ -18183,189 +19723,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             if (imp) { void migrateFromExternalHost(imp.getAttribute('data-migrate-import-host')); return; }
             const outBtn = e.target.closest('button[data-migrate-sync-out]');
             if (outBtn) { void syncDshMcpToExternalHost(outBtn.getAttribute('data-migrate-sync-out')); }
-          });
-        }
-        const skRefBtn = document.getElementById('btnSkillsRefresh');
-        if (skRefBtn) skRefBtn.addEventListener('click', function () { void refreshDshSkills(false); });
-        const skAddBtn = document.getElementById('btnSkillAdd');
-        if (skAddBtn) skAddBtn.addEventListener('click', function () { openSkillEditorModal(null); });
-        const skLayoutSeg = document.getElementById('skillsLayoutSeg');
-        if (skLayoutSeg) {
-          skLayoutSeg.addEventListener('click', function (e) {
-            const btn = e.target.closest('button[data-skills-layout]');
-            if (btn) setSkillsLayout(btn.getAttribute('data-skills-layout'));
-          });
-        }
-        const skSearchSplit = document.getElementById('skillsSearchInputSplit');
-        if (skSearchSplit) skSearchSplit.addEventListener('input', function () {
-          skillsSearchQuery = skSearchSplit.value || '';
-          renderSkillsView();
-        });
-        const skSearchBento = document.getElementById('skillsSearchInputBento');
-        if (skSearchBento) skSearchBento.addEventListener('input', function () {
-          skillsSearchQuery = skSearchBento.value || '';
-          renderSkillsView();
-        });
-        const viewSkillsEl = document.getElementById('viewSkills');
-        if (viewSkillsEl) {
-          viewSkillsEl.addEventListener('click', function (e) {
-            const subBtn = e.target.closest('button[data-skills-subtab]');
-            if (subBtn) {
-              skillsSubtab = subBtn.getAttribute('data-skills-subtab') === 'templates' ? 'templates' : 'mine';
-              renderSkillsView();
-              return;
-            }
-            const fBtn = e.target.closest('button[data-skills-filter]');
-            if (fBtn) {
-              skillsFilter = fBtn.getAttribute('data-skills-filter') || 'all';
-              renderSkillsView();
-              return;
-            }
-            const kpiBtn = e.target.closest('[data-kpi-skill]');
-            if (kpiBtn) {
-              const target = kpiBtn.getAttribute('data-kpi-skill');
-              if (target === 'templates') {
-                skillsSubtab = 'templates';
-              } else if (target === 'enabled') {
-                skillsSubtab = 'mine';
-                skillsFilter = skillsFilter === 'enabled' ? 'all' : 'enabled';
-              }
-              renderSkillsView();
-              return;
-            }
-            if (e.target.closest('button[data-skill-empty-add]')) { openSkillEditorModal(null); return; }
-            if (e.target.closest('button[data-skill-empty-tpl]')) { skillsSubtab = 'templates'; renderSkillsView(); return; }
-            if (e.target.closest('button[data-skill-clear-filter]')) {
-              skillsFilter = 'all';
-              skillsSearchQuery = '';
-              renderSkillsView();
-              return;
-            }
-            const mdBtn = e.target.closest('button[data-skill-md-mode]');
-            if (mdBtn) {
-              skillMdRawMode = mdBtn.getAttribute('data-skill-md-mode') === 'raw';
-              renderSkillsView();
-              return;
-            }
-            const copyTxtBtn = e.target.closest('button[data-copy-text]');
-            if (copyTxtBtn) {
-              copyTextWithToast(copyTxtBtn.getAttribute('data-copy-text') || '', isZh ? '\u5DF2\u590D\u5236\u8DEF\u5F84' : 'Copied');
-              return;
-            }
-            const copyBodyBtn = e.target.closest('button[data-copy-skill-body]');
-            if (copyBodyBtn) {
-              const targetKey = copyBodyBtn.getAttribute('data-copy-skill-body') || '';
-              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
-                ? dshSkillsData.skills.find(function (x) { return (x.scope + ':' + x.name) === targetKey; })
-                : null;
-              if (sk && sk.body) copyTextWithToast(sk.body, isZh ? '\u5DF2\u590D\u5236 SKILL.md \u6B63\u6587' : 'Copied SKILL.md');
-              return;
-            }
-            const tplBtn = e.target.closest('button[data-skill-tpl]');
-            if (tplBtn) {
-              e.stopPropagation();
-              void installSkillTemplate(tplBtn.getAttribute('data-skill-tpl'));
-              return;
-            }
-            const tplPrev = e.target.closest('[data-skill-tpl-preview]');
-            if (tplPrev) {
-              openSkillBentoPreview({ kind: 'template', name: tplPrev.getAttribute('data-skill-tpl-preview') });
-              return;
-            }
-            const act = e.target.closest('button[data-skill-action]');
-            if (act) {
-              e.stopPropagation();
-              void runSkillAction(
-                act.getAttribute('data-skill-action'),
-                act.getAttribute('data-skill-name'),
-                act.getAttribute('data-skill-scope'),
-                act.getAttribute('data-skill-next')
-              );
-              return;
-            }
-            const prevBtn = e.target.closest('button[data-skill-preview-btn]');
-            if (prevBtn) {
-              e.stopPropagation();
-              openSkillBentoPreview({
-                kind: 'skill',
-                scope: prevBtn.getAttribute('data-skill-scope'),
-                name: prevBtn.getAttribute('data-skill-name'),
-              });
-              return;
-            }
-            const bentoCard = e.target.closest('[data-skill-preview]');
-            if (bentoCard) {
-              openSkillBentoPreview({
-                kind: 'skill',
-                scope: bentoCard.getAttribute('data-skill-scope'),
-                name: bentoCard.getAttribute('data-skill-name'),
-              });
-              return;
-            }
-            const selRow = e.target.closest('[data-skill-select]');
-            if (selRow) {
-              const nextKey = selRow.getAttribute('data-skill-select');
-              if (nextKey && nextKey !== selectedSkillKey) {
-                selectedSkillKey = nextKey;
-                renderSkillsView();
-              }
-            }
-          });
-          viewSkillsEl.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-              const selRow = e.target.closest('[data-skill-select]');
-              if (selRow) {
-                e.preventDefault();
-                selectedSkillKey = selRow.getAttribute('data-skill-select');
-                renderSkillsView();
-              }
-            }
-          });
-        }
-        const skBentoPrevBd = document.getElementById('skillBentoPreviewBackdrop');
-        if (skBentoPrevBd) {
-          skBentoPrevBd.addEventListener('click', function (e) {
-            if (e.target === skBentoPrevBd || e.target.closest('[data-close-skill-preview]')) {
-              closeSkillBentoPreview();
-              return;
-            }
-            if (e.target.closest('button[data-skill-preview-copy-path]')) {
-              const pEl = document.getElementById('skillPreviewPathVal');
-              if (pEl && pEl.textContent) copyTextWithToast(pEl.textContent, isZh ? '\u5DF2\u590D\u5236\u6587\u4EF6\u8DEF\u5F84' : 'Copied file path');
-              return;
-            }
-            if (e.target.closest('button[data-skill-preview-edit]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
-              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
-                ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
-                : null;
-              closeSkillBentoPreview();
-              if (sk) openSkillEditorModal(sk);
-              return;
-            }
-            if (e.target.closest('button[data-skill-preview-toggle]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
-              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
-                ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
-                : null;
-              if (sk) void runSkillAction('toggle', sk.name, sk.scope, sk.enabled ? '0' : '1');
-              return;
-            }
-            const instBtn = e.target.closest('button[data-skill-preview-install]');
-            if (instBtn) {
-              void installSkillTemplate(instBtn.getAttribute('data-skill-preview-install'));
-            }
-          });
-        }
-        const skModalBd = document.getElementById('skillEditorBackdrop');
-        if (skModalBd) {
-          skModalBd.addEventListener('click', function (e) {
-            if (e.target === skModalBd || e.target.closest('[data-close-skill-editor]')) {
-              skillEditorState = null;
-              renderSkillEditorModal();
-              return;
-            }
-            if (e.target.closest('button[data-skill-save]')) {
-              void saveSkillEditor();
-            }
           });
         }
         const mcpRefBtn = document.getElementById('btnMcpRefresh');
@@ -18608,10 +19965,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 render();
                 renderCaseSpace();
                 renderDoctorView();
+                renderSkillsView();
+                renderUpdateCard();
                 if (IS_DSH_HOST) {
                   renderMcpManager();
                   if (mcpSubtab === 'migrate') renderMcpMigrate();
-                  renderSkillsView();
                 }
               }
             }
@@ -18686,6 +20044,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 import { randomBytes as randomBytes2, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 var MAX_BODY_BYTES = 128 * 1024;
+var DEFAULT_WORKBUDDY_UI_PORT = 48765;
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("content-type", "application/json; charset=utf-8");
@@ -18714,7 +20073,7 @@ function tokensEqual(provided, expected) {
   const b = Buffer.from(expected, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
 }
-async function startWorkBuddyLoopbackServer(edition, dispatcher) {
+async function startWorkBuddyLoopbackServer(edition, dispatcher, options = {}) {
   const token = randomBytes2(24).toString("hex");
   const html = renderMcpAppHtml(edition, "global", {
     transport: "workbuddy",
@@ -18723,11 +20082,21 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   const server = createServer((req, res) => {
     void (async () => {
       const url2 = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (req.method === "GET" && url2.pathname === "/health") {
+        sendJson(res, 200, { ok: true, host: "workbuddy", version: CONNECTOR_VERSION });
+        return;
+      }
       const rawHeader = req.headers["x-connector-token"];
       const provided = String(
         (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader) || url2.searchParams.get("token") || ""
       );
       if (!tokensEqual(provided, token)) {
+        if (req.method === "GET" && url2.pathname === "/") {
+          res.statusCode = 401;
+          res.setHeader("content-type", "text/html; charset=utf-8");
+          res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>EngiAxis Connector</title><body style="font-family:system-ui,sans-serif;padding:32px;color:#111827"><h3>\u8BBF\u95EE\u4EE4\u724C\u7F3A\u5931\u6216\u5DF2\u8FC7\u671F</h3><p>\u8BF7\u5728 WorkBuddy \u5BF9\u8BDD\u6846\u53D1\u9001 <code>/connector</code> \u83B7\u53D6\u5E26\u4EE4\u724C\u7684\u6700\u65B0\u672C\u5730\u5DE5\u4F5C\u533A\u94FE\u63A5\uFF0C\u7136\u540E\u7C98\u8D34\u5230\u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u6253\u5F00\u3002</p></body></html>');
+          return;
+        }
         sendJson(res, 401, { error: "unauthorized" });
         return;
       }
@@ -18768,10 +20137,30 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   });
   server.requestTimeout = 0;
   server.headersTimeout = 0;
-  await new Promise((resolve8, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve8());
+  const envPort = Number.parseInt(process.env.ENGIAXIS_WORKBUDDY_UI_PORT ?? "", 10);
+  const preferredPort = options.preferredPort !== void 0 ? options.preferredPort : Number.isInteger(envPort) && envPort > 0 && envPort <= 65535 ? envPort : DEFAULT_WORKBUDDY_UI_PORT;
+  const listenOnPort = (targetPort) => new Promise((resolveListen, rejectListen) => {
+    const onError = (err) => {
+      server.off("listening", onListening);
+      rejectListen(err);
+    };
+    const onListening = () => {
+      server.off("error", onError);
+      resolveListen();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(targetPort, "127.0.0.1");
   });
+  if (preferredPort > 0) {
+    try {
+      await listenOnPort(preferredPort);
+    } catch {
+      await listenOnPort(0);
+    }
+  } else {
+    await listenOnPort(0);
+  }
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
   const origin = `http://127.0.0.1:${port}`;
@@ -18781,7 +20170,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
     origin,
     url,
     token,
-    close: () => new Promise((resolve8, reject) => server.close((err) => err ? reject(err) : resolve8()))
+    close: () => new Promise((resolve9, reject) => server.close((err) => err ? reject(err) : resolve9()))
   };
 }
 function escapeHtmlAttr(value) {
@@ -18974,16 +20363,37 @@ var ConnectorMcpServer = class {
     this.provisioner = new ConnectorProvisioner(config);
     this.dshBridge = options.dshBridge;
     this.skillPathOptions = {
+      primaryHost: this.resolvePrimaryHost(),
       ...options.dshHome ? { dshHome: options.dshHome } : {},
-      ...options.agentsHome ? { agentsHome: options.agentsHome } : {}
+      ...options.agentsHome ? { agentsHome: options.agentsHome } : {},
+      ...options.antigravityHome ? { antigravityHome: options.antigravityHome } : {},
+      ...options.workbuddyHome ? { workbuddyHome: options.workbuddyHome } : {},
+      ...options.codexHome ? { codexHome: options.codexHome } : {}
     };
     this.externalHostPaths = options.externalHostPaths;
+    this.updaterOverrides = {
+      ...options.updaterFetchImpl ? { fetchImpl: options.updaterFetchImpl } : {},
+      ...options.updaterNpmRegistryBaseUrl ? { npmRegistryBaseUrl: options.updaterNpmRegistryBaseUrl } : {},
+      ...options.updaterGithubApiBaseUrl ? { githubApiBaseUrl: options.updaterGithubApiBaseUrl } : {},
+      ...options.updaterGithubWebBaseUrl ? { githubWebBaseUrl: options.updaterGithubWebBaseUrl } : {}
+    };
   }
   provisioner;
   dshBridge;
   skillPathOptions;
   externalHostPaths;
+  updaterOverrides;
   workbuddyLoopback;
+  resolvePrimaryHost() {
+    return this.config.primaryHost ?? "chatgpt";
+  }
+  resolvePluginRoot() {
+    return this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname17(this.config.bundledMcpDir) : void 0);
+  }
+  isCategoryLicensed(category) {
+    const state = this.resolveLicenseState();
+    return Boolean(state.activated && editionCoversCategory(this.config.edition, category));
+  }
   ensureWorkBuddyLoopback() {
     if (!this.workbuddyLoopback) {
       this.workbuddyLoopback = startWorkBuddyLoopbackServer(this.config.edition, this);
@@ -19554,78 +20964,117 @@ var ConnectorMcpServer = class {
             },
             additionalProperties: false
           }
-        },
-        {
-          name: "dsh_skills_list",
-          title: "List DeepSeek Harness User Skills and Free Templates",
-          description: "Free DSH Visual Skills Manager: list user skills in ~/.dsh/skills and ~/.agents/skills alongside ready-to-install free skill templates.",
-          inputSchema: { type: "object", properties: {}, additionalProperties: false },
-          annotations: readOnlyAnnotations
-        },
-        {
-          name: "dsh_skills_upsert",
-          title: "Create or Update DeepSeek Harness User Skill",
-          description: "Free DSH Visual Skills Manager: create or update a SKILL.md bundle in ~/.dsh/skills or ~/.agents/skills (hot-reloaded by DSH).",
-          inputSchema: {
-            type: "object",
-            required: ["name", "description", "body"],
-            properties: {
-              name: { type: "string" },
-              description: { type: "string" },
-              whenToUse: { type: "string" },
-              body: { type: "string" },
-              scope: { type: "string", enum: ["dsh", "agents"] },
-              userInvocable: { type: "boolean" },
-              modelInvocable: { type: "boolean" },
-              enabled: { type: "boolean" }
-            },
-            additionalProperties: false
-          }
-        },
-        {
-          name: "dsh_skills_toggle",
-          title: "Enable or Disable DeepSeek Harness User Skill",
-          description: "Free DSH Visual Skills Manager: toggle a user skill live by switching SKILL.md and SKILL.md.disabled.",
-          inputSchema: {
-            type: "object",
-            required: ["name", "enabled"],
-            properties: {
-              name: { type: "string" },
-              enabled: { type: "boolean" },
-              scope: { type: "string", enum: ["dsh", "agents"] }
-            },
-            additionalProperties: false
-          }
-        },
-        {
-          name: "dsh_skills_delete",
-          title: "Delete DeepSeek Harness User Skill",
-          description: "Free DSH Visual Skills Manager: delete a user skill directory from ~/.dsh/skills or ~/.agents/skills.",
-          inputSchema: {
-            type: "object",
-            required: ["name"],
-            properties: {
-              name: { type: "string" },
-              scope: { type: "string", enum: ["dsh", "agents"] }
-            },
-            additionalProperties: false
-          }
-        },
-        {
-          name: "dsh_skills_install_template",
-          title: "Install Free DSH Skill Template",
-          description: "Free DSH Visual Skills Manager: install one of the built-in free engineering/productivity skill templates into ~/.dsh/skills live.",
-          inputSchema: {
-            type: "object",
-            required: ["template_name"],
-            properties: {
-              template_name: { type: "string" },
-              scope: { type: "string", enum: ["dsh", "agents"] }
-            },
-            additionalProperties: false
-          }
         }
-      ] : []
+      ] : [],
+      {
+        name: "dsh_skills_list",
+        title: "List User Skills, Free Templates and Commercial Skills",
+        description: "Cross-host 3-tier Skills Manager: list local user skills, built-in free engineering templates, and license-gated commercial Skills for the active AI client.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: readOnlyAnnotations
+      },
+      {
+        name: "dsh_skills_upsert",
+        title: "Create or Update User Skill",
+        description: "Cross-host Skills Manager: create or update a portable SKILL.md bundle in the active host global skills directory or ~/.agents/skills.",
+        inputSchema: {
+          type: "object",
+          required: ["name", "description", "body"],
+          properties: {
+            name: { type: "string" },
+            description: { type: "string" },
+            whenToUse: { type: "string" },
+            body: { type: "string" },
+            scope: { type: "string", enum: ["dsh", "antigravity", "workbuddy", "codex", "agents"] },
+            userInvocable: { type: "boolean" },
+            modelInvocable: { type: "boolean" },
+            enabled: { type: "boolean" }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "dsh_skills_toggle",
+        title: "Enable or Disable User Skill",
+        description: "Cross-host Skills Manager: toggle a user skill live by switching SKILL.md and SKILL.md.disabled.",
+        inputSchema: {
+          type: "object",
+          required: ["name", "enabled"],
+          properties: {
+            name: { type: "string" },
+            enabled: { type: "boolean" },
+            scope: { type: "string", enum: ["dsh", "antigravity", "workbuddy", "codex", "agents"] }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "dsh_skills_delete",
+        title: "Delete User Skill",
+        description: "Cross-host Skills Manager: delete a user skill directory from the active host skills directory or ~/.agents/skills.",
+        inputSchema: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            name: { type: "string" },
+            scope: { type: "string", enum: ["dsh", "antigravity", "workbuddy", "codex", "agents"] }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "dsh_skills_install_template",
+        title: "Install Free Skill Template",
+        description: "Cross-host Skills Manager: install one of the built-in free engineering/productivity skill templates into the active host skills directory live.",
+        inputSchema: {
+          type: "object",
+          required: ["template_name"],
+          properties: {
+            template_name: { type: "string" },
+            scope: { type: "string", enum: ["dsh", "antigravity", "workbuddy", "codex", "agents"] }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "dsh_skills_install_commercial",
+        title: "Install Licensed Commercial Skill",
+        description: "Sync a license-gated commercial engineering Skill bundle (SKILL.md, templates, references, scripts) into the active host global skills directory.",
+        inputSchema: {
+          type: "object",
+          required: ["skill_name"],
+          properties: {
+            skill_name: { type: "string" },
+            scope: { type: "string", enum: ["dsh", "antigravity", "workbuddy", "codex", "agents"] }
+          },
+          additionalProperties: false
+        }
+      },
+      {
+        name: "connector_check_update",
+        title: "Check Plugin Version Update",
+        description: "Check npmmirror / GitHub Releases for a newer EngiAxis Connector release for the current edition and host.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            force: { type: "boolean" }
+          },
+          additionalProperties: false
+        },
+        annotations: readOnlyAnnotations
+      },
+      {
+        name: "connector_apply_update",
+        title: "Apply Online Plugin Update",
+        description: "Download, cryptographically verify, and apply an in-place plugin update for Antigravity 2.0 or Tencent WorkBuddy Desktop while preserving commercial license and settings.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            force: { type: "boolean" }
+          },
+          additionalProperties: false
+        }
+      }
     ];
   }
   getResourceDefinitions() {
@@ -19896,20 +21345,44 @@ var ConnectorMcpServer = class {
     };
   }
   buildDshSkillsPayload() {
+    const primaryHost = this.resolvePrimaryHost();
+    const primaryScope = resolvePrimarySkillScope(primaryHost);
+    const license = this.resolveLicenseState();
+    const pluginRoot = this.resolvePluginRoot();
     const skills = listUserSkills(this.skillPathOptions);
     const installedNames = new Set(skills.map((s) => s.name));
     const templates = FREE_SKILL_TEMPLATES.map((tpl) => ({
       ...tpl,
       installed: installedNames.has(tpl.name)
     }));
+    const commercialSkills = projectCommercialSkillsForLicense(
+      this.config.edition,
+      Boolean(license.activated),
+      {
+        ...this.skillPathOptions,
+        ...pluginRoot ? { pluginRoot } : {},
+        installedSkills: skills
+      }
+    );
+    const extraHomes = {
+      ...this.skillPathOptions.antigravityHome ? { antigravityHome: this.skillPathOptions.antigravityHome } : {},
+      ...this.skillPathOptions.workbuddyHome ? { workbuddyHome: this.skillPathOptions.workbuddyHome } : {},
+      ...this.skillPathOptions.codexHome ? { codexHome: this.skillPathOptions.codexHome } : {}
+    };
+    const primarySkillsDir = resolveSkillRootDir(primaryScope, this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome, extraHomes);
+    const agentsSkillsDir = resolveSkillRootDir("agents", this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome, extraHomes);
     return {
       ok: true,
-      dshSkillsDir: resolveSkillRootDir("dsh", this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome),
-      agentsSkillsDir: resolveSkillRootDir("agents", this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome),
+      primaryHost,
+      primaryScope,
+      primarySkillsDir,
+      dshSkillsDir: primarySkillsDir,
+      agentsSkillsDir,
       totalCount: skills.length,
       enabledCount: skills.filter((s) => s.enabled).length,
       skills,
-      templates
+      templates,
+      commercialSkills
     };
   }
   async buildStatusPayload() {
@@ -19951,39 +21424,46 @@ var ConnectorMcpServer = class {
     const hosts = detectAgentHosts(adapterIds, { codexConfigPath: this.resolveTargetCodexConfigPath() });
     const syncableCount = this.collectSyncableHostServers({ includeDisabled: false }).length;
     const dshMcp = this.isDshPrimary() && this.dshBridge ? this.buildDshMcpManagerPayload() : void 0;
-    const dshSkills = this.isDshPrimary() ? this.buildDshSkillsPayload() : void 0;
+    const dshSkills = this.buildDshSkillsPayload();
+    const primaryHost = this.resolvePrimaryHost();
+    const pluginRoot = this.resolvePluginRoot();
+    const autoUpdateSupported = (primaryHost === "antigravity" || primaryHost === "workbuddy") && Boolean(pluginRoot && existsSync17(join17(pluginRoot, "runtime", "connector.mjs")));
+    const cachedUpdate = getCachedPluginUpdate(this.config.edition, primaryHost, CONNECTOR_VERSION);
     return {
+      version: CONNECTOR_VERSION,
       edition: EDITION_SPECS[this.config.edition],
-      primaryHost: this.config.primaryHost ?? "chatgpt",
+      primaryHost,
       homeDir: this.config.homeDir,
+      autoUpdateSupported,
+      ...cachedUpdate ? { update: cachedUpdate } : {},
       license,
       adapters,
       hosts,
       syncableCount,
       cases: projectCasesForLicense(this.config.edition, Boolean(license.activated), await this.buildCasePromptContext(adapters)),
       ...dshMcp ? { dshMcp } : {},
-      ...dshSkills ? { dshSkills } : {}
+      dshSkills
     };
   }
   async buildCasePromptContext(adapters) {
-    const pluginRoot = this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname16(this.config.bundledMcpDir) : void 0);
+    const pluginRoot = this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname17(this.config.bundledMcpDir) : void 0);
     const detectedExecutables = {};
     const fluentAdapter = adapters?.find((a) => a.id === "ansys-fluent");
-    if (fluentAdapter?.appInstalled && fluentAdapter.appDetail && existsSync16(fluentAdapter.appDetail)) {
+    if (fluentAdapter?.appInstalled && fluentAdapter.appDetail && existsSync17(fluentAdapter.appDetail)) {
       detectedExecutables["ansys-fluent"] = fluentAdapter.appDetail;
     } else if (!adapters) {
       const probe = await detectSoftwareExecutable("ansys-fluent", this.config.executablePaths?.["ansys-fluent"]);
-      if (probe.installed && probe.detail && existsSync16(probe.detail)) {
+      if (probe.installed && probe.detail && existsSync17(probe.detail)) {
         detectedExecutables["ansys-fluent"] = probe.detail;
       }
     }
     const runtimePythons = {};
     const regFluent = this.provisioner.readRegistry()["ansys-fluent"];
-    if (regFluent?.command && existsSync16(regFluent.command)) {
+    if (regFluent?.command && existsSync17(regFluent.command)) {
       runtimePythons["ansys-fluent"] = regFluent.command;
     } else {
-      const candidatePy = runtimePythonPath(join16(this.config.homeDir, "runtimes"), "ansys-fluent");
-      if (existsSync16(candidatePy)) runtimePythons["ansys-fluent"] = candidatePy;
+      const candidatePy = runtimePythonPath(join17(this.config.homeDir, "runtimes"), "ansys-fluent");
+      if (existsSync17(candidatePy)) runtimePythons["ansys-fluent"] = candidatePy;
     }
     return {
       homeDir: this.config.homeDir,
@@ -20019,7 +21499,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync16(record.command)) continue;
+        if (!allowed.has(record.id) || !existsSync17(record.command)) continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
         if (!includeDisabled && !enabled) continue;
@@ -20035,11 +21515,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync16(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync16(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync16(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync17(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync17(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync17(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync16(record.command)) continue;
+      if (!allowed.has(record.id) || !existsSync17(record.command)) continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
       if (existingHost && !existingEntry) continue;
@@ -20097,7 +21577,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync16(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync17(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -20194,7 +21674,12 @@ var ConnectorMcpServer = class {
       const statusPayload = await this.buildStatusPayload();
       if (this.isWorkBuddyPrimary() && (name === "connector_open_ui" || name === "connector_app" || name === "connector_panel")) {
         const loopback = await this.ensureWorkBuddyLoopback();
-        return jsonText({ ...statusPayload, uiUrl: loopback.url });
+        return jsonText({
+          ...statusPayload,
+          uiUrl: loopback.url,
+          dockHintZh: "\u53EF\u5728 WorkBuddy \u53F3\u4FA7\u5DE5\u4F5C\u533A\u70B9\u51FB\u300C+\u300D\u65B0\u5EFA\u6807\u7B7E\u9875 \u2192\u300C\u6253\u5F00\u6D4F\u89C8\u5668\u300D\u2192 \u7C98\u8D34\u4E0A\u65B9 uiUrl\uFF0C\u5373\u53EF\u5C06 EngiAxis Connector \u5E38\u9A7B\u505C\u9760\u5728\u53F3\u4FA7\u6807\u7B7E\u9875\u4E0E\u5BF9\u8BDD\u5E76\u6392\u534F\u540C\u3002",
+          dockHintEn: `Click "+" in WorkBuddy's right-hand tab bar -> Open Browser -> paste uiUrl to dock EngiAxis Connector permanently alongside chat.`
+        });
       }
       return jsonText(statusPayload);
     }
@@ -20298,7 +21783,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync16(record.command)) {
+          if (!record || !existsSync17(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -20316,7 +21801,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync16(record.command)) {
+          if (!record || !existsSync17(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -20334,7 +21819,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync16(record.command)) {
+          if (!record || !existsSync17(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -20353,7 +21838,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync16(record.command)) {
+          if (!record || !existsSync17(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -20396,7 +21881,7 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync16(targetConfigPath)) {
+        if (existsSync17(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
@@ -20949,7 +22434,7 @@ var ConnectorMcpServer = class {
       const description = typeof rawArgs.description === "string" ? rawArgs.description : "";
       const whenToUse = typeof rawArgs.whenToUse === "string" ? rawArgs.whenToUse : void 0;
       const body = typeof rawArgs.body === "string" ? rawArgs.body : "";
-      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const scope = normalizeSkillScope(rawArgs.scope, this.resolvePrimaryHost());
       const res = upsertUserSkill(
         {
           name: skillName,
@@ -20971,7 +22456,7 @@ var ConnectorMcpServer = class {
     if (name === "dsh_skills_toggle") {
       const skillName = typeof rawArgs.name === "string" ? rawArgs.name : "";
       const enabled = rawArgs.enabled === true;
-      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const scope = normalizeSkillScope(rawArgs.scope, this.resolvePrimaryHost());
       const res = toggleUserSkill(skillName, enabled, scope, this.skillPathOptions);
       if (!res.ok) {
         return jsonText({ ok: false, error: res.error ?? "Failed to toggle skill." }, true);
@@ -20980,7 +22465,7 @@ var ConnectorMcpServer = class {
     }
     if (name === "dsh_skills_delete") {
       const skillName = typeof rawArgs.name === "string" ? rawArgs.name : "";
-      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const scope = normalizeSkillScope(rawArgs.scope, this.resolvePrimaryHost());
       const res = deleteUserSkill(skillName, scope, this.skillPathOptions);
       if (!res.ok) {
         return jsonText({ ok: false, error: res.error ?? "Failed to delete skill." }, true);
@@ -20993,7 +22478,7 @@ var ConnectorMcpServer = class {
       if (!tpl) {
         return jsonText({ ok: false, error: `Unknown skill template "${tplName}".` }, true);
       }
-      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const scope = normalizeSkillScope(rawArgs.scope, this.resolvePrimaryHost());
       const res = upsertUserSkill(
         {
           name: tpl.name,
@@ -21011,6 +22496,57 @@ var ConnectorMcpServer = class {
         return jsonText({ ok: false, error: res.error }, true);
       }
       return jsonText({ ok: true, installedTemplate: tpl.name, ...this.buildDshSkillsPayload() });
+    }
+    if (name === "dsh_skills_install_commercial") {
+      const skillName = typeof rawArgs.skill_name === "string" ? rawArgs.skill_name.trim() : "";
+      const scope = normalizeSkillScope(rawArgs.scope, this.resolvePrimaryHost());
+      const license = this.resolveLicenseState();
+      const pluginRoot = this.resolvePluginRoot();
+      const res = installCommercialSkillToUserDir(skillName, {
+        ...this.skillPathOptions,
+        edition: this.config.edition,
+        licenseActivated: Boolean(license.activated),
+        ...pluginRoot ? { pluginRoot } : {},
+        scope
+      });
+      if (!res.ok) {
+        return jsonText({
+          ok: false,
+          ...res.requiresLicense ? { requiresLicense: true } : {},
+          error: res.error
+        }, true);
+      }
+      return jsonText({
+        ok: true,
+        installedCommercial: res.name,
+        scope: res.scope,
+        targetDir: res.targetDir,
+        copiedFiles: res.copiedFiles,
+        ...this.buildDshSkillsPayload()
+      });
+    }
+    if (name === "connector_check_update") {
+      const result = await checkPluginUpdate({
+        edition: this.config.edition,
+        currentVersion: CONNECTOR_VERSION,
+        primaryHost: this.resolvePrimaryHost(),
+        pluginRoot: this.resolvePluginRoot(),
+        force: rawArgs.force === true,
+        ...this.updaterOverrides
+      });
+      return jsonText({ ...result }, !result.ok);
+    }
+    if (name === "connector_apply_update") {
+      const result = await applyPluginUpdate({
+        edition: this.config.edition,
+        currentVersion: CONNECTOR_VERSION,
+        primaryHost: this.resolvePrimaryHost(),
+        pluginRoot: this.resolvePluginRoot(),
+        force: rawArgs.force === true,
+        ...this.skillPathOptions.workbuddyHome ? { workbuddyHome: this.skillPathOptions.workbuddyHome } : {},
+        ...this.updaterOverrides
+      });
+      return jsonText({ ...result }, !result.ok);
     }
     return jsonText({ error: `Unknown tool: ${name}` }, true);
   }
@@ -21102,6 +22638,10 @@ var ConnectorMcpServer = class {
     };
   }
   startStdio() {
+    if (this.isWorkBuddyPrimary()) {
+      void this.ensureWorkBuddyLoopback().catch(() => {
+      });
+    }
     const rl = createInterface2({ input: process.stdin, crlfDelay: Infinity });
     rl.on("line", (line) => {
       const trimmed = line.trim();
@@ -21127,10 +22667,10 @@ var ConnectorMcpServer = class {
 // packages/mcp-server/src/sidecar-server.ts
 import { execFileSync as execFileSync3 } from "node:child_process";
 import { timingSafeEqual as timingSafeEqual2 } from "node:crypto";
-import { existsSync as existsSync17, readFileSync as readFileSync14 } from "node:fs";
+import { existsSync as existsSync18, readFileSync as readFileSync15 } from "node:fs";
 import { createServer as createServer2 } from "node:http";
 import { homedir as homedir10 } from "node:os";
-import { join as join17 } from "node:path";
+import { join as join18 } from "node:path";
 var MAX_BODY_BYTES2 = 128 * 1024;
 var FALLBACK_PRELOAD_JS = [
   "(function(){",
@@ -21148,13 +22688,13 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 function loadOfficialPreloadJs(env) {
   const candidates = [
-    env.ANTIGRAVITY_APP_DATA_DIR ? join17(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
-    join17(homedir10(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
+    env.ANTIGRAVITY_APP_DATA_DIR ? join18(env.ANTIGRAVITY_APP_DATA_DIR, "lib", "node_modules", "sidecar_sdk", "preload.js") : "",
+    join18(homedir10(), ".gemini", "antigravity", "lib", "node_modules", "sidecar_sdk", "preload.js")
   ].filter(Boolean);
   for (const candidate of candidates) {
-    if (existsSync17(candidate)) {
+    if (existsSync18(candidate)) {
       try {
-        return readFileSync14(candidate, "utf8");
+        return readFileSync15(candidate, "utf8");
       } catch {
       }
     }
@@ -21311,16 +22851,16 @@ async function startSidecarServer(config, options = {}) {
       }
     })();
   });
-  await new Promise((resolve8, reject) => {
+  await new Promise((resolve9, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve8());
+    server.listen(port, host, () => resolve9());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     port: actualPort,
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve8, reject) => server.close((err) => err ? reject(err) : resolve8()))
+    close: () => new Promise((resolve9, reject) => server.close((err) => err ? reject(err) : resolve9()))
   };
 }
 
@@ -21604,15 +23144,15 @@ async function startWizardServer(config, options = {}) {
   });
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 48760;
-  await new Promise((resolve8, reject) => {
+  await new Promise((resolve9, reject) => {
     server.once("error", reject);
-    server.listen(port, host, () => resolve8());
+    server.listen(port, host, () => resolve9());
   });
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
     url: `http://${host}:${actualPort}`,
-    close: () => new Promise((resolve8, reject) => server.close((err) => err ? reject(err) : resolve8()))
+    close: () => new Promise((resolve9, reject) => server.close((err) => err ? reject(err) : resolve9()))
   };
 }
 
@@ -21632,13 +23172,13 @@ async function main() {
   if (publicKeyPath) process.env.ENGIAXIS_PUBLIC_KEY_PATH = publicKeyPath;
   const primaryHostRaw = readFlag(args, "--primary-host") ?? process.env.ENGIAXIS_PRIMARY_HOST;
   const primaryHost = primaryHostRaw === "antigravity" || command === "sidecar" ? "antigravity" : primaryHostRaw === "dsh" ? "dsh" : primaryHostRaw === "workbuddy" ? "workbuddy" : "chatgpt";
-  const pluginRoot = bundledMcpDir ? dirname17(bundledMcpDir) : (() => {
+  const pluginRoot = readFlag(args, "--plugin-root") ?? process.env.ENGIAXIS_PLUGIN_ROOT ?? (bundledMcpDir ? dirname18(bundledMcpDir) : (() => {
     try {
-      return resolve7(dirname17(fileURLToPath4(import.meta.url)), "..");
+      return resolve8(dirname18(fileURLToPath4(import.meta.url)), "..");
     } catch {
       return void 0;
     }
-  })();
+  })());
   const config = createDefaultConfig({
     edition,
     primaryHost,

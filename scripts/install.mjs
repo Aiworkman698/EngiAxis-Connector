@@ -9,7 +9,7 @@ const PLUGIN_ID = "engiaxis-connector-suite";
 const EDITION = "suite";
 const EDITION_SKU = "EA-CONN-SUITE";
 const EDITION_NAME_ZH = "EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA）";
-const EXPECTED_VERSION = "1.4.3";
+const EXPECTED_VERSION = "1.5.0";
 const PACKAGE_ITEMS = ['assets', 'bundled-mcp', 'docs', 'rules', 'runtime', 'scripts', 'sidecars', 'skills', 'package.json', 'plugin.json', 'mcp_config.json', 'README.md', 'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh'];
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -129,6 +129,7 @@ function buildConcreteMcpConfig(installedDir) {
   const env = {
     ...runtime.extraEnv,
     ENGIAXIS_PRIMARY_HOST: 'antigravity',
+    ENGIAXIS_PLUGIN_ROOT: installedDir,
     ENGIAXIS_BUNDLED_MCP_DIR: bundledDir,
     ENGIAXIS_PUBLIC_KEY_PATH: pubKeyPath,
   };

@@ -15,6 +15,7 @@
       "defer_loading": false,
       "env": {
         "ENGIAXIS_PRIMARY_HOST": "workbuddy",
+        "ENGIAXIS_PLUGIN_ROOT": "${CODEBUDDY_PLUGIN_ROOT}",
         "ENGIAXIS_BUNDLED_MCP_DIR": "${CODEBUDDY_PLUGIN_ROOT}/bundled-mcp",
         "ENGIAXIS_PUBLIC_KEY_PATH": "${CODEBUDDY_PLUGIN_ROOT}/runtime/public-key.pem",
         "ENGIAXIS_LICENSE_KEY": "${ENGIAXIS_LICENSE_KEY}"

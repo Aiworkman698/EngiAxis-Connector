@@ -45,6 +45,7 @@ root.mcpServers[name] = {
   cwd,
   env: {
     ENGIAXIS_PRIMARY_HOST: 'workbuddy',
+    ENGIAXIS_PLUGIN_ROOT: cwd,
     ENGIAXIS_BUNDLED_MCP_DIR: bundled,
     ENGIAXIS_PUBLIC_KEY_PATH: pubKey
   }

@@ -11,6 +11,7 @@ const actUrlPath = resolve(pluginRoot, 'runtime', 'activation-url.txt');
 
 process.env.ENGIAXIS_EDITION = process.env.ENGIAXIS_EDITION || 'suite';
 process.env.ENGIAXIS_PRIMARY_HOST = process.env.ENGIAXIS_PRIMARY_HOST || 'antigravity';
+process.env.ENGIAXIS_PLUGIN_ROOT = process.env.ENGIAXIS_PLUGIN_ROOT || pluginRoot;
 process.env.ENGIAXIS_BUNDLED_MCP_DIR = process.env.ENGIAXIS_BUNDLED_MCP_DIR || bundledDir;
 process.env.ENGIAXIS_PUBLIC_KEY_PATH = process.env.ENGIAXIS_PUBLIC_KEY_PATH || pubKeyPath;
 if (!process.env.ENGIAXIS_ACTIVATION_URL && existsSync(actUrlPath)) {
