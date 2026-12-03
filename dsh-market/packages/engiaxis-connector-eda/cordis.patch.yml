@@ -1,7 +1,0 @@
-# EngiAxis Connector — EDA Edition — DeepSeek Harness external dual-face bundle
-# Install with: dsh plugin --profile web add <path-or-git-url>
-- insert:
-    - id: engiaxis-connector-eda
-      name: 'engiaxis-connector-eda'
-      config:
-        edition: eda

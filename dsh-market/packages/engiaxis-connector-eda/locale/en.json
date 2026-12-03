@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "EngiAxis Connector — EDA Edition",
-    "description": "Connect Keysight ADS and planned EDA tools (EasyEDA Pro / JLC EDA, KiCad, Altium Designer) to AI desktop clients.",
-    "detail": "docs/DETAIL.md"
-  }
-}

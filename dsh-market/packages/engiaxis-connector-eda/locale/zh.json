@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "EngiAxis 工程连接器 · EDA 版",
-    "description": "覆盖 Keysight ADS 及规划中的嘉立创EDA（EasyEDA Pro）、KiCad、Altium Designer 等 4 款 EDA 电路软件。",
-    "detail": "docs/DETAIL.zh.md"
-  }
-}

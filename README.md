@@ -16,23 +16,17 @@ Version: **v1.4.0** | Unified 4-Platform Plugin Distribution Repository
 
 ## 2. DeepSeek Harness (`dsh`)
 
-> **免费免激活工具套件**：DSH 版内置 **通用 MCP 管理 + 18 款精选 MCP 一键商店 + 跨客户端 MCP 一键搬家 + 可视化 Skills 技能管理与免费模板库**；四端均免费提供 **运行环境一键体检中心（含残留代理检测与国内镜像一键加速）**。
+> **免费工具套件 + 付费零环境引擎**：DSH 版内置 **高密度通用 MCP 控制台 + 跨客户端 MCP 一键搬家/反向同步 + 双视图（分栏 / Bento 看板）Skills 技能管理与 6 套免费工程模板**；四端免费提供 **运行环境一键体检中心（死代理检测与国内镜像加速）**，激活付费版后支持 **零环境独立安装 Python 3.12 / uv / Node 22**（免管理员、免改 PATH）。
 
-### 方式 A：通过 npm 包名安装（推荐，免卸载一键在线更新，支持中国大陆镜像源）
+### 方式 A：通过 npm 包名安装（推荐，支持中国大陆镜像源与原生一键在线更新）
 1. 打开 **DeepSeek Harness** → 左侧 **插件** → 点击右上角 **+ 添加插件**。
-2. 在上方主输入框输入包名即可安装（国内可选「中国大陆镜像源」加速），后续有新版本时插件列表自动提示一键 **更新**：
+2. 在上方主输入框输入包名即可安装（国内可选「中国大陆镜像源」加速，自动同步 `npmmirror`），后续发新版时插件列表自动提示一键 **更新**：
    - 全能版（Suite）：`engiaxis-connector-suite`
    - CAD 专版：`engiaxis-connector-cad`
    - CAE 专版：`engiaxis-connector-cae`
    - EDA 专版：`engiaxis-connector-eda`
 
-### 方式 B：添加自定义插件市场（4 个版本带图标浏览 + 一键原地更新，免卸载）
-1. 在 **插件 → 实验性插件** 下打开 **自定义插件索引**。
-2. 切到 **发现** 标签 → 点击 **添加索引源** → 填入：
-   `https://cai-aa.github.io/EngiAxis-Connector/dsh-market/index.json`
-3. 选择对应版本点击 **安装**；以后发新版直接点 **更新** 即可原地升级。
-
-### 方式 C：直接粘贴 GitHub 仓库地址 / CLI 安装
+### 方式 B：直接粘贴 GitHub 仓库地址 / CLI 安装
 ```bash
 # 桌面版 (Desktop)
 dsh plugin --profile desktop add https://github.com/Cai-aa/EngiAxis-Connector

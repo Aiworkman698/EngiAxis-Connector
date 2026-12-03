@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "EngiAxis Connector — CAE Edition",
-    "description": "Connect Abaqus, Ansys (Workbench / Fluent / AEDT), COMSOL, CST, ANSA, HyperWorks, Adams, CalculiX, and planned CAE solvers (STAR-CCM+, FloTHERM, FLAC3D).",
-    "detail": "docs/DETAIL.md"
-  }
-}
