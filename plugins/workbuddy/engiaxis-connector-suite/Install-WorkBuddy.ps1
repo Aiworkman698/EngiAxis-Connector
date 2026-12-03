@@ -21,12 +21,12 @@ if ($LicenseKey) {
 
 if ($WorkBuddyHome) {
   $TargetDir = $WorkBuddyHome
-} elseif (Test-Path (Join-Path $env:USERPROFILE ".workbuddy")) {
-  $TargetDir = Join-Path $env:USERPROFILE ".workbuddy"
 } elseif (Test-Path (Join-Path $env:USERPROFILE ".workbuddy-ai")) {
   $TargetDir = Join-Path $env:USERPROFILE ".workbuddy-ai"
-} else {
+} elseif (Test-Path (Join-Path $env:USERPROFILE ".workbuddy")) {
   $TargetDir = Join-Path $env:USERPROFILE ".workbuddy"
+} else {
+  $TargetDir = Join-Path $env:USERPROFILE ".workbuddy-ai"
 }
 New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 $McpJsonPath = Join-Path $TargetDir "mcp.json"

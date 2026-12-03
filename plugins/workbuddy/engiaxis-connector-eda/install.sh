@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET_DIR="${WORKBUDDY_HOME:-$HOME/.workbuddy}"
+if [[ -n "${WORKBUDDY_HOME:-}" ]]; then TARGET_DIR="$WORKBUDDY_HOME"; elif [[ -d "$HOME/.workbuddy-ai" ]]; then TARGET_DIR="$HOME/.workbuddy-ai"; else TARGET_DIR="$HOME/.workbuddy"; fi
 mkdir -p "$TARGET_DIR"
 MCP_JSON="$TARGET_DIR/mcp.json"
 

@@ -9,10 +9,10 @@ param(
 $ErrorActionPreference = "Stop"
 if ($WorkBuddyHome) {
   $TargetDir = $WorkBuddyHome
-} elseif (Test-Path (Join-Path $env:USERPROFILE ".workbuddy")) {
-  $TargetDir = Join-Path $env:USERPROFILE ".workbuddy"
-} else {
+} elseif (Test-Path (Join-Path $env:USERPROFILE ".workbuddy-ai")) {
   $TargetDir = Join-Path $env:USERPROFILE ".workbuddy-ai"
+} else {
+  $TargetDir = Join-Path $env:USERPROFILE ".workbuddy"
 }
 $McpJsonPath = Join-Path $TargetDir "mcp.json"
 if (Test-Path -LiteralPath $McpJsonPath) {
