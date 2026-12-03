@@ -1,6 +1,6 @@
 # EngiAxis Connector — CAE Edition — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · CAE 版 · `engiaxis-connector-cae` · `v1.3.2` · SKU `EA-CONN-CAE`
+EngiAxis 工程连接器 · CAE 版 · `engiaxis-connector-cae` · `v1.4.0` · SKU `EA-CONN-CAE`
 
 ## Install into DeepSeek Harness / 安装方式
 

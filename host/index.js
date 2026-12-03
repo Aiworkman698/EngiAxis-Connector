@@ -1,6 +1,6 @@
 // packages/dsh-host/src/index.ts
-import { existsSync as existsSync16, readFileSync as readFileSync14 } from "node:fs";
-import { dirname as dirname14, join as join15, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync17, readFileSync as readFileSync15 } from "node:fs";
+import { dirname as dirname15, join as join16, resolve as resolve6 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/core/dist/editions.js
@@ -1944,12 +1944,12 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
 }
 function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve6) => {
+  return new Promise((resolve7) => {
     const socket = createConnection({ host, port });
     const done = (ok) => {
       socket.removeAllListeners();
       socket.destroy();
-      resolve6(ok);
+      resolve7(ok);
     };
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => done(true));
@@ -1960,8 +1960,8 @@ function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
 
 // packages/core/dist/archive.js
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname as dirname2, resolve } from "node:path";
-import { createGunzip } from "node:zlib";
+import { dirname as dirname2, relative, resolve } from "node:path";
+import { createGunzip, inflateRawSync } from "node:zlib";
 var TAR_BLOCK_BYTES = 512;
 function readTarString(block, start, length) {
   let end = start;
@@ -2264,6 +2264,255 @@ async function extractTarGzStreamSubpath(compressedStream, subpath, destinationD
     }
     rawReader.releaseLock();
   }
+}
+async function extractTarGzStream(compressedStream, destinationDir, options) {
+  const strip = Math.max(0, options.stripComponents ?? 0);
+  const destRoot = resolve(destinationDir);
+  const rawReader = compressedStream.getReader();
+  const gunzip = createGunzip();
+  const decompressedQueue = [];
+  gunzip.on("data", (chunk) => {
+    decompressedQueue.push(chunk);
+  });
+  const pumpGunzip = (chunk) => new Promise((resolvePump, rejectPump) => {
+    const onError = (err) => {
+      rejectPump(err);
+    };
+    gunzip.once("error", onError);
+    const done = () => {
+      gunzip.off("error", onError);
+      resolvePump();
+    };
+    if (chunk === null)
+      gunzip.end(done);
+    else
+      gunzip.write(chunk, done);
+  });
+  let compressedBytes = 0;
+  let decompressedBytes = 0;
+  let buffer = Buffer.alloc(0);
+  let skipBytes = 0;
+  let nextPaxPath;
+  let nextGnuLongName;
+  let pending;
+  let written = 0;
+  let finishedEarly = false;
+  const processDecompressedQueue = async () => {
+    while (!finishedEarly) {
+      const nextChunk = decompressedQueue.shift();
+      if (nextChunk === void 0)
+        break;
+      decompressedBytes += nextChunk.byteLength;
+      if (decompressedBytes > options.maxExtractedBytes) {
+        finishedEarly = true;
+        throw new Error(`Archive uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
+      }
+      let incoming = nextChunk;
+      if (skipBytes > 0) {
+        const drop = Math.min(skipBytes, incoming.byteLength);
+        skipBytes -= drop;
+        if (drop === incoming.byteLength)
+          continue;
+        incoming = incoming.subarray(drop);
+      }
+      buffer = buffer.length === 0 ? Buffer.from(incoming) : Buffer.concat([buffer, incoming]);
+      const skipPayload = (paddedSize) => {
+        const drop = Math.min(paddedSize, buffer.length);
+        buffer = buffer.subarray(drop);
+        skipBytes = paddedSize - drop;
+      };
+      for (; ; ) {
+        if (skipBytes > 0)
+          break;
+        if (pending !== void 0) {
+          if (buffer.length < pending.paddedSize)
+            break;
+          const payload = buffer.subarray(0, pending.size);
+          buffer = buffer.subarray(pending.paddedSize);
+          const current = pending;
+          pending = void 0;
+          if (current.kind === "pax") {
+            nextPaxPath = parsePaxPath(payload);
+          } else if (current.kind === "gnu-longname") {
+            let end = payload.length;
+            while (end > 0 && payload[end - 1] === 0)
+              end -= 1;
+            nextGnuLongName = Buffer.from(payload.subarray(0, end)).toString("utf8");
+          } else {
+            await mkdir(dirname2(current.targetPath), { recursive: true });
+            await writeFile(current.targetPath, payload);
+            written += 1;
+          }
+          continue;
+        }
+        if (buffer.length < TAR_BLOCK_BYTES)
+          break;
+        const header = buffer.subarray(0, TAR_BLOCK_BYTES);
+        buffer = buffer.subarray(TAR_BLOCK_BYTES);
+        if (isZeroBlock(header)) {
+          finishedEarly = true;
+          break;
+        }
+        const sizeText = readTarString(header, 124, 12).trim();
+        const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
+        if (!Number.isFinite(size) || size < 0) {
+          throw new Error("Archive entry size is invalid or truncated.");
+        }
+        const paddedSize = Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
+        const typeFlag = header.readUInt8(156);
+        if (typeFlag === 120) {
+          pending = { kind: "pax", size, paddedSize };
+          continue;
+        }
+        if (typeFlag === 76) {
+          pending = { kind: "gnu-longname", size, paddedSize };
+          continue;
+        }
+        if (typeFlag === 103) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const prefix = readTarString(header, 345, 155);
+        const headerName = readTarString(header, 0, 100);
+        const rawEntryPath = (nextPaxPath ?? nextGnuLongName ?? (prefix === "" ? headerName : `${prefix}/${headerName}`)).replace(/\\/gu, "/").replace(/^\.\/+/u, "");
+        nextPaxPath = void 0;
+        nextGnuLongName = void 0;
+        if (typeFlag !== 0 && typeFlag !== 48) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const parts = rawEntryPath.split("/").filter(Boolean);
+        if (parts.length <= strip) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const innerParts = parts.slice(strip);
+        if (innerParts.some((segment) => segment === "." || segment === ".." || segment.includes(":"))) {
+          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
+        }
+        const targetPath = resolve(destRoot, ...innerParts);
+        const rel = relative(destRoot, targetPath);
+        if (!rel || rel.startsWith("..") || rel.includes(":")) {
+          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
+        }
+        pending = { kind: "file", targetPath, size, paddedSize };
+      }
+    }
+  };
+  let upstreamEnded = false;
+  try {
+    while (!finishedEarly) {
+      options.signal?.throwIfAborted();
+      const next = await rawReader.read();
+      if (next.done) {
+        upstreamEnded = true;
+        await pumpGunzip(null);
+        await processDecompressedQueue();
+        break;
+      }
+      compressedBytes += next.value.byteLength;
+      if (compressedBytes > options.maxCompressedBytes) {
+        throw new Error(`Archive download exceeded ${String(options.maxCompressedBytes)} bytes.`);
+      }
+      await pumpGunzip(next.value);
+      await processDecompressedQueue();
+    }
+    if (pending !== void 0 || skipBytes > 0) {
+      throw new Error("Archive entry size is invalid or truncated.");
+    }
+    return written;
+  } finally {
+    gunzip.destroy();
+    if (!upstreamEnded) {
+      await rawReader.cancel();
+    }
+    rawReader.releaseLock();
+  }
+}
+async function extractZipBuffer(zipBuffer, destinationDir, options) {
+  const strip = Math.max(0, options.stripComponents ?? 0);
+  const destRoot = resolve(destinationDir);
+  const minEocdOffset = Math.max(0, zipBuffer.length - 65557);
+  let eocdOffset = -1;
+  for (let i = zipBuffer.length - 22; i >= minEocdOffset; i -= 1) {
+    if (zipBuffer.readUInt32LE(i) === 101010256) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error("Invalid ZIP archive: End of Central Directory record not found.");
+  }
+  const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+  const cdSize = zipBuffer.readUInt32LE(eocdOffset + 12);
+  const cdOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+  if (cdOffset + cdSize > zipBuffer.length) {
+    throw new Error("Invalid ZIP archive: Central Directory extends past end of file.");
+  }
+  let cursor = cdOffset;
+  let extractedBytes = 0;
+  let written = 0;
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (cursor + 46 > zipBuffer.length || zipBuffer.readUInt32LE(cursor) !== 33639248) {
+      throw new Error("Invalid ZIP archive: corrupt Central Directory entry.");
+    }
+    const compressionMethod = zipBuffer.readUInt16LE(cursor + 10);
+    const compressedSize = zipBuffer.readUInt32LE(cursor + 20);
+    const uncompressedSize = zipBuffer.readUInt32LE(cursor + 24);
+    const fileNameLen = zipBuffer.readUInt16LE(cursor + 28);
+    const extraLen = zipBuffer.readUInt16LE(cursor + 30);
+    const commentLen = zipBuffer.readUInt16LE(cursor + 32);
+    const localHeaderOffset = zipBuffer.readUInt32LE(cursor + 42);
+    const rawName = zipBuffer.subarray(cursor + 46, cursor + 46 + fileNameLen).toString("utf8").replace(/\\/gu, "/");
+    cursor += 46 + fileNameLen + extraLen + commentLen;
+    if (rawName.endsWith("/"))
+      continue;
+    let mappedRelative;
+    if (options.mapEntryPath) {
+      mappedRelative = options.mapEntryPath(rawName);
+    } else {
+      const parts = rawName.split("/").filter(Boolean);
+      mappedRelative = parts.length > strip ? parts.slice(strip).join("/") : null;
+    }
+    if (!mappedRelative)
+      continue;
+    const cleanParts = mappedRelative.replace(/\\/gu, "/").split("/").filter(Boolean);
+    if (cleanParts.length === 0 || cleanParts.some((seg) => seg === "." || seg === ".." || seg.includes(":"))) {
+      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
+    }
+    const targetPath = resolve(destRoot, ...cleanParts);
+    const rel = relative(destRoot, targetPath);
+    if (!rel || rel.startsWith("..") || rel.includes(":")) {
+      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
+    }
+    extractedBytes += uncompressedSize;
+    if (extractedBytes > options.maxExtractedBytes) {
+      throw new Error(`ZIP uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
+    }
+    if (localHeaderOffset + 30 > zipBuffer.length || zipBuffer.readUInt32LE(localHeaderOffset) !== 67324752) {
+      throw new Error(`Invalid ZIP local file header for ${rawName}.`);
+    }
+    const localNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zipBuffer.length) {
+      throw new Error(`ZIP entry data truncated for ${rawName}.`);
+    }
+    const compressedData = zipBuffer.subarray(dataStart, dataEnd);
+    let fileBytes;
+    if (compressionMethod === 0) {
+      fileBytes = compressedData;
+    } else if (compressionMethod === 8) {
+      fileBytes = inflateRawSync(compressedData);
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${String(compressionMethod)} for ${rawName}.`);
+    }
+    await mkdir(dirname2(targetPath), { recursive: true });
+    await writeFile(targetPath, fileBytes);
+    written += 1;
+  }
+  return written;
 }
 var FASTMCP_V1_IMPORT = /\bmcp\.server\.fastmcp\b/;
 var MCP_REQUIREMENT_PREFIX = /^mcp(?:\[[^\]]*\])?(?:$|[\s<>=!~])/i;
@@ -2743,7 +2992,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     reqHeaders["content-length"] = String(bodyBuf.byteLength);
   }
   if (target.protocol === "http:") {
-    return new Promise((resolve6, reject) => {
+    return new Promise((resolve7, reject) => {
       const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
       const headers = {
         ...reqHeaders,
@@ -2762,7 +3011,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () => {
           const status = res.statusCode ?? 0;
-          resolve6({
+          resolve7({
             ok: status >= 200 && status < 300,
             status,
             text: Buffer.concat(chunks).toString("utf8"),
@@ -2779,7 +3028,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     });
   }
   const targetPort = target.port ? Number(target.port) : 443;
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     let settled = false;
     const done = (err, res) => {
       if (settled)
@@ -2789,7 +3038,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
       if (err)
         reject(err);
       else
-        resolve6(res);
+        resolve7(res);
     };
     const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
     const connectReq = connectReqFn({
@@ -2897,7 +3146,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
     "}",
     "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
   ].join("\n");
-  return new Promise((resolve6, reject) => {
+  return new Promise((resolve7, reject) => {
     execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
       encoding: "utf8",
       timeout: timeoutMs + 5e3,
@@ -2923,7 +3172,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
           throw new Error("Empty WinINet response");
         const parsed = JSON.parse(line);
         const status = Number(parsed.status) || 0;
-        resolve6({
+        resolve7({
           ok: status >= 200 && status < 300,
           status,
           text: typeof parsed.text === "string" ? parsed.text : "",
@@ -3256,8 +3505,8 @@ async function withMcpSession(launch, timeoutMs, action, signal) {
   };
   const rpc = (method, params) => {
     const id = nextId++;
-    return new Promise((resolve6, reject) => {
-      pending.set(id, { resolve: resolve6, reject });
+    return new Promise((resolve7, reject) => {
+      pending.set(id, { resolve: resolve7, reject });
       try {
         sendMessage({ jsonrpc: "2.0", id, method, ...params ? { params } : {} });
       } catch (err) {
@@ -3358,10 +3607,10 @@ async function callMcpStdioTool(launch, toolName, args, options = {}) {
 // packages/core/dist/provisioner.js
 import { randomBytes } from "node:crypto";
 import { spawn as spawn3 } from "node:child_process";
-import { existsSync as existsSync11, mkdirSync as mkdirSync8, readdirSync as readdirSync4, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
-import { cp, mkdir as mkdir2, readdir, readFile, rename, rm } from "node:fs/promises";
-import { homedir as homedir6 } from "node:os";
-import { dirname as dirname12, isAbsolute as isAbsolute4, join as join11 } from "node:path";
+import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync5, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { cp, mkdir as mkdir3, readdir, readFile, rename as rename2, rm as rm2 } from "node:fs/promises";
+import { homedir as homedir7 } from "node:os";
+import { dirname as dirname13, isAbsolute as isAbsolute4, join as join12 } from "node:path";
 
 // packages/core/dist/bridges/creoson.js
 import { execFile as execFile3, spawn as spawn2 } from "node:child_process";
@@ -6144,12 +6393,955 @@ function detectAgentHosts(allowedAdapters, options = {}) {
   });
 }
 
+// packages/core/dist/managed-runtime.js
+import { createHash as createHash2 } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { chmodSync as chmodSync2, existsSync as existsSync11, mkdirSync as mkdirSync8, readdirSync as readdirSync4, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
+import { mkdir as mkdir2, rename, rm } from "node:fs/promises";
+import { createConnection as createConnection3 } from "node:net";
+import { homedir as homedir6 } from "node:os";
+import { dirname as dirname12, join as join11, resolve as resolve4 } from "node:path";
+var MANAGED_PYTHON_MINOR_LINE = "3.12";
+var MANAGED_NODE_MAJOR_LINE = 22;
+var CHINA_PYPI_SIMPLE_URL = "https://pypi.tuna.tsinghua.edu.cn/simple";
+var CHINA_NPM_REGISTRY_URL = "https://registry.npmmirror.com/";
+var UV_SIMPLE_MIRRORS = [
+  "https://mirrors.aliyun.com/pypi/simple/uv/",
+  "https://pypi.tuna.tsinghua.edu.cn/simple/uv/",
+  "https://pypi.org/simple/uv/"
+];
+var PBS_MIRROR_BASE = "https://registry.npmmirror.com/-/binary/python-build-standalone/";
+var NODE_MIRROR_BASE = "https://registry.npmmirror.com/-/binary/node/";
+function resolveManagedToolsRoot(homeDir) {
+  return join11(homeDir, "tools");
+}
+function resolveManagedUvDir(homeDir) {
+  return join11(resolveManagedToolsRoot(homeDir), "uv");
+}
+function resolveManagedUvExe(homeDir, platform2 = process.platform) {
+  return join11(resolveManagedUvDir(homeDir), platform2 === "win32" ? "uv.exe" : "uv");
+}
+function resolveManagedUvxExe(homeDir, platform2 = process.platform) {
+  return join11(resolveManagedUvDir(homeDir), platform2 === "win32" ? "uvx.exe" : "uvx");
+}
+function resolveManagedPythonDir(homeDir) {
+  return join11(resolveManagedToolsRoot(homeDir), "python");
+}
+function resolveManagedPythonExe(homeDir, platform2 = process.platform) {
+  const dir = resolveManagedPythonDir(homeDir);
+  return platform2 === "win32" ? join11(dir, "python.exe") : join11(dir, "bin", "python3");
+}
+function resolveManagedNodeDir(homeDir) {
+  return join11(resolveManagedToolsRoot(homeDir), "node");
+}
+function resolveManagedNodeExe(homeDir, platform2 = process.platform) {
+  const dir = resolveManagedNodeDir(homeDir);
+  return platform2 === "win32" ? join11(dir, "node.exe") : join11(dir, "bin", "node");
+}
+function resolveManagedNpmCmd(homeDir, platform2 = process.platform) {
+  const dir = resolveManagedNodeDir(homeDir);
+  return platform2 === "win32" ? join11(dir, "npm.cmd") : join11(dir, "bin", "npm");
+}
+function resolveManagedNpxCmd(homeDir, platform2 = process.platform) {
+  const dir = resolveManagedNodeDir(homeDir);
+  return platform2 === "win32" ? join11(dir, "npx.cmd") : join11(dir, "bin", "npx");
+}
+function isWindowsStorePythonStub(exePath) {
+  return /[\\/]microsoft[\\/]windowsapps[\\/]/iu.test(exePath);
+}
+function firstLine(text) {
+  return text.split(/\r?\n/u).map((s) => s.trim()).find(Boolean) ?? "";
+}
+function probePythonCandidate(command, argsPrefix = [], minMinor = 10) {
+  if (isWindowsStorePythonStub(command))
+    return { ok: false };
+  try {
+    const res = spawnSync(command, [
+      ...argsPrefix,
+      "-c",
+      'import sys; print(sys.executable); print(f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")'
+    ], {
+      encoding: "utf8",
+      timeout: 4500,
+      windowsHide: true
+    });
+    if (res.status !== 0)
+      return { ok: false };
+    const lines = (res.stdout ?? "").split(/\r?\n/u).map((s) => s.trim()).filter(Boolean);
+    const executable = lines[0] ?? "";
+    const version = lines[1] ?? "";
+    if (!executable || !version || isWindowsStorePythonStub(executable))
+      return { ok: false };
+    const m = /^(\d+)\.(\d+)\.(\d+)/u.exec(version);
+    if (!m)
+      return { ok: false };
+    const major = Number.parseInt(m[1], 10);
+    const minor = Number.parseInt(m[2], 10);
+    if (major < 3 || major === 3 && minor < minMinor)
+      return { ok: false };
+    return { ok: true, executable, version, major, minor };
+  } catch {
+    return { ok: false };
+  }
+}
+function collectWindowsNonPathPythonCandidates() {
+  if (process.platform !== "win32")
+    return [];
+  const candidates = /* @__PURE__ */ new Set();
+  const addIfExists = (p) => {
+    if (!p)
+      return;
+    const trimmed = p.trim().replace(/^"+|"+$/gu, "");
+    if (!trimmed || isWindowsStorePythonStub(trimmed))
+      return;
+    if (existsSync11(trimmed))
+      candidates.add(trimmed);
+  };
+  for (const rootKey of ["HKCU\\Software\\Python\\PythonCore", "HKLM\\Software\\Python\\PythonCore"]) {
+    try {
+      const reg = spawnSync("reg.exe", ["query", rootKey, "/s", "/v", "ExecutablePath"], {
+        encoding: "utf8",
+        timeout: 2500,
+        windowsHide: true
+      });
+      if (reg.status === 0 && reg.stdout) {
+        for (const line of reg.stdout.split(/\r?\n/u)) {
+          const m = /ExecutablePath\s+REG_SZ\s+(.+)/iu.exec(line);
+          if (m?.[1])
+            addIfExists(m[1]);
+        }
+      }
+      const regDir = spawnSync("reg.exe", ["query", rootKey, "/s", "/ve"], {
+        encoding: "utf8",
+        timeout: 2500,
+        windowsHide: true
+      });
+      if (regDir.status === 0 && regDir.stdout) {
+        for (const line of regDir.stdout.split(/\r?\n/u)) {
+          if (!/InstallPath/iu.test(line) && !/REG_SZ/iu.test(line))
+            continue;
+          const m = /REG_SZ\s+([A-Za-z]:\\.+)/iu.exec(line);
+          if (m?.[1])
+            addIfExists(join11(m[1].trim(), "python.exe"));
+        }
+      }
+    } catch {
+    }
+  }
+  const localAppData = process.env.LOCALAPPDATA?.trim() || join11(homedir6(), "AppData", "Local");
+  const programFiles = process.env.ProgramFiles?.trim() || "C:\\Program Files";
+  const userProfile = homedir6();
+  const scanPythonFolders = (parentDir, prefixPattern) => {
+    if (!existsSync11(parentDir))
+      return;
+    try {
+      for (const entry of readdirSync4(parentDir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !prefixPattern.test(entry.name))
+          continue;
+        addIfExists(join11(parentDir, entry.name, "python.exe"));
+      }
+    } catch {
+    }
+  };
+  scanPythonFolders(join11(localAppData, "Programs", "Python"), /^Python3\d+$/iu);
+  scanPythonFolders(join11(localAppData, "uv", "python"), /^cpython-3\./iu);
+  scanPythonFolders("C:\\", /^Python3\d+$/iu);
+  scanPythonFolders(programFiles, /^Python3\d+$/iu);
+  for (const condaRoot of [
+    join11(userProfile, "miniconda3"),
+    join11(userProfile, "anaconda3"),
+    join11(userProfile, "Miniconda3"),
+    join11(userProfile, "Anaconda3"),
+    join11(localAppData, "miniconda3"),
+    join11(localAppData, "anaconda3"),
+    "C:\\ProgramData\\miniconda3",
+    "C:\\ProgramData\\anaconda3"
+  ]) {
+    addIfExists(join11(condaRoot, "python.exe"));
+  }
+  return [...candidates];
+}
+function discoverPythonInterpreter(options = {}) {
+  const minMinor = options.minMinor ?? 10;
+  if (options.homeDir) {
+    const managedExe = resolveManagedPythonExe(options.homeDir);
+    if (existsSync11(managedExe)) {
+      const probed = probePythonCandidate(managedExe, [], minMinor);
+      if (probed.ok && probed.executable && probed.version && probed.major !== void 0 && probed.minor !== void 0) {
+        return {
+          command: managedExe,
+          argsPrefix: [],
+          executable: probed.executable,
+          version: probed.version,
+          major: probed.major,
+          minor: probed.minor,
+          source: "managed"
+        };
+      }
+    }
+  }
+  const pathCandidates = options.candidates ?? ["python", "py", "python3"];
+  for (const cand of pathCandidates) {
+    const argsPrefix = cand === "py" ? ["-3"] : [];
+    const probed = probePythonCandidate(cand, argsPrefix, minMinor);
+    if (probed.ok && probed.executable && probed.version && probed.major !== void 0 && probed.minor !== void 0) {
+      return {
+        command: cand,
+        argsPrefix,
+        executable: probed.executable,
+        version: probed.version,
+        major: probed.major,
+        minor: probed.minor,
+        source: "path"
+      };
+    }
+  }
+  const foundNonPath = [];
+  for (const exe of collectWindowsNonPathPythonCandidates()) {
+    const probed = probePythonCandidate(exe, [], minMinor);
+    if (probed.ok && probed.executable && probed.version && probed.major !== void 0 && probed.minor !== void 0) {
+      foundNonPath.push({
+        command: exe,
+        argsPrefix: [],
+        executable: probed.executable,
+        version: probed.version,
+        major: probed.major,
+        minor: probed.minor,
+        source: "windows-scan"
+      });
+    }
+  }
+  if (foundNonPath.length > 0) {
+    foundNonPath.sort((a, b) => compareSemver(b.version, a.version));
+    return foundNonPath[0] ?? null;
+  }
+  return null;
+}
+function probeSimpleVersion(command, args = ["--version"]) {
+  try {
+    const res = spawnSync(command, [...args], {
+      encoding: "utf8",
+      timeout: 3500,
+      windowsHide: true,
+      shell: process.platform === "win32" && /\.(cmd|bat)$/iu.test(command)
+    });
+    const out = firstLine(`${res.stdout ?? ""}
+${res.stderr ?? ""}`);
+    return { ok: res.status === 0 && out.length > 0, output: out };
+  } catch {
+    return { ok: false, output: "" };
+  }
+}
+function discoverUvRuntime(homeDir) {
+  if (homeDir) {
+    const managedUv = resolveManagedUvExe(homeDir);
+    if (existsSync11(managedUv)) {
+      const probed = probeSimpleVersion(managedUv, ["--version"]);
+      if (probed.ok) {
+        const uvx = resolveManagedUvxExe(homeDir);
+        return {
+          command: managedUv,
+          ...existsSync11(uvx) ? { uvxCommand: uvx } : {},
+          version: probed.output,
+          source: "managed"
+        };
+      }
+    }
+  }
+  const pathUv = probeSimpleVersion("uv", ["--version"]);
+  if (pathUv.ok) {
+    return {
+      command: "uv",
+      uvxCommand: "uvx",
+      version: pathUv.output,
+      source: "path"
+    };
+  }
+  const extraDirs = [
+    join11(homedir6(), ".local", "bin"),
+    join11(homedir6(), ".cargo", "bin")
+  ];
+  const binName = process.platform === "win32" ? "uv.exe" : "uv";
+  const uvxName = process.platform === "win32" ? "uvx.exe" : "uvx";
+  for (const dir of extraDirs) {
+    const candidate = join11(dir, binName);
+    if (!existsSync11(candidate))
+      continue;
+    const probed = probeSimpleVersion(candidate, ["--version"]);
+    if (probed.ok) {
+      const uvx = join11(dir, uvxName);
+      return {
+        command: candidate,
+        ...existsSync11(uvx) ? { uvxCommand: uvx } : {},
+        version: probed.output,
+        source: "user-bin"
+      };
+    }
+  }
+  return null;
+}
+function discoverNodeRuntime(homeDir) {
+  const parseMajor = (ver) => {
+    const m = /v?(\d+)\./u.exec(ver);
+    return m?.[1] ? Number.parseInt(m[1], 10) : 0;
+  };
+  if (homeDir) {
+    const managedNode = resolveManagedNodeExe(homeDir);
+    if (existsSync11(managedNode)) {
+      const probed = probeSimpleVersion(managedNode, ["-v"]);
+      if (probed.ok) {
+        const npmCmd = resolveManagedNpmCmd(homeDir);
+        const npxCmd = resolveManagedNpxCmd(homeDir);
+        return {
+          command: managedNode,
+          ...existsSync11(npmCmd) ? { npmCommand: npmCmd } : {},
+          ...existsSync11(npxCmd) ? { npxCommand: npxCmd } : {},
+          binDir: dirname12(managedNode),
+          version: probed.output,
+          major: parseMajor(probed.output),
+          source: "managed"
+        };
+      }
+    }
+  }
+  const pathNode = probeSimpleVersion("node", ["-v"]);
+  if (pathNode.ok) {
+    const npmCheck = probeSimpleVersion(process.platform === "win32" ? "npm.cmd" : "npm", ["-v"]);
+    return {
+      command: "node",
+      ...npmCheck.ok ? { npmCommand: "npm", npxCommand: "npx" } : {},
+      version: pathNode.output,
+      major: parseMajor(pathNode.output),
+      source: "path"
+    };
+  }
+  if (process.platform === "win32") {
+    const winNode = join11(process.env.ProgramFiles?.trim() || "C:\\Program Files", "nodejs", "node.exe");
+    if (existsSync11(winNode)) {
+      const probed = probeSimpleVersion(winNode, ["-v"]);
+      if (probed.ok) {
+        const dir = dirname12(winNode);
+        const npmCmd = join11(dir, "npm.cmd");
+        const npxCmd = join11(dir, "npx.cmd");
+        return {
+          command: winNode,
+          ...existsSync11(npmCmd) ? { npmCommand: npmCmd } : {},
+          ...existsSync11(npxCmd) ? { npxCommand: npxCmd } : {},
+          binDir: dir,
+          version: probed.output,
+          major: parseMajor(probed.output),
+          source: "system-scan"
+        };
+      }
+    }
+  }
+  return null;
+}
+function inspectManagedTools(homeDir) {
+  const uvExe = resolveManagedUvExe(homeDir);
+  const uvProbe = existsSync11(uvExe) ? probeSimpleVersion(uvExe, ["--version"]) : { ok: false, output: "" };
+  const pyExe = resolveManagedPythonExe(homeDir);
+  const pyProbe = existsSync11(pyExe) ? probePythonCandidate(pyExe, [], 10) : { ok: false };
+  const nodeExe = resolveManagedNodeExe(homeDir);
+  const nodeProbe = existsSync11(nodeExe) ? probeSimpleVersion(nodeExe, ["-v"]) : { ok: false, output: "" };
+  return {
+    toolsRoot: resolveManagedToolsRoot(homeDir),
+    uv: uvProbe.ok ? { installed: true, executable: uvExe, version: uvProbe.output } : { installed: false },
+    python: pyProbe.ok ? { installed: true, executable: pyExe, version: pyProbe.version } : { installed: false },
+    node: nodeProbe.ok ? { installed: true, executable: nodeExe, version: nodeProbe.output } : { installed: false }
+  };
+}
+function probeLocalTcpPort2(host, port, timeoutMs = 500) {
+  return new Promise((resolvePromise) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled)
+        return;
+      settled = true;
+      socket.destroy();
+      resolvePromise(ok);
+    };
+    const socket = createConnection3({ host, port });
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
+}
+function parseProxyHostPort(rawProxy) {
+  const raw = rawProxy.trim();
+  if (!raw)
+    return null;
+  const picked = raw.includes("=") ? raw.split(";").map((s) => s.trim()).find((s) => /^https?=/iu.test(s))?.split("=")[1]?.trim() ?? "" : raw;
+  if (!picked)
+    return null;
+  try {
+    const u = new URL(/^https?:\/\//iu.test(picked) ? picked : `http://${picked}`);
+    const port = Number(u.port || (u.protocol === "https:" ? "443" : "80"));
+    if (u.hostname && Number.isInteger(port) && port > 0 && port <= 65535) {
+      return { host: u.hostname, port };
+    }
+  } catch {
+  }
+  return null;
+}
+function readWinInetProxyServer() {
+  if (process.platform !== "win32")
+    return null;
+  try {
+    const res = spawnSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2e3, windowsHide: true });
+    if (res.status !== 0 || !res.stdout)
+      return null;
+    const enMatch = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/iu.exec(res.stdout);
+    if (!enMatch || Number.parseInt(enMatch[1], 16) === 0)
+      return null;
+    const srvMatch = /ProxyServer\s+REG_SZ\s+(.+)/iu.exec(res.stdout);
+    return srvMatch?.[1]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+async function detectStaleLocalProxy(env = process.env) {
+  const raw = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy || readWinInetProxyServer() || "";
+  if (!raw.trim())
+    return { stale: false };
+  const parsed = parseProxyHostPort(raw);
+  if (!parsed)
+    return { stale: false };
+  const isLoopback = parsed.host === "127.0.0.1" || parsed.host === "localhost" || parsed.host === "::1";
+  if (!isLoopback)
+    return { stale: false };
+  const alive = await probeLocalTcpPort2(parsed.host, parsed.port, 500);
+  return alive ? { stale: false } : { stale: true, proxyServer: `${parsed.host}:${String(parsed.port)}` };
+}
+function buildRuntimeSubprocessEnv(options) {
+  const env = { ...options.baseEnv ?? process.env };
+  const sep = process.platform === "win32" ? ";" : ":";
+  const prependDirs = [
+    resolveManagedUvDir(options.homeDir),
+    resolveManagedPythonDir(options.homeDir),
+    resolveManagedNodeDir(options.homeDir)
+  ].filter((d) => existsSync11(d));
+  if (prependDirs.length > 0) {
+    const pathKey = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
+    const currentPath = env[pathKey] ?? "";
+    const existingParts = currentPath.split(sep).filter(Boolean);
+    const missing = prependDirs.filter((d) => !existingParts.some((p) => p.toLowerCase() === d.toLowerCase()));
+    if (missing.length > 0) {
+      env[pathKey] = [...missing, ...existingParts].join(sep);
+    }
+  }
+  if (options.stripStaleProxy) {
+    for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) {
+      delete env[key];
+    }
+    env.NO_PROXY = "*";
+    env.no_proxy = "*";
+  }
+  if (options.injectChinaPyPiMirror) {
+    if (!env.UV_DEFAULT_INDEX)
+      env.UV_DEFAULT_INDEX = CHINA_PYPI_SIMPLE_URL;
+    if (!env.PIP_INDEX_URL)
+      env.PIP_INDEX_URL = CHINA_PYPI_SIMPLE_URL;
+    if (!env.PIP_TRUSTED_HOST)
+      env.PIP_TRUSTED_HOST = "pypi.tuna.tsinghua.edu.cn";
+  }
+  return env;
+}
+async function isChinaPyPiReachable(timeoutMs = 2200) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${CHINA_PYPI_SIMPLE_URL}/`, { method: "HEAD", signal: ac.signal, redirect: "follow" });
+    clearTimeout(timer);
+    return res.status >= 200 && res.status < 500;
+  } catch {
+    clearTimeout(timer);
+    return false;
+  }
+}
+function resolveUvWheelPlatformTag(platform2 = process.platform, arch2 = process.arch) {
+  if (platform2 === "win32") {
+    return arch2 === "arm64" ? "win_arm64" : "win_amd64";
+  }
+  if (platform2 === "darwin") {
+    return arch2 === "arm64" ? "macosx_11_0_arm64" : "macosx_10_12_x86_64";
+  }
+  return arch2 === "arm64" ? "manylinux_2_17_aarch64" : "manylinux_2_17_x86_64";
+}
+function resolvePbsTargetTriple(platform2 = process.platform, arch2 = process.arch) {
+  if (platform2 === "win32") {
+    return arch2 === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
+  }
+  if (platform2 === "darwin") {
+    return arch2 === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  }
+  return arch2 === "arm64" ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu";
+}
+function selectLatestUvWheelFromSimpleHtml(html, baseUrl, platformTag) {
+  const regex = /href="([^"]+?uv-([0-9]+\.[0-9]+\.[0-9]+[^"]*?)-py3-none-([^"#]+)\.whl)(?:#sha256=([0-9a-f]{64}))?"/giu;
+  const matches = [];
+  let m;
+  while ((m = regex.exec(html)) !== null) {
+    const rawHref = m[1];
+    const version = m[2];
+    const tags = m[3];
+    const sha256 = m[4];
+    if (!rawHref || !version || !tags)
+      continue;
+    if (!tags.toLowerCase().includes(platformTag.toLowerCase()))
+      continue;
+    try {
+      const resolvedUrl = new URL(rawHref, baseUrl).toString();
+      matches.push({ version, url: resolvedUrl, ...sha256 ? { sha256 } : {} });
+    } catch {
+    }
+  }
+  if (matches.length === 0)
+    return null;
+  matches.sort((a, b) => compareSemver(b.version, a.version));
+  return matches[0] ?? null;
+}
+function selectPythonStandaloneAsset(entries, minorLine, targetTriple) {
+  const escapedMinor = minorLine.replace(/\./gu, "\\.");
+  const escapedTriple = targetTriple.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const strippedRe = new RegExp(`^cpython-${escapedMinor}\\.\\d+\\+\\d+-${escapedTriple}-install_only_stripped\\.tar\\.gz$`, "iu");
+  const fullRe = new RegExp(`^cpython-${escapedMinor}\\.\\d+\\+\\d+-${escapedTriple}-install_only\\.tar\\.gz$`, "iu");
+  const stripped = entries.find((e) => e.type === "file" && strippedRe.test(e.name));
+  if (stripped)
+    return stripped;
+  return entries.find((e) => e.type === "file" && fullRe.test(e.name)) ?? null;
+}
+function selectLatestNodeLtsDir(entries, majorLine = MANAGED_NODE_MAJOR_LINE) {
+  const re = new RegExp(`^v${String(majorLine)}\\.\\d+\\.\\d+/?$`, "iu");
+  const matched = entries.filter((e) => e.type === "dir" && re.test(e.name));
+  if (matched.length === 0)
+    return null;
+  matched.sort((a, b) => compareSemver(b.name.replace(/\/+$/u, ""), a.name.replace(/\/+$/u, "")));
+  return matched[0] ?? null;
+}
+function makeTimeoutSignal(timeoutMs, parentSignal) {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  return parentSignal ? AbortSignal.any([parentSignal, deadline]) : deadline;
+}
+async function fetchText(url, timeoutMs, signal) {
+  const res = await fetch(url, {
+    signal: makeTimeoutSignal(timeoutMs, signal),
+    redirect: "follow"
+  });
+  if (!res.ok)
+    throw new Error(`HTTP ${String(res.status)} from ${url}`);
+  return res.text();
+}
+async function fetchJson(url, timeoutMs, signal) {
+  const res = await fetch(url, {
+    signal: makeTimeoutSignal(timeoutMs, signal),
+    redirect: "follow"
+  });
+  if (!res.ok)
+    throw new Error(`HTTP ${String(res.status)} from ${url}`);
+  return res.json();
+}
+async function fetchBuffer(url, timeoutMs, signal) {
+  const res = await fetch(url, {
+    signal: makeTimeoutSignal(timeoutMs, signal),
+    redirect: "follow"
+  });
+  if (!res.ok)
+    throw new Error(`HTTP ${String(res.status)} from ${url}`);
+  const arr = await res.arrayBuffer();
+  return Buffer.from(arr);
+}
+function ensureUserUvChinaMirror() {
+  try {
+    const uvTomlPath = process.platform === "win32" ? join11(process.env.APPDATA?.trim() || join11(homedir6(), "AppData", "Roaming"), "uv", "uv.toml") : join11(process.env.XDG_CONFIG_HOME?.trim() || join11(homedir6(), ".config"), "uv", "uv.toml");
+    mkdirSync8(dirname12(uvTomlPath), { recursive: true });
+    const existing = existsSync11(uvTomlPath) ? readFileSync10(uvTomlPath, "utf8") : "";
+    if (!/tuna\.tsinghua|aliyun|ustc/iu.test(existing)) {
+      const block = `[[index]]
+url = "${CHINA_PYPI_SIMPLE_URL}"
+default = true
+`;
+      writeFileSync8(uvTomlPath, `${existing.trimEnd()}${existing.trim() ? "\n\n" : ""}${block}`, "utf8");
+    }
+  } catch {
+  }
+}
+var inFlightInstalls = /* @__PURE__ */ new Map();
+function dedupeInstall(key, fn) {
+  const existing = inFlightInstalls.get(key);
+  if (existing)
+    return existing;
+  const promise = fn().finally(() => {
+    inFlightInstalls.delete(key);
+  });
+  inFlightInstalls.set(key, promise);
+  return promise;
+}
+function installManagedUv(homeDir, options = {}) {
+  const key = `uv:${resolve4(homeDir)}`;
+  return dedupeInstall(key, async () => {
+    const targetDir = resolveManagedUvDir(homeDir);
+    const targetExe = resolveManagedUvExe(homeDir);
+    if (!options.forceReinstall && existsSync11(targetExe)) {
+      const probe = probeSimpleVersion(targetExe, ["--version"]);
+      if (probe.ok) {
+        return {
+          ok: true,
+          target: "uv",
+          alreadyInstalled: true,
+          executable: targetExe,
+          version: probe.output,
+          message: `\u72EC\u7ACB\u6258\u7BA1 uv \u5DF2\u5C31\u7EEA\uFF08${probe.output}\uFF09\u3002`
+        };
+      }
+    }
+    const platformTag = resolveUvWheelPlatformTag();
+    const timeoutMs = options.timeoutMs ?? 35e3;
+    const stagingDir = `${targetDir}.staging-${String(Date.now())}`;
+    const errors = [];
+    for (const mirrorUrl of UV_SIMPLE_MIRRORS) {
+      try {
+        options.onProgress?.(`\u6B63\u5728\u4ECE\u955C\u50CF\u7D22\u5F15\u89E3\u6790 uv\uFF08${new URL(mirrorUrl).host}\uFF09...`);
+        const html = await fetchText(mirrorUrl, 15e3, options.signal);
+        const wheel = selectLatestUvWheelFromSimpleHtml(html, mirrorUrl, platformTag);
+        if (!wheel) {
+          errors.push(`${mirrorUrl}: \u672A\u627E\u5230\u9002\u914D ${platformTag} \u7684 uv wheel`);
+          continue;
+        }
+        options.onProgress?.(`\u6B63\u5728\u4E0B\u8F7D uv v${wheel.version}\uFF08${new URL(wheel.url).host}\uFF09...`);
+        const whlBuf = await fetchBuffer(wheel.url, timeoutMs, options.signal);
+        if (wheel.sha256) {
+          const digest = createHash2("sha256").update(whlBuf).digest("hex");
+          if (digest !== wheel.sha256.toLowerCase()) {
+            errors.push(`${wheel.url}: SHA-256 \u6821\u9A8C\u4E0D\u4E00\u81F4`);
+            continue;
+          }
+        }
+        await rm(stagingDir, { recursive: true, force: true });
+        await mkdir2(stagingDir, { recursive: true });
+        const extracted = await extractZipBuffer(whlBuf, stagingDir, {
+          maxExtractedBytes: 160 * 1024 * 1024,
+          mapEntryPath: (entryName) => {
+            const m = /(?:^|\/)scripts\/(uvx?(?:\.exe)?)$/iu.exec(entryName);
+            return m?.[1] ? m[1].toLowerCase() : null;
+          }
+        });
+        const stagedExe = join11(stagingDir, process.platform === "win32" ? "uv.exe" : "uv");
+        if (extracted === 0 || !existsSync11(stagedExe)) {
+          await rm(stagingDir, { recursive: true, force: true });
+          errors.push(`${wheel.url}: wheel \u4E2D\u672A\u627E\u5230 uv \u53EF\u6267\u884C\u6587\u4EF6`);
+          continue;
+        }
+        if (process.platform !== "win32") {
+          chmodSync2(stagedExe, 493);
+          const stagedUvx = join11(stagingDir, "uvx");
+          if (existsSync11(stagedUvx))
+            chmodSync2(stagedUvx, 493);
+        }
+        const verify2 = probeSimpleVersion(stagedExe, ["--version"]);
+        if (!verify2.ok) {
+          await rm(stagingDir, { recursive: true, force: true });
+          errors.push(`${wheel.url}: \u89E3\u538B\u540E\u7684 uv \u6821\u9A8C\u8FD0\u884C\u5931\u8D25`);
+          continue;
+        }
+        await rm(targetDir, { recursive: true, force: true });
+        await mkdir2(dirname12(targetDir), { recursive: true });
+        await rename(stagingDir, targetDir);
+        ensureUserUvChinaMirror();
+        return {
+          ok: true,
+          target: "uv",
+          executable: targetExe,
+          version: verify2.output,
+          mirrorUsed: new URL(wheel.url).host,
+          message: `\u5DF2\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 ${verify2.output}\uFF08\u76EE\u5F55\uFF1A${targetDir}\uFF0C\u5E76\u5DF2\u81EA\u52A8\u542F\u7528\u6E05\u534E PyPI \u52A0\u901F\u6E90\uFF09\u3002`
+        };
+      } catch (err) {
+        await rm(stagingDir, { recursive: true, force: true }).catch(() => {
+        });
+        errors.push(`${mirrorUrl}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return {
+      ok: false,
+      target: "uv",
+      message: `\u81EA\u52A8\u5B89\u88C5\u6258\u7BA1 uv \u5931\u8D25\uFF08\u5DF2\u5C1D\u8BD5\u56FD\u5185\u955C\u50CF\u4E0E\u5B98\u65B9\u6E90\uFF09\uFF1A${errors[0] ?? "\u7F51\u7EDC\u8FDE\u63A5\u5F02\u5E38"}`
+    };
+  });
+}
+function installManagedPython(homeDir, options = {}) {
+  const key = `python:${resolve4(homeDir)}`;
+  return dedupeInstall(key, async () => {
+    const targetDir = resolveManagedPythonDir(homeDir);
+    const targetExe = resolveManagedPythonExe(homeDir);
+    if (!options.forceReinstall && existsSync11(targetExe)) {
+      const probe = probePythonCandidate(targetExe, [], 10);
+      if (probe.ok && probe.version) {
+        return {
+          ok: true,
+          target: "python",
+          alreadyInstalled: true,
+          executable: targetExe,
+          version: `Python ${probe.version}`,
+          message: `\u72EC\u7ACB\u6258\u7BA1 Python ${probe.version} \u5DF2\u5C31\u7EEA\u3002`
+        };
+      }
+    }
+    const triple = resolvePbsTargetTriple();
+    const timeoutMs = options.timeoutMs ?? 15e4;
+    const stagingDir = `${targetDir}.staging-${String(Date.now())}`;
+    try {
+      options.onProgress?.("\u6B63\u5728\u4ECE\u963F\u91CC\u4E91\u955C\u50CF\u68C0\u7D22\u72EC\u7ACB Python 3.12 \u53D1\u884C\u7248...");
+      const rootDirs = await fetchJson(PBS_MIRROR_BASE, 15e3, options.signal);
+      const releaseDirs = rootDirs.filter((e) => e.type === "dir" && /^\d{8}\/?$/u.test(e.name)).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 4);
+      let chosenAsset = null;
+      for (const dirEntry of releaseDirs) {
+        try {
+          const files = await fetchJson(dirEntry.url, 12e3, options.signal);
+          const asset = selectPythonStandaloneAsset(files, MANAGED_PYTHON_MINOR_LINE, triple);
+          if (asset) {
+            chosenAsset = asset;
+            break;
+          }
+        } catch {
+        }
+      }
+      if (!chosenAsset) {
+        return {
+          ok: false,
+          target: "python",
+          message: `\u672A\u5728\u963F\u91CC\u4E91\u955C\u50CF\u4E2D\u627E\u5230\u9002\u914D\u5F53\u524D\u5E73\u53F0\uFF08${triple}\uFF09\u7684 Python ${MANAGED_PYTHON_MINOR_LINE} \u72EC\u7ACB\u53D1\u884C\u5305\u3002`
+        };
+      }
+      options.onProgress?.(`\u6B63\u5728\u4E0B\u8F7D\u5E76\u89E3\u538B ${chosenAsset.name}\uFF08\u7EA6 ${Math.round((chosenAsset.size ?? 22e6) / 1024 / 1024)} MB\uFF09...`);
+      const res = await fetch(chosenAsset.url, {
+        signal: makeTimeoutSignal(timeoutMs, options.signal),
+        redirect: "follow"
+      });
+      if (!res.ok || !res.body) {
+        return {
+          ok: false,
+          target: "python",
+          message: `\u4E0B\u8F7D Python \u72EC\u7ACB\u5305\u5931\u8D25\uFF1AHTTP ${String(res.status)}\uFF08${chosenAsset.url}\uFF09`
+        };
+      }
+      await rm(stagingDir, { recursive: true, force: true });
+      await mkdir2(stagingDir, { recursive: true });
+      await extractTarGzStream(res.body, stagingDir, {
+        stripComponents: 1,
+        maxCompressedBytes: 128 * 1024 * 1024,
+        maxExtractedBytes: 512 * 1024 * 1024,
+        signal: options.signal
+      });
+      const stagedExe = process.platform === "win32" ? join11(stagingDir, "python.exe") : join11(stagingDir, "bin", "python3");
+      if (!existsSync11(stagedExe)) {
+        await rm(stagingDir, { recursive: true, force: true });
+        return {
+          ok: false,
+          target: "python",
+          message: "Python \u72EC\u7ACB\u5305\u89E3\u538B\u5B8C\u6210\uFF0C\u4F46\u672A\u627E\u5230 python \u53EF\u6267\u884C\u6587\u4EF6\u3002"
+        };
+      }
+      if (process.platform !== "win32") {
+        chmodSync2(stagedExe, 493);
+      }
+      const verify2 = probePythonCandidate(stagedExe, [], 10);
+      if (!verify2.ok || !verify2.version) {
+        await rm(stagingDir, { recursive: true, force: true });
+        return {
+          ok: false,
+          target: "python",
+          message: "Python \u72EC\u7ACB\u5305\u81EA\u68C0\u672A\u901A\u8FC7\uFF0C\u5DF2\u81EA\u52A8\u56DE\u6EDA\u3002"
+        };
+      }
+      await rm(targetDir, { recursive: true, force: true });
+      await mkdir2(dirname12(targetDir), { recursive: true });
+      await rename(stagingDir, targetDir);
+      return {
+        ok: true,
+        target: "python",
+        executable: targetExe,
+        version: `Python ${verify2.version}`,
+        mirrorUsed: "registry.npmmirror.com",
+        message: `\u5DF2\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 Python ${verify2.version}\uFF08\u76EE\u5F55\uFF1A${targetDir}\uFF0C\u514D\u7BA1\u7406\u5458\u6743\u9650\u3001\u4E0D\u4FEE\u6539\u7CFB\u7EDF\u73AF\u5883\u53D8\u91CF\uFF09\u3002`
+      };
+    } catch (err) {
+      await rm(stagingDir, { recursive: true, force: true }).catch(() => {
+      });
+      return {
+        ok: false,
+        target: "python",
+        message: `\u81EA\u52A8\u5B89\u88C5\u6258\u7BA1 Python 3.12 \u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`
+      };
+    }
+  });
+}
+function installManagedNode(homeDir, options = {}) {
+  const key = `node:${resolve4(homeDir)}`;
+  return dedupeInstall(key, async () => {
+    const targetDir = resolveManagedNodeDir(homeDir);
+    const targetExe = resolveManagedNodeExe(homeDir);
+    if (!options.forceReinstall && existsSync11(targetExe)) {
+      const probe = probeSimpleVersion(targetExe, ["-v"]);
+      if (probe.ok) {
+        return {
+          ok: true,
+          target: "node",
+          alreadyInstalled: true,
+          executable: targetExe,
+          version: probe.output,
+          message: `\u72EC\u7ACB\u6258\u7BA1 Node.js \u5DF2\u5C31\u7EEA\uFF08${probe.output}\uFF09\u3002`
+        };
+      }
+    }
+    if (process.platform !== "win32") {
+      return {
+        ok: false,
+        target: "node",
+        message: "\u4FBF\u643A\u7248 Node.js \u4E00\u952E\u81EA\u52A8\u5B89\u88C5\u5F53\u524D\u652F\u6301 Windows 64 \u4F4D\uFF1BmacOS / Linux \u8BF7\u4F7F\u7528\u7CFB\u7EDF\u5305\u7BA1\u7406\u5668\u5B89\u88C5 Node.js 20+\u3002"
+      };
+    }
+    const winArch = process.arch === "arm64" ? "win-arm64" : "win-x64";
+    const timeoutMs = options.timeoutMs ?? 15e4;
+    const stagingDir = `${targetDir}.staging-${String(Date.now())}`;
+    try {
+      options.onProgress?.("\u6B63\u5728\u4ECE\u963F\u91CC\u4E91\u955C\u50CF\u68C0\u7D22 Node.js 22 LTS \u7EFF\u8272\u7248...");
+      const rootDirs = await fetchJson(NODE_MIRROR_BASE, 15e3, options.signal);
+      const latestDir = selectLatestNodeLtsDir(rootDirs, MANAGED_NODE_MAJOR_LINE);
+      if (!latestDir) {
+        return {
+          ok: false,
+          target: "node",
+          message: `\u672A\u5728\u963F\u91CC\u4E91\u955C\u50CF\u4E2D\u627E\u5230 Node.js v${String(MANAGED_NODE_MAJOR_LINE)} LTS \u76EE\u5F55\u3002`
+        };
+      }
+      const files = await fetchJson(latestDir.url, 12e3, options.signal);
+      const zipSuffix = `-${winArch}.zip`;
+      const zipAsset = files.find((e) => e.type === "file" && e.name.toLowerCase().endsWith(zipSuffix));
+      if (!zipAsset) {
+        return {
+          ok: false,
+          target: "node",
+          message: `\u672A\u627E\u5230\u9002\u914D ${winArch} \u7684 Node.js \u4FBF\u643A\u538B\u7F29\u5305\u3002`
+        };
+      }
+      options.onProgress?.(`\u6B63\u5728\u4E0B\u8F7D\u5E76\u89E3\u538B ${zipAsset.name}\uFF08\u7EA6 ${Math.round((zipAsset.size ?? 35e6) / 1024 / 1024)} MB\uFF09...`);
+      const zipBuf = await fetchBuffer(zipAsset.url, timeoutMs, options.signal);
+      await rm(stagingDir, { recursive: true, force: true });
+      await mkdir2(stagingDir, { recursive: true });
+      await extractZipBuffer(zipBuf, stagingDir, {
+        stripComponents: 1,
+        maxExtractedBytes: 256 * 1024 * 1024
+      });
+      const stagedExe = join11(stagingDir, "node.exe");
+      if (!existsSync11(stagedExe)) {
+        await rm(stagingDir, { recursive: true, force: true });
+        return {
+          ok: false,
+          target: "node",
+          message: "Node.js \u4FBF\u643A\u5305\u89E3\u538B\u5B8C\u6210\uFF0C\u4F46\u672A\u627E\u5230 node.exe\u3002"
+        };
+      }
+      const verify2 = probeSimpleVersion(stagedExe, ["-v"]);
+      if (!verify2.ok) {
+        await rm(stagingDir, { recursive: true, force: true });
+        return {
+          ok: false,
+          target: "node",
+          message: "Node.js \u4FBF\u643A\u5305\u81EA\u68C0\u672A\u901A\u8FC7\uFF0C\u5DF2\u81EA\u52A8\u56DE\u6EDA\u3002"
+        };
+      }
+      const bundledNpmrc = join11(stagingDir, "node_modules", "npm", "npmrc");
+      if (existsSync11(dirname12(bundledNpmrc))) {
+        try {
+          writeFileSync8(bundledNpmrc, `registry=${CHINA_NPM_REGISTRY_URL}
+`, "utf8");
+        } catch {
+        }
+      }
+      await rm(targetDir, { recursive: true, force: true });
+      await mkdir2(dirname12(targetDir), { recursive: true });
+      await rename(stagingDir, targetDir);
+      return {
+        ok: true,
+        target: "node",
+        executable: targetExe,
+        version: verify2.output,
+        mirrorUsed: "registry.npmmirror.com",
+        message: `\u5DF2\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 Node.js ${verify2.output}\uFF08\u542B npm / npx\uFF0C\u5E76\u5DF2\u9ED8\u8BA4\u914D\u7F6E\u963F\u91CC\u4E91\u955C\u50CF\u6E90\uFF09\u3002`
+      };
+    } catch (err) {
+      await rm(stagingDir, { recursive: true, force: true }).catch(() => {
+      });
+      return {
+        ok: false,
+        target: "node",
+        message: `\u81EA\u52A8\u5B89\u88C5\u6258\u7BA1 Node.js 22 \u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}`
+      };
+    }
+  });
+}
+async function ensureManagedPythonAndUv(homeDir, options = {}) {
+  const uvRes = await installManagedUv(homeDir, options);
+  const pyRes = await installManagedPython(homeDir, options);
+  if (!pyRes.ok) {
+    return {
+      ok: false,
+      ...uvRes.ok && uvRes.executable ? { uvExecutable: uvRes.executable } : {},
+      message: pyRes.message
+    };
+  }
+  return {
+    ok: true,
+    ...uvRes.ok && uvRes.executable ? { uvExecutable: uvRes.executable } : {},
+    pythonExecutable: pyRes.executable,
+    message: uvRes.ok ? `${pyRes.message} ${uvRes.message}` : pyRes.message
+  };
+}
+async function installAllMissingManagedRuntimes(homeDir, options = {}) {
+  const results = [];
+  const py = discoverPythonInterpreter({ homeDir });
+  if (!py) {
+    results.push(await installManagedPython(homeDir, options));
+  }
+  const uv = discoverUvRuntime(homeDir);
+  if (!uv) {
+    results.push(await installManagedUv(homeDir, options));
+  }
+  const node = discoverNodeRuntime(homeDir);
+  if ((!node || !node.npmCommand || node.major < 20) && process.platform === "win32") {
+    results.push(await installManagedNode(homeDir, options));
+  }
+  if (results.length === 0) {
+    return {
+      ok: true,
+      installed: [],
+      message: "\u672C\u673A Python 3.10+\u3001uv \u4E0E Node.js 20+ \u5747\u5DF2\u5C31\u7EEA\uFF0C\u65E0\u9700\u989D\u5916\u5B89\u88C5\u3002"
+    };
+  }
+  const failed = results.filter((r) => !r.ok);
+  const succeeded = results.filter((r) => r.ok);
+  const summaryParts = [];
+  if (succeeded.length > 0) {
+    summaryParts.push(`\u5DF2\u81EA\u52A8\u8865\u9F50 ${succeeded.map((r) => r.target.toUpperCase()).join(" / ")}`);
+  }
+  if (failed.length > 0) {
+    summaryParts.push(`\u90E8\u5206\u5931\u8D25\uFF1A${failed.map((r) => `${r.target}: ${r.message}`).join("\uFF1B")}`);
+  }
+  return {
+    ok: failed.length === 0,
+    installed: results,
+    message: summaryParts.join("\uFF1B")
+  };
+}
+
 // packages/core/dist/provisioner.js
 function defaultConnectorHomeDir() {
   const fromEnv = process.env.ENGIAXIS_CONNECTOR_HOME?.trim();
   if (fromEnv)
     return fromEnv;
-  return join11(homedir6(), ".engiaxis-connector");
+  return join12(homedir7(), ".engiaxis-connector");
 }
 function createDefaultConfig(overrides = {}) {
   const homeDir = overrides.homeDir ?? defaultConnectorHomeDir();
@@ -6175,6 +7367,7 @@ function createDefaultConfig(overrides = {}) {
     allowDevBypass: overrides.allowDevBypass ?? false,
     autoStartBridge: overrides.autoStartBridge ?? true,
     autoInstallInAppPlugins: overrides.autoInstallInAppPlugins ?? true,
+    autoProvisionRuntime: overrides.autoProvisionRuntime ?? true,
     primaryHost: overrides.primaryHost ?? (process.env.ENGIAXIS_PRIMARY_HOST === "antigravity" ? "antigravity" : process.env.ENGIAXIS_PRIMARY_HOST === "dsh" ? "dsh" : process.env.ENGIAXIS_PRIMARY_HOST === "workbuddy" ? "workbuddy" : "chatgpt"),
     codexConfigPath: overrides.codexConfigPath !== void 0 ? overrides.codexConfigPath : overrides.homeDir === void 0 ? resolveChatGptConfigTomlPath() : null,
     antigravityConfigPath: overrides.antigravityConfigPath !== void 0 ? overrides.antigravityConfigPath : overrides.homeDir === void 0 ? resolveAntigravityMcpConfigPath() : null,
@@ -6182,7 +7375,7 @@ function createDefaultConfig(overrides = {}) {
   };
 }
 function runtimePythonPath(runtimesDir, id, platform2 = process.platform) {
-  return platform2 === "win32" ? join11(runtimesDir, id, "Scripts", "python.exe") : join11(runtimesDir, id, "bin", "python");
+  return platform2 === "win32" ? join12(runtimesDir, id, "Scripts", "python.exe") : join12(runtimesDir, id, "bin", "python");
 }
 async function readAllPythonSources(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -6190,7 +7383,7 @@ async function readAllPythonSources(dir) {
   for (const entry of entries) {
     if (entry.name === ".venv" || entry.name === "__pycache__" || entry.name === ".git" || entry.name === "node_modules")
       continue;
-    const full = join11(dir, entry.name);
+    const full = join12(dir, entry.name);
     if (entry.isDirectory()) {
       out.push(...await readAllPythonSources(full));
     } else if (entry.name.endsWith(".py")) {
@@ -6199,18 +7392,19 @@ async function readAllPythonSources(dir) {
   }
   return out;
 }
-function runSubprocess(argv, cwd, timeoutMs, signal) {
-  return new Promise((resolve6) => {
+function runSubprocess(argv, cwd, timeoutMs, signal, env) {
+  return new Promise((resolve7) => {
     const [cmd, ...args] = argv;
     if (!cmd) {
-      resolve6({ ok: false, notFound: true, diagnostic: "Empty command." });
+      resolve7({ ok: false, notFound: true, diagnostic: "Empty command." });
       return;
     }
     const child = spawn3(cmd, args, {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
-      shell: process.platform === "win32" && (cmd === "npm" || cmd === "npx")
+      shell: process.platform === "win32" && (cmd === "npm" || cmd === "npx"),
+      ...env ? { env } : {}
     });
     let stdout = "";
     let stderr = "";
@@ -6230,7 +7424,7 @@ function runSubprocess(argv, cwd, timeoutMs, signal) {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      resolve6(res);
+      resolve7(res);
     };
     const onAbort = () => {
       try {
@@ -6271,60 +7465,60 @@ function validateSourceDir(dir, spec) {
   if (!launch)
     return { checkOk: false, launchArgs: [] };
   if (launch.kind === "python-module") {
-    const hasPyproject = existsSync11(join11(dir, "pyproject.toml"));
-    const hasModuleEntry = existsSync11(join11(dir, ...launch.checkFile.split("/")));
+    const hasPyproject = existsSync12(join12(dir, "pyproject.toml"));
+    const hasModuleEntry = existsSync12(join12(dir, ...launch.checkFile.split("/")));
     if (hasPyproject && hasModuleEntry) {
       return {
         checkOk: true,
         launchArgs: ["-m", launch.module],
-        pythonPath: join11(dir, launch.pythonPathSubdir)
+        pythonPath: join12(dir, launch.pythonPathSubdir)
       };
     }
-    if (hasPyproject && existsSync11(join11(dir, "server.py"))) {
+    if (hasPyproject && existsSync12(join12(dir, "server.py"))) {
       return {
         checkOk: true,
-        launchArgs: [join11(dir, "server.py")],
+        launchArgs: [join12(dir, "server.py")],
         pythonPath: dir
       };
     }
     return {
       checkOk: false,
       launchArgs: ["-m", launch.module],
-      pythonPath: join11(dir, launch.pythonPathSubdir)
+      pythonPath: join12(dir, launch.pythonPathSubdir)
     };
   }
   if (launch.kind === "python-script") {
-    if (!existsSync11(join11(dir, "pyproject.toml")))
+    if (!existsSync12(join12(dir, "pyproject.toml")))
       return { checkOk: false, launchArgs: [] };
     for (const script of launch.scripts) {
-      if (existsSync11(join11(dir, script))) {
-        return { checkOk: true, launchArgs: [join11(dir, script)], pythonPath: dir };
+      if (existsSync12(join12(dir, script))) {
+        return { checkOk: true, launchArgs: [join12(dir, script)], pythonPath: dir };
       }
     }
     return { checkOk: false, launchArgs: [] };
   }
-  const entry = join11(dir, ...launch.entryScript.split("/"));
-  const pkgJson = launch.packageDir ? join11(dir, launch.packageDir, "package.json") : join11(dir, "package.json");
-  const ok = existsSync11(entry) || launch.buildCommand !== void 0 && existsSync11(pkgJson);
+  const entry = join12(dir, ...launch.entryScript.split("/"));
+  const pkgJson = launch.packageDir ? join12(dir, launch.packageDir, "package.json") : join12(dir, "package.json");
+  const ok = existsSync12(entry) || launch.buildCommand !== void 0 && existsSync12(pkgJson);
   return { checkOk: ok, launchArgs: [entry] };
 }
 function readSourcePackageVersion(dir, spec) {
   if (spec.runtime === "python") {
-    const pyproject = join11(dir, "pyproject.toml");
-    if (!existsSync11(pyproject))
+    const pyproject = join12(dir, "pyproject.toml");
+    if (!existsSync12(pyproject))
       return void 0;
     try {
-      return parsePyprojectVersion(readFileSync10(pyproject, "utf8"));
+      return parsePyprojectVersion(readFileSync11(pyproject, "utf8"));
     } catch {
       return void 0;
     }
   }
-  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join11(dir, spec.launch.packageDir) : dir;
-  const pkgJson = join11(pkgDir, "package.json");
-  if (!existsSync11(pkgJson))
+  const pkgDir = spec.launch?.kind === "node-script" && spec.launch.packageDir ? join12(dir, spec.launch.packageDir) : dir;
+  const pkgJson = join12(pkgDir, "package.json");
+  if (!existsSync12(pkgJson))
     return void 0;
   try {
-    const parsed = JSON.parse(readFileSync10(pkgJson, "utf8"));
+    const parsed = JSON.parse(readFileSync11(pkgJson, "utf8"));
     return typeof parsed.version === "string" && parsed.version.trim() ? parsed.version.trim() : void 0;
   } catch {
     return void 0;
@@ -6338,21 +7532,21 @@ function sourceVersionSatisfies(actual, minimum) {
   return compareSemver(actual, minimum) >= 0;
 }
 function ensureAdsBridgeConfig(runtimeDir, homeDir) {
-  const configPath = join11(runtimeDir, "bridge_config.json");
-  mkdirSync8(runtimeDir, { recursive: true });
-  if (existsSync11(configPath))
+  const configPath = join12(runtimeDir, "bridge_config.json");
+  mkdirSync9(runtimeDir, { recursive: true });
+  if (existsSync12(configPath))
     return configPath;
   const token = randomBytes(32).toString("hex");
   const payload = {
     host: "127.0.0.1",
     port: 48326,
     token,
-    workspace_root: join11(homeDir, "workspaces", "ads"),
+    workspace_root: join12(homeDir, "workspaces", "ads"),
     timeout: 60,
     max_message_bytes: 16777216
   };
-  mkdirSync8(payload.workspace_root, { recursive: true });
-  writeFileSync8(configPath, `${JSON.stringify(payload, null, 2)}
+  mkdirSync9(payload.workspace_root, { recursive: true });
+  writeFileSync9(configPath, `${JSON.stringify(payload, null, 2)}
 `, "utf8");
   return configPath;
 }
@@ -6387,17 +7581,17 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   runtimesDir;
   constructor(config) {
     this.config = config;
-    this.registryPath = join11(config.homeDir, "provisioned.json");
-    this.probeCachePath = join11(config.homeDir, "host-probe-cache.json");
-    this.settingsPath = join11(config.homeDir, "settings.json");
-    this.sourcesDir = join11(config.homeDir, "sources");
-    this.runtimesDir = join11(config.homeDir, "runtimes");
+    this.registryPath = join12(config.homeDir, "provisioned.json");
+    this.probeCachePath = join12(config.homeDir, "host-probe-cache.json");
+    this.settingsPath = join12(config.homeDir, "settings.json");
+    this.sourcesDir = join12(config.homeDir, "sources");
+    this.runtimesDir = join12(config.homeDir, "runtimes");
   }
   readUserSettings() {
-    if (!existsSync11(this.settingsPath))
+    if (!existsSync12(this.settingsPath))
       return { executablePaths: {} };
     try {
-      const parsed = JSON.parse(readFileSync10(this.settingsPath, "utf8"));
+      const parsed = JSON.parse(readFileSync11(this.settingsPath, "utf8"));
       if (parsed && typeof parsed === "object" && parsed.executablePaths && typeof parsed.executablePaths === "object" && !Array.isArray(parsed.executablePaths)) {
         const cleaned = {};
         for (const [k, v] of Object.entries(parsed.executablePaths)) {
@@ -6424,8 +7618,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     } else {
       current.executablePaths[id] = trimmed;
     }
-    mkdirSync8(dirname12(this.settingsPath), { recursive: true });
-    writeFileSync8(this.settingsPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync9(dirname13(this.settingsPath), { recursive: true });
+    writeFileSync9(this.settingsPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return { saved: true, ...trimmed ? { path: trimmed } : {} };
   }
@@ -6433,10 +7627,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     return JSON.stringify([launch.command, launch.args]);
   }
   readProbeCache() {
-    if (!existsSync11(this.probeCachePath))
+    if (!existsSync12(this.probeCachePath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync10(this.probeCachePath, "utf8"));
+      const parsed = JSON.parse(readFileSync11(this.probeCachePath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -6452,8 +7646,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       toolNames: [...toolNames],
       updatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    mkdirSync8(dirname12(this.probeCachePath), { recursive: true });
-    writeFileSync8(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync9(dirname13(this.probeCachePath), { recursive: true });
+    writeFileSync9(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeProbeCache(id) {
@@ -6461,8 +7655,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync8(dirname12(this.probeCachePath), { recursive: true });
-    writeFileSync8(this.probeCachePath, `${JSON.stringify(current, null, 2)}
+    mkdirSync9(dirname13(this.probeCachePath), { recursive: true });
+    writeFileSync9(this.probeCachePath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -6473,10 +7667,10 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     return this.config.homeDir;
   }
   readRegistry() {
-    if (!existsSync11(this.registryPath))
+    if (!existsSync12(this.registryPath))
       return {};
     try {
-      const parsed = JSON.parse(readFileSync10(this.registryPath, "utf8"));
+      const parsed = JSON.parse(readFileSync11(this.registryPath, "utf8"));
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         return parsed;
       }
@@ -6487,8 +7681,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   saveRecord(record) {
     const current = this.readRegistry();
     current[record.id] = record;
-    mkdirSync8(dirname12(this.registryPath), { recursive: true });
-    writeFileSync8(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync9(dirname13(this.registryPath), { recursive: true });
+    writeFileSync9(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
   }
   removeRecord(id) {
@@ -6496,8 +7690,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     if (!(id in current))
       return false;
     delete current[id];
-    mkdirSync8(dirname12(this.registryPath), { recursive: true });
-    writeFileSync8(this.registryPath, `${JSON.stringify(current, null, 2)}
+    mkdirSync9(dirname13(this.registryPath), { recursive: true });
+    writeFileSync9(this.registryPath, `${JSON.stringify(current, null, 2)}
 `, "utf8");
     return true;
   }
@@ -6508,7 +7702,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const app = await detectSoftwareExecutable(id, this.getExecutablePath(id));
     const registry = this.readRegistry();
     const record = registry[id];
-    const provisioned = Boolean(record && existsSync11(record.command));
+    const provisioned = Boolean(record && existsSync12(record.command));
     let hostServers = null;
     if (preloadedHostServers !== void 0) {
       hostServers = preloadedHostServers;
@@ -6659,7 +7853,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       if (resolved.ok)
         sourceDir = resolved.sourceDir;
     }
-    if (!sourceDir || !existsSync11(sourceDir)) {
+    if (!sourceDir || !existsSync12(sourceDir)) {
       return {
         ok: false,
         id,
@@ -6669,7 +7863,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       };
     }
     const detected = await detectSoftwareExecutable(id, this.getExecutablePath(id));
-    const runtimeConfigPath = spec?.requiresBridgeTokenConfig ? ensureAdsBridgeConfig(record?.runtimeDir ?? join11(this.runtimesDir, id), this.config.homeDir) : void 0;
+    const runtimeConfigPath = spec?.requiresBridgeTokenConfig ? ensureAdsBridgeConfig(record?.runtimeDir ?? join12(this.runtimesDir, id), this.config.homeDir) : void 0;
     return installInAppPlugin(id, {
       sourceDir,
       discoveredExecutable: detected.installed && isAbsolute4(detected.detail) ? detected.detail : void 0,
@@ -6740,8 +7934,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     let bridgeResult;
     if (id === "creo") {
       const bridgeConfigPath = resolveCreosonConfigPath(this.config.homeDir);
-      const launcherPath = join11(runtime.runtimeDir, "engiaxis_creo_launcher.py");
-      writeFileSync8(launcherPath, renderCreoMcpLauncherPy(bridgeConfigPath, spec.bridgePort ?? CREOSON_DEFAULT_PORT), "utf8");
+      const launcherPath = join12(runtime.runtimeDir, "engiaxis_creo_launcher.py");
+      writeFileSync9(launcherPath, renderCreoMcpLauncherPy(bridgeConfigPath, spec.bridgePort ?? CREOSON_DEFAULT_PORT), "utf8");
       env.ENGIAXIS_CREOSON_CONFIG = bridgeConfigPath;
       launchArgs = [launcherPath, ...extraArgs];
       if (this.config.autoStartBridge !== false) {
@@ -6815,8 +8009,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     const repoNames = [source.repo, ...source.localRepoAliases ?? []];
     for (const root of this.config.hubRoots) {
       const candidates = [
-        join11(root, ...source.repoSubpath.split("/")),
-        ...repoNames.map((repo) => join11(root, repo, ...source.repoSubpath.split("/")))
+        join12(root, ...source.repoSubpath.split("/")),
+        ...repoNames.map((repo) => join12(root, repo, ...source.repoSubpath.split("/")))
       ];
       for (const candidate of candidates) {
         const checked = validateSourceDir(candidate, spec);
@@ -6834,17 +8028,17 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       }
     }
     if (this.config.bundledMcpDir) {
-      const bundledSource = join11(this.config.bundledMcpDir, spec.source.bundledDir);
+      const bundledSource = join12(this.config.bundledMcpDir, spec.source.bundledDir);
       const checked = validateSourceDir(bundledSource, spec);
       if (checked.checkOk) {
         const bundledVersion = readSourcePackageVersion(bundledSource, spec);
-        const writableCopy = join11(this.sourcesDir, "bundled", spec.id);
-        const existingCheck = existsSync11(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
+        const writableCopy = join12(this.sourcesDir, "bundled", spec.id);
+        const existingCheck = existsSync12(writableCopy) ? validateSourceDir(writableCopy, spec) : void 0;
         const existingVersion = existingCheck?.checkOk ? readSourcePackageVersion(writableCopy, spec) : void 0;
         const needsCopy = !existingCheck?.checkOk || forceRefresh || !sourceVersionSatisfies(existingVersion, minVersion) || Boolean(bundledVersion && (!existingVersion || compareSemver(bundledVersion, existingVersion) > 0));
         if (needsCopy) {
-          await rm(writableCopy, { recursive: true, force: true });
-          await mkdir2(dirname12(writableCopy), { recursive: true });
+          await rm2(writableCopy, { recursive: true, force: true });
+          await mkdir3(dirname13(writableCopy), { recursive: true });
           await cp(bundledSource, writableCopy, { recursive: true });
         }
         const copiedCheck = validateSourceDir(writableCopy, spec);
@@ -6859,7 +8053,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         };
       }
     }
-    const cachedDir = join11(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
+    const cachedDir = join12(this.sourcesDir, spec.source.repo, ...spec.source.repoSubpath.split("/"));
     const cachedCheck = validateSourceDir(cachedDir, spec);
     const cachedVersion = cachedCheck.checkOk ? readSourcePackageVersion(cachedDir, spec) : void 0;
     const cacheSatisfiesMinimum = cachedCheck.checkOk && sourceVersionSatisfies(cachedVersion, minVersion);
@@ -6892,8 +8086,8 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         }
         return { ok: false, detail: `Archive HTTP ${response.status} from ${archiveUrl}` };
       }
-      await rm(stagingDir, { recursive: true, force: true });
-      await mkdir2(stagingDir, { recursive: true });
+      await rm2(stagingDir, { recursive: true, force: true });
+      await mkdir3(stagingDir, { recursive: true });
       await extractTarGzStreamSubpath(response.body, spec.source.repoSubpath, stagingDir, {
         maxCompressedBytes: 128 * 1024 * 1024,
         maxExtractedBytes: 384 * 1024 * 1024,
@@ -6901,14 +8095,14 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
       });
       const downloadedCheck = validateSourceDir(stagingDir, spec);
       if (!downloadedCheck.checkOk) {
-        const extractedFiles = existsSync11(stagingDir) ? readdirSync4(stagingDir) : [];
-        await rm(stagingDir, { recursive: true, force: true });
+        const extractedFiles = existsSync12(stagingDir) ? readdirSync5(stagingDir) : [];
+        await rm2(stagingDir, { recursive: true, force: true });
         const detail = extractedFiles.length > 0 ? `Extracted ${spec.source.repoSubpath} from ${archiveUrl}, but expected MCP entrypoint was not found (files: ${extractedFiles.slice(0, 8).join(", ")}).` : `Subpath ${spec.source.repoSubpath} not found in ${archiveUrl}.`;
         return { ok: false, detail };
       }
-      await rm(cachedDir, { recursive: true, force: true });
-      await mkdir2(dirname12(cachedDir), { recursive: true });
-      await rename(stagingDir, cachedDir);
+      await rm2(cachedDir, { recursive: true, force: true });
+      await mkdir3(dirname13(cachedDir), { recursive: true });
+      await rename2(stagingDir, cachedDir);
       const finalCheck = validateSourceDir(cachedDir, spec);
       const finalVersion = readSourcePackageVersion(cachedDir, spec);
       return {
@@ -6920,7 +8114,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         ...finalCheck.pythonPath ? { pythonPath: finalCheck.pythonPath } : {}
       };
     } catch (err) {
-      await rm(stagingDir, { recursive: true, force: true });
+      await rm2(stagingDir, { recursive: true, force: true });
       if (forceRefresh && cacheSatisfiesMinimum) {
         return {
           ok: true,
@@ -6935,76 +8129,157 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
     }
   }
   async provisionRuntime(spec, sourceDir, signal) {
-    const runtimeDir = join11(this.runtimesDir, spec.id);
-    await mkdir2(runtimeDir, { recursive: true });
+    const runtimeDir = join12(this.runtimesDir, spec.id);
+    await mkdir3(runtimeDir, { recursive: true });
     if (spec.runtime === "node") {
       const launch = spec.launch;
       if (!launch || launch.kind !== "node-script") {
         return { ok: false, code: "invalid-recipe", detail: "Node runtime requires a node-script launch spec." };
       }
-      const pkgDir = launch.packageDir ? join11(sourceDir, launch.packageDir) : sourceDir;
-      if (existsSync11(join11(pkgDir, "package.json")) && !existsSync11(join11(pkgDir, "node_modules"))) {
-        const installCmd = existsSync11(join11(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
+      const pkgDir = launch.packageDir ? join12(sourceDir, launch.packageDir) : sourceDir;
+      if (existsSync12(join12(pkgDir, "package.json")) && !existsSync12(join12(pkgDir, "node_modules"))) {
+        const installCmd = existsSync12(join12(pkgDir, "package-lock.json")) ? ["npm", "ci"] : ["npm", "install"];
         const res = await runSubprocess(installCmd, pkgDir, this.config.installTimeoutMs, signal);
         if (!res.ok)
           return { ok: false, code: "dependency-failed", detail: res.diagnostic };
       }
-      const entry = join11(sourceDir, ...launch.entryScript.split("/"));
-      if (!existsSync11(entry) && launch.buildCommand) {
+      const entry = join12(sourceDir, ...launch.entryScript.split("/"));
+      if (!existsSync12(entry) && launch.buildCommand) {
         const buildRes = await runSubprocess(launch.buildCommand, pkgDir, this.config.installTimeoutMs, signal);
         if (!buildRes.ok)
           return { ok: false, code: "build-failed", detail: buildRes.diagnostic };
       }
-      if (!existsSync11(entry)) {
+      if (!existsSync12(entry)) {
         return { ok: false, code: "entry-missing", detail: `Node MCP entry script not found: ${entry}` };
       }
       return { ok: true, command: process.execPath, runtimeDir };
     }
-    const toml = await readFile(join11(sourceDir, "pyproject.toml"), "utf8");
+    const toml = await readFile(join12(sourceDir, "pyproject.toml"), "utf8");
     const pySources = await readAllPythonSources(sourceDir);
     const deps = constrainFastMcpDependencies(parsePyprojectDependencies(toml), pySources);
     const venvPython = runtimePythonPath(this.runtimesDir, spec.id);
-    let provisionedWithUv = false;
-    if (!existsSync11(venvPython)) {
-      const uvVenv = await runSubprocess([this.config.uvExecutable, "venv", runtimeDir], sourceDir, this.config.installTimeoutMs, signal);
-      if (uvVenv.ok)
-        provisionedWithUv = true;
-    } else {
-      const uvCheck = await runSubprocess([this.config.uvExecutable, "--version"], sourceDir, 5e3, signal);
-      provisionedWithUv = uvCheck.ok;
+    const [staleProxy, chinaMirrorOk] = await Promise.all([
+      detectStaleLocalProxy(),
+      isChinaPyPiReachable(1800)
+    ]);
+    const makeSubEnv = () => ({
+      ...buildRuntimeSubprocessEnv({
+        homeDir: this.config.homeDir,
+        stripStaleProxy: staleProxy.stale,
+        injectChinaPyPiMirror: chinaMirrorOk
+      }),
+      UV_PYTHON_DOWNLOADS: "never"
+    });
+    const hasExplicitCustomUv = this.config.uvExecutable !== "uv";
+    const discoveredUv = hasExplicitCustomUv ? { command: this.config.uvExecutable } : discoverUvRuntime(this.config.homeDir);
+    let uvCmd = discoveredUv?.command;
+    let discoveredPy = discoverPythonInterpreter({
+      homeDir: this.config.homeDir,
+      candidates: this.config.pythonCandidates
+    });
+    let autoProvisionError;
+    if (!existsSync12(venvPython) && !discoveredPy && this.config.autoProvisionRuntime !== false) {
+      const autoRes = await ensureManagedPythonAndUv(this.config.homeDir, { signal });
+      if (autoRes.ok && autoRes.pythonExecutable) {
+        if (autoRes.uvExecutable)
+          uvCmd = autoRes.uvExecutable;
+        discoveredPy = discoverPythonInterpreter({
+          homeDir: this.config.homeDir,
+          candidates: [autoRes.pythonExecutable]
+        });
+      } else {
+        autoProvisionError = autoRes.message;
+      }
     }
-    if (provisionedWithUv) {
+    let subEnv = makeSubEnv();
+    const provisionViaUv = async (activeUv, pythonExe) => {
+      if (!existsSync12(venvPython)) {
+        const venvArgs = pythonExe ? [activeUv, "venv", "--python", pythonExe, runtimeDir] : [activeUv, "venv", runtimeDir];
+        const uvVenv = await runSubprocess(venvArgs, sourceDir, this.config.installTimeoutMs, signal, subEnv);
+        if (!uvVenv.ok) {
+          return { ok: false, code: "venv-failed", detail: uvVenv.diagnostic };
+        }
+      }
       if (deps.length > 0) {
-        const uvPip = await runSubprocess([this.config.uvExecutable, "pip", "install", "--python", venvPython, ...deps], sourceDir, this.config.installTimeoutMs, signal);
+        const uvPip = await runSubprocess([activeUv, "pip", "install", "--python", venvPython, ...deps], sourceDir, this.config.installTimeoutMs, signal, subEnv);
         if (!uvPip.ok)
           return { ok: false, code: "dependency-failed", detail: uvPip.diagnostic };
       }
-      return { ok: true, command: venvPython, runtimeDir };
+      return { ok: true };
+    };
+    if (uvCmd && (discoveredPy || existsSync12(venvPython))) {
+      const uvRes = await provisionViaUv(uvCmd, discoveredPy?.executable);
+      if (uvRes.ok) {
+        return { ok: true, command: venvPython, runtimeDir };
+      }
+      if (uvRes.code === "dependency-failed") {
+        return { ok: false, code: uvRes.code, detail: uvRes.detail ?? "uv \u4F9D\u8D56\u5B89\u88C5\u5931\u8D25\u3002" };
+      }
     }
-    if (!existsSync11(venvPython)) {
+    if (!existsSync12(venvPython)) {
       let created = false;
       const errors = [];
-      for (const candidate of this.config.pythonCandidates) {
-        const args = candidate === "py" ? ["py", "-3", "-m", "venv", runtimeDir] : [candidate, "-m", "venv", runtimeDir];
-        const res = await runSubprocess(args, sourceDir, this.config.installTimeoutMs, signal);
+      const pythonAttempts = [];
+      if (discoveredPy) {
+        pythonAttempts.push({
+          label: discoveredPy.executable,
+          argv: [discoveredPy.executable, "-m", "venv", runtimeDir]
+        });
+      } else {
+        for (const candidate of this.config.pythonCandidates) {
+          pythonAttempts.push({
+            label: candidate,
+            argv: candidate === "py" ? ["py", "-3", "-m", "venv", runtimeDir] : [candidate, "-m", "venv", runtimeDir]
+          });
+        }
+      }
+      for (const attempt of pythonAttempts) {
+        const res = await runSubprocess(attempt.argv, sourceDir, this.config.installTimeoutMs, signal, subEnv);
         if (res.notFound)
           continue;
         if (res.ok) {
           created = true;
           break;
         }
-        errors.push(`${candidate}: ${res.diagnostic}`);
+        errors.push(`${attempt.label}: ${res.diagnostic}`);
+      }
+      if (!created && discoveredPy && discoveredPy.source !== "managed" && this.config.autoProvisionRuntime !== false) {
+        const fallback = await ensureManagedPythonAndUv(this.config.homeDir, { signal });
+        if (fallback.ok && fallback.pythonExecutable) {
+          subEnv = makeSubEnv();
+          if (fallback.uvExecutable) {
+            const uvFallback = await provisionViaUv(fallback.uvExecutable, fallback.pythonExecutable);
+            if (uvFallback.ok)
+              return { ok: true, command: venvPython, runtimeDir };
+            if (uvFallback.code === "dependency-failed") {
+              return { ok: false, code: uvFallback.code, detail: uvFallback.detail ?? "uv \u4F9D\u8D56\u5B89\u88C5\u5931\u8D25\u3002" };
+            }
+          }
+          const pyFallback = await runSubprocess([fallback.pythonExecutable, "-m", "venv", runtimeDir], sourceDir, this.config.installTimeoutMs, signal, subEnv);
+          if (pyFallback.ok)
+            created = true;
+          else
+            errors.push(`managed-python: ${pyFallback.diagnostic}`);
+        } else if (fallback.message) {
+          autoProvisionError = fallback.message;
+        }
       }
       if (!created) {
+        const detail = autoProvisionError ? `\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u73AF\u5883\uFF0C\u63D2\u4EF6\u5C1D\u8BD5\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 Python 3.12 \u5931\u8D25\uFF1A${autoProvisionError}\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u5148\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u4E2D\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u4E5F\u53EF\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002` : errors.length === 0 ? "\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u8FD0\u884C\u73AF\u5883\uFF08\u8BF7\u52FF\u4F7F\u7528\u5FAE\u8F6F\u5546\u5E97\u7A7A\u58F3 python.exe\uFF09\u3002\u8BF7\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u6216\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002" : `\u521B\u5EFA Python \u9694\u79BB\u8FD0\u884C\u73AF\u5883\u5931\u8D25\uFF1A${errors.join("\uFF1B")}\u3002\u53EF\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\u81EA\u52A8\u4FEE\u590D\u3002`;
         return {
           ok: false,
           code: errors.length === 0 ? "python-missing" : "venv-failed",
-          detail: errors.length === 0 ? `No Python 3 interpreter found (${this.config.pythonCandidates.join(", ")}).` : errors.join("\n")
+          detail
         };
       }
     }
     if (deps.length > 0) {
-      const pipRes = await runSubprocess([venvPython, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", ...deps], sourceDir, this.config.installTimeoutMs, signal);
+      if (uvCmd) {
+        const uvPip = await runSubprocess([uvCmd, "pip", "install", "--python", venvPython, ...deps], sourceDir, this.config.installTimeoutMs, signal, subEnv);
+        if (uvPip.ok)
+          return { ok: true, command: venvPython, runtimeDir };
+      }
+      const pipRes = await runSubprocess([venvPython, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", ...deps], sourceDir, this.config.installTimeoutMs, signal, subEnv);
       if (!pipRes.ok)
         return { ok: false, code: "dependency-failed", detail: pipRes.diagnostic };
     }
@@ -7012,413 +8287,22 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   }
 };
 
-// packages/core/dist/mcp-store.js
-var MCP_STORE_CATALOG = [
-  {
-    id: "filesystem",
-    nameZh: "\u672C\u5730\u6587\u4EF6\u7CFB\u7EDF (Filesystem)",
-    nameEn: "Filesystem",
-    category: "files",
-    taglineZh: "\u5B89\u5168\u8BFB\u5199\u6307\u5B9A\u672C\u5730\u76EE\u5F55\u3001\u641C\u7D22\u6587\u4EF6\u4E0E\u6279\u91CF\u91CD\u6784\u6587\u6863",
-    taglineEn: "Read, write, and search files inside allowed local directories",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-filesystem"],
-    popular: true,
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "allowedDir",
-        target: "arg",
-        labelZh: "\u5141\u8BB8\u8BBF\u95EE\u7684\u76EE\u5F55\u8DEF\u5F84",
-        labelEn: "Allowed directory path",
-        placeholder: "C:\\Users\\YourName\\Documents",
-        required: true
-      }
-    ]
-  },
-  {
-    id: "playwright",
-    nameZh: "Playwright \u6D4F\u89C8\u5668\u81EA\u52A8\u5316",
-    nameEn: "Playwright Browser",
-    category: "browser",
-    taglineZh: "\u5FAE\u8F6F\u5B98\u65B9\u6D4F\u89C8\u5668\u63A7\u5236 MCP\uFF0C\u652F\u6301\u81EA\u52A8\u64CD\u4F5C\u7F51\u9875\u3001\u8868\u5355\u3001\u622A\u56FE\u4E0E\u722C\u53D6",
-    taglineEn: "Official Microsoft browser automation MCP for web navigation & screenshots",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@playwright/mcp@latest"],
-    popular: true,
-    officialUrl: "https://github.com/microsoft/playwright-mcp"
-  },
-  {
-    id: "fetch",
-    nameZh: "\u7F51\u9875\u5185\u5BB9\u6293\u53D6 (Fetch)",
-    nameEn: "Web Fetch",
-    category: "browser",
-    taglineZh: "\u5B98\u65B9\u8F7B\u91CF\u7F51\u9875\u6293\u53D6\u5DE5\u5177\uFF0C\u5C06\u4EFB\u610F\u7F51\u9875\u6B63\u6587\u8F6C\u4E3A\u5E72\u51C0 Markdown \u4F9B\u6A21\u578B\u9605\u8BFB",
-    taglineEn: "Official web fetcher converting web pages into clean Markdown",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["mcp-server-fetch"],
-    popular: true,
-    officialUrl: "https://github.com/modelcontextprotocol/servers"
-  },
-  {
-    id: "memory",
-    nameZh: "\u957F\u671F\u77E5\u8BC6\u56FE\u8C31\u8BB0\u5FC6 (Memory)",
-    nameEn: "Knowledge Graph Memory",
-    category: "productivity",
-    taglineZh: "\u8DE8\u4F1A\u8BDD\u6301\u4E45\u8BB0\u4F4F\u4F60\u7684\u9879\u76EE\u504F\u597D\u3001\u89C4\u8303\u4E0E\u5B9E\u4F53\u5173\u7CFB\uFF0C\u79BB\u7EBF\u672C\u5730\u5B58\u50A8",
-    taglineEn: "Persistent local knowledge-graph memory across conversations",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-memory"],
-    popular: true,
-    officialUrl: "https://github.com/modelcontextprotocol/servers"
-  },
-  {
-    id: "sequential-thinking",
-    nameZh: "\u7ED3\u6784\u5316\u6DF1\u5EA6\u601D\u8003 (Sequential Thinking)",
-    nameEn: "Sequential Thinking",
-    category: "productivity",
-    taglineZh: "\u5B98\u65B9\u5206\u6B65\u63A8\u6F14\u4E0E\u53CD\u601D\u5DE5\u5177\uFF0C\u663E\u8457\u63D0\u5347\u590D\u6742\u67B6\u6784\u4E0E\u5DE5\u7A0B\u95EE\u9898\u62C6\u89E3\u8D28\u91CF",
-    taglineEn: "Structured step-by-step reasoning and revision tool for complex problems",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-sequential-thinking"],
-    popular: true,
-    officialUrl: "https://github.com/modelcontextprotocol/servers"
-  },
-  {
-    id: "context7",
-    nameZh: "Context7 \u5B9E\u65F6\u5F00\u53D1\u6587\u6863",
-    nameEn: "Context7 Docs",
-    category: "dev",
-    taglineZh: "\u5B9E\u65F6\u62C9\u53D6\u6700\u65B0\u7248\u5F00\u6E90\u5E93/\u6846\u67B6\u5B98\u65B9\u6587\u6863\u4E0E\u4EE3\u7801\u793A\u4F8B\uFF0C\u544A\u522B\u6A21\u578B\u77E5\u8BC6\u8FC7\u65F6",
-    taglineEn: "Pull up-to-date library documentation and examples directly into context",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@upstash/context7-mcp"],
-    popular: true,
-    officialUrl: "https://github.com/upstash/context7"
-  },
-  {
-    id: "excel",
-    nameZh: "Excel \u8868\u683C\u8BFB\u5199\u4E0E\u5206\u6790",
-    nameEn: "Excel Spreadsheet",
-    category: "files",
-    taglineZh: "\u521B\u5EFA/\u8BFB\u5199 `.xlsx` \u5DE5\u4F5C\u7C3F\u3001\u516C\u5F0F\u3001\u900F\u89C6\u8868\u3001\u56FE\u8868\u4E0E BOM \u6570\u636E\u6279\u5904\u7406",
-    taglineEn: "Create, read, edit, and analyze Excel workbooks, formulas, and charts",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["excel-mcp-server", "stdio"],
-    popular: true,
-    officialUrl: "https://github.com/haris-musa/excel-mcp-server"
-  },
-  {
-    id: "markitdown",
-    nameZh: "MarkItDown \u4E07\u80FD\u6587\u6863\u89E3\u6790",
-    nameEn: "MarkItDown Converter",
-    category: "files",
-    taglineZh: "\u5FAE\u8F6F\u5F00\u6E90\u6587\u6863\u8F6C\u6362\u5DE5\u5177\uFF0C\u4E00\u952E\u628A PDF / Word / PPT / Excel / HTML \u8F6C\u4E3A Markdown",
-    taglineEn: "Microsoft tool converting PDF, DOCX, PPTX, XLSX, and HTML to Markdown",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["markitdown-mcp"],
-    popular: true,
-    officialUrl: "https://github.com/microsoft/markitdown"
-  },
-  {
-    id: "office-word",
-    nameZh: "Word \u6587\u6863\u6392\u7248\u4E0E\u751F\u6210",
-    nameEn: "Word Document Server",
-    category: "files",
-    taglineZh: "\u81EA\u52A8\u5316\u751F\u6210\u4E0E\u7F16\u8F91 `.docx` \u6B63\u5F0F\u62A5\u544A\u3001\u6807\u9898\u6837\u5F0F\u3001\u8868\u683C\u4E0E\u76EE\u5F55",
-    taglineEn: "Create and edit formatted .docx reports, headings, and tables",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["office-word-mcp-server"],
-    officialUrl: "https://github.com/GongRzhe/Office-Word-MCP-Server"
-  },
-  {
-    id: "github",
-    nameZh: "GitHub \u4ED3\u5E93\u4E0E PR \u7BA1\u7406",
-    nameEn: "GitHub",
-    category: "dev",
-    taglineZh: "\u8BFB\u53D6\u4ED3\u5E93\u6E90\u7801\u3001\u68C0\u7D22 Issue\u3001\u5BA1\u67E5\u4E0E\u5408\u5E76 Pull Request",
-    taglineEn: "Inspect repositories, issues, code search, and pull requests",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-github"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "GITHUB_PERSONAL_ACCESS_TOKEN",
-        target: "env",
-        labelZh: "GitHub Personal Access Token",
-        labelEn: "GitHub Personal Access Token",
-        placeholder: "ghp_xxxxxxxxxxxxxxxxxxxx",
-        required: true,
-        secret: true
-      }
-    ]
-  },
-  {
-    id: "git",
-    nameZh: "\u672C\u5730 Git \u4ED3\u5E93\u64CD\u4F5C",
-    nameEn: "Local Git",
-    category: "dev",
-    taglineZh: "\u68C0\u67E5\u5206\u652F\u3001\u63D0\u4EA4\u5386\u53F2\u3001Diff \u53D8\u66F4\u4E0E\u5DE5\u4F5C\u533A\u72B6\u6001",
-    taglineEn: "Inspect local Git repositories, diffs, branches, and commit history",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["mcp-server-git"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "repoPath",
-        target: "arg",
-        argPrefix: "--repository",
-        labelZh: "\u672C\u5730 Git \u4ED3\u5E93\u8DEF\u5F84\uFF08\u53EF\u9009\uFF09",
-        labelEn: "Local repository path (optional)",
-        placeholder: "E:\\Code\\my-project",
-        required: false
-      }
-    ]
-  },
-  {
-    id: "sqlite",
-    nameZh: "SQLite \u6570\u636E\u5E93\u5206\u6790",
-    nameEn: "SQLite",
-    category: "dev",
-    taglineZh: "\u76F4\u63A5\u67E5\u8BE2\u672C\u5730 `.db`/`.sqlite` \u6570\u636E\u5E93\u3001\u5206\u6790\u8868\u7ED3\u6784\u4E0E\u751F\u6210\u4E1A\u52A1\u6D1E\u5BDF",
-    taglineEn: "Query local SQLite databases, inspect schemas, and run analytics",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["mcp-server-sqlite"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "dbPath",
-        target: "arg",
-        argPrefix: "--db-path",
-        labelZh: "SQLite \u6570\u636E\u5E93\u6587\u4EF6\u8DEF\u5F84",
-        labelEn: "SQLite database file path",
-        placeholder: "C:\\Data\\app.db",
-        required: true
-      }
-    ]
-  },
-  {
-    id: "postgres",
-    nameZh: "PostgreSQL \u53EA\u8BFB\u67E5\u8BE2",
-    nameEn: "PostgreSQL",
-    category: "dev",
-    taglineZh: "\u8FDE\u63A5 PostgreSQL \u6570\u636E\u5E93\u6267\u884C\u53EA\u8BFB SQL \u67E5\u8BE2\u4E0E\u8868\u7ED3\u6784\u63A2\u7D22",
-    taglineEn: "Read-only SQL querying and schema inspection for PostgreSQL",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-postgres"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "dsn",
-        target: "arg",
-        labelZh: "PostgreSQL \u8FDE\u63A5\u4E32",
-        labelEn: "PostgreSQL connection string",
-        placeholder: "postgresql://user:pass@localhost:5432/mydb",
-        required: true,
-        secret: true
-      }
-    ]
-  },
-  {
-    id: "time",
-    nameZh: "\u65F6\u533A\u4E0E\u65F6\u95F4\u6362\u7B97 (Time)",
-    nameEn: "Time & Timezone",
-    category: "productivity",
-    taglineZh: "\u83B7\u53D6\u7CBE\u786E\u5F53\u524D\u65F6\u95F4\u4E0E\u8DE8\u65F6\u533A\u6362\u7B97\uFF0C\u9002\u5408\u65E5\u7A0B\u6392\u671F\u4E0E\u8DE8\u56FD\u534F\u4F5C",
-    taglineEn: "Accurate current time lookup and cross-timezone conversion",
-    transport: "stdio",
-    runtime: "python",
-    command: "uvx",
-    args: ["mcp-server-time"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers"
-  },
-  {
-    id: "amap-maps",
-    nameZh: "\u9AD8\u5FB7\u5730\u56FE (Amap Maps)",
-    nameEn: "Amap Maps (China)",
-    category: "china",
-    taglineZh: "\u9AD8\u5FB7\u5B98\u65B9 MCP\uFF1A\u5730\u5740\u89E3\u6790\u3001\u5468\u8FB9 POI\u3001\u9A7E\u8F66/\u516C\u4EA4\u8DEF\u7EBF\u89C4\u5212\u4E0E\u5929\u6C14\u67E5\u8BE2",
-    taglineEn: "Official Amap MCP for geocoding, POI search, routing, and China weather",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@amap/amap-maps-mcp-server"],
-    popular: true,
-    officialUrl: "https://lbs.amap.com/",
-    fields: [
-      {
-        key: "AMAP_MAPS_API_KEY",
-        target: "env",
-        labelZh: "\u9AD8\u5FB7\u5F00\u653E\u5E73\u53F0 Web \u670D\u52A1 Key",
-        labelEn: "Amap Web Service API Key",
-        placeholder: "\u4ECE lbs.amap.com \u514D\u8D39\u7533\u8BF7\u7684 Key",
-        required: true,
-        secret: true
-      }
-    ]
-  },
-  {
-    id: "brave-search",
-    nameZh: "Brave \u5B9E\u65F6\u7F51\u9875\u641C\u7D22",
-    nameEn: "Brave Search",
-    category: "browser",
-    taglineZh: "\u9AD8\u8D28\u91CF\u65E0\u8FFD\u8E2A\u5B9E\u65F6\u7F51\u9875\u4E0E\u672C\u5730\u8D44\u8BAF\u68C0\u7D22",
-    taglineEn: "Fast web and local search via Brave Search API",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-brave-search"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers",
-    fields: [
-      {
-        key: "BRAVE_API_KEY",
-        target: "env",
-        labelZh: "Brave Search API Key",
-        labelEn: "Brave Search API Key",
-        placeholder: "BSA...",
-        required: true,
-        secret: true
-      }
-    ]
-  },
-  {
-    id: "puppeteer",
-    nameZh: "Puppeteer \u65E0\u5934\u6D4F\u89C8\u5668",
-    nameEn: "Puppeteer",
-    category: "browser",
-    taglineZh: "\u8F7B\u91CF\u7EA7\u7F51\u9875\u622A\u56FE\u3001DOM \u8BFB\u53D6\u4E0E\u811A\u672C\u6267\u884C",
-    taglineEn: "Headless browser screenshots, DOM inspection, and page scripting",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@modelcontextprotocol/server-puppeteer"],
-    officialUrl: "https://github.com/modelcontextprotocol/servers"
-  },
-  {
-    id: "notion",
-    nameZh: "Notion \u77E5\u8BC6\u5E93",
-    nameEn: "Notion",
-    category: "productivity",
-    taglineZh: "\u8BFB\u5199 Notion \u9875\u9762\u3001\u6570\u636E\u5E93\u4E0E\u9879\u76EE\u6587\u6863",
-    taglineEn: "Read and update Notion pages, databases, and team wikis",
-    transport: "stdio",
-    runtime: "node",
-    command: "npx",
-    args: ["-y", "@notionhq/notion-mcp-server"],
-    officialUrl: "https://github.com/makenotion/notion-mcp-server",
-    fields: [
-      {
-        key: "NOTION_TOKEN",
-        target: "env",
-        labelZh: "Notion Integration Token",
-        labelEn: "Notion Integration Token",
-        placeholder: "ntn_xxxxxxxxxxxxxxxxxxxx",
-        required: true,
-        secret: true
-      }
-    ]
-  }
-];
-function mcpStoreItemById(id) {
-  return MCP_STORE_CATALOG.find((item) => item.id === id);
-}
-function buildStoreServerConfig(item, options = {}) {
-  const values = options.values ?? {};
-  const args = [...item.args ?? []];
-  const env = {};
-  const headers = {};
-  let url = item.url ?? "";
-  for (const field of item.fields ?? []) {
-    const val = (values[field.key] ?? field.defaultValue ?? "").trim();
-    if (field.required && !val) {
-      return { ok: false, error: `\u8BF7\u5148\u586B\u5199\u5FC5\u586B\u9879\uFF1A${field.labelZh} (${field.key})` };
-    }
-    if (!val)
-      continue;
-    if (field.target === "env") {
-      env[field.key] = val;
-    } else if (field.target === "arg") {
-      if (field.argPrefix)
-        args.push(field.argPrefix, val);
-      else
-        args.push(val);
-    } else if (field.target === "header") {
-      headers[field.key] = val;
-    } else if (field.target === "url") {
-      url = val;
-    }
-  }
-  if (item.transport === "streamable-http") {
-    if (!url)
-      return { ok: false, error: "Streamable HTTP MCP requires a valid URL." };
-    return {
-      ok: true,
-      config: {
-        transport: "streamable-http",
-        url,
-        headers,
-        enabled: options.enabled !== false
-      }
-    };
-  }
-  if (options.useChinaMirror !== false) {
-    if (item.runtime === "node" && !env.NPM_CONFIG_REGISTRY) {
-      env.NPM_CONFIG_REGISTRY = "https://registry.npmmirror.com";
-    } else if (item.runtime === "python" && !env.UV_INDEX_URL) {
-      env.UV_INDEX_URL = "https://pypi.tuna.tsinghua.edu.cn/simple";
-    }
-  }
-  return {
-    ok: true,
-    config: {
-      transport: "stdio",
-      command: item.command ?? "npx",
-      args,
-      cwd: "",
-      env,
-      enabled: options.enabled !== false
-    }
-  };
-}
-
 // packages/core/dist/env-doctor.js
-import { spawnSync } from "node:child_process";
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync5, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
-import { createConnection as createConnection3 } from "node:net";
-import { homedir as homedir7 } from "node:os";
-import { dirname as dirname13, join as join12 } from "node:path";
-var NPMMIRROR_REGISTRY = "https://registry.npmmirror.com/";
-var TSINGHUA_PYPI = "https://pypi.tuna.tsinghua.edu.cn/simple";
+import { spawnSync as spawnSync2 } from "node:child_process";
+import { existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync6, readFileSync as readFileSync12, writeFileSync as writeFileSync10 } from "node:fs";
+import { createConnection as createConnection4 } from "node:net";
+import { homedir as homedir8 } from "node:os";
+import { dirname as dirname14, join as join13 } from "node:path";
+var PAID_ONLY_FIX_ACTIONS = /* @__PURE__ */ new Set([
+  "install_managed_python",
+  "install_managed_uv",
+  "install_managed_node",
+  "install_managed_all"
+]);
 function runQuickCommand(cmd, args, timeoutMs = 3500) {
   const isWin = process.platform === "win32";
   try {
-    const res = spawnSync(isWin ? "cmd.exe" : cmd, isWin ? ["/d", "/s", "/c", cmd, ...args] : [...args], {
+    const res = spawnSync2(isWin ? "cmd.exe" : cmd, isWin ? ["/d", "/s", "/c", cmd, ...args] : [...args], {
       encoding: "utf8",
       timeout: timeoutMs,
       windowsHide: true
@@ -7430,20 +8314,20 @@ ${res.stderr ?? ""}`.trim();
     return { ok: false, stdout: "" };
   }
 }
-function firstLine(text) {
-  return text.split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? "";
+function firstLine2(text) {
+  return text.split(/\r?\n/u).map((s) => s.trim()).find(Boolean) ?? "";
 }
 function probeTcpPort2(host, port, timeoutMs = 600) {
-  return new Promise((resolve6) => {
+  return new Promise((resolve7) => {
     let settled = false;
     const finish = (ok) => {
       if (settled)
         return;
       settled = true;
       socket.destroy();
-      resolve6(ok);
+      resolve7(ok);
     };
-    const socket = createConnection3({ host, port });
+    const socket = createConnection4({ host, port });
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => finish(true));
     socket.once("timeout", () => finish(false));
@@ -7471,12 +8355,12 @@ function readWindowsWinInetProxy() {
   if (process.platform !== "win32")
     return null;
   try {
-    const res = spawnSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2500, windowsHide: true });
+    const res = spawnSync2("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2500, windowsHide: true });
     if (res.status !== 0)
       return null;
     const text = res.stdout ?? "";
-    const enMatch = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(text);
-    const srvMatch = /ProxyServer\s+REG_SZ\s+(.+)/i.exec(text);
+    const enMatch = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/iu.exec(text);
+    const srvMatch = /ProxyServer\s+REG_SZ\s+(.+)/iu.exec(text);
     const enabled = enMatch ? Number.parseInt(enMatch[1], 16) !== 0 : false;
     const server = srvMatch ? srvMatch[1].trim() : "";
     return { enabled, server };
@@ -7488,11 +8372,11 @@ function parseHostPort(proxyStr) {
   const raw = proxyStr.trim();
   if (!raw)
     return null;
-  const picked = raw.includes("=") ? raw.split(";").map((s) => s.trim()).find((s) => /^https?=/i.test(s))?.split("=")[1]?.trim() ?? "" : raw;
+  const picked = raw.includes("=") ? raw.split(";").map((s) => s.trim()).find((s) => /^https?=/iu.test(s))?.split("=")[1]?.trim() ?? "" : raw;
   if (!picked)
     return null;
   try {
-    const u = new URL(/^https?:\/\//i.test(picked) ? picked : `http://${picked}`);
+    const u = new URL(/^https?:\/\//iu.test(picked) ? picked : `http://${picked}`);
     const port = Number(u.port || (u.protocol === "https:" ? "443" : "80"));
     if (u.hostname && Number.isInteger(port) && port > 0 && port <= 65535) {
       return { host: u.hostname, port };
@@ -7503,108 +8387,179 @@ function parseHostPort(proxyStr) {
 }
 function resolveUvConfigPath() {
   if (process.platform === "win32") {
-    const appData = process.env.APPDATA?.trim() || join12(homedir7(), "AppData", "Roaming");
-    return join12(appData, "uv", "uv.toml");
+    const appData = process.env.APPDATA?.trim() || join13(homedir8(), "AppData", "Roaming");
+    return join13(appData, "uv", "uv.toml");
   }
-  const xdg = process.env.XDG_CONFIG_HOME?.trim() || join12(homedir7(), ".config");
-  return join12(xdg, "uv", "uv.toml");
+  const xdg = process.env.XDG_CONFIG_HOME?.trim() || join13(homedir8(), ".config");
+  return join13(xdg, "uv", "uv.toml");
 }
 function listDshProfilePatchFiles() {
-  const profilesDir = join12(resolveDshHomeDir(), "profiles");
-  if (!existsSync12(profilesDir))
+  const profilesDir = join13(resolveDshHomeDir(), "profiles");
+  if (!existsSync13(profilesDir))
     return [];
   try {
-    return readdirSync5(profilesDir).map((name2) => join12(profilesDir, name2, "cordis.patch.yml")).filter((p) => existsSync12(p));
+    return readdirSync6(profilesDir).map((name2) => join13(profilesDir, name2, "cordis.patch.yml")).filter((p) => existsSync13(p));
   } catch {
     return [];
   }
 }
-async function runEnvironmentDoctor() {
+async function runEnvironmentDoctor(options = {}) {
+  const homeDir = options.homeDir ?? defaultConnectorHomeDir();
+  const licenseActivated = Boolean(options.licenseActivated);
+  const managedTools = inspectManagedTools(homeDir);
   const checks = [];
-  const nodeVer = process.version;
-  const nodeMajor = Number.parseInt(nodeVer.replace(/^v/, "").split(".")[0] ?? "0", 10);
-  checks.push({
-    id: "node",
-    group: "runtime",
-    titleZh: "Node.js \u8FD0\u884C\u65F6",
-    titleEn: "Node.js Runtime",
-    status: nodeMajor >= 20 ? "ok" : "warn",
-    value: nodeVer,
-    detailZh: nodeMajor >= 20 ? "\u6EE1\u8DB3\u6240\u6709 npx / MCP \u63D2\u4EF6\u8FD0\u884C\u8981\u6C42\uFF08>= 20\uFF09" : "\u5EFA\u8BAE\u5347\u7EA7\u81F3 Node.js 20+ \u4EE5\u517C\u5BB9\u6700\u65B0 MCP \u63D2\u4EF6",
-    detailEn: nodeMajor >= 20 ? "Meets all npx / MCP plugin requirements (>= 20)" : "Upgrade to Node.js 20+ recommended"
-  });
-  const npmVerRes = runQuickCommand("npm", ["-v"]);
-  const npmRegRes = npmVerRes.ok ? runQuickCommand("npm", ["config", "get", "registry"]) : { ok: false, stdout: "" };
-  const npmReg = firstLine(npmRegRes.stdout);
-  const isChinaNpmMirror = /npmmirror\.com|taobao\.org|mirrors\./i.test(npmReg);
-  checks.push({
-    id: "npm",
-    group: "runtime",
-    titleZh: "npm / npx \u4E0E\u955C\u50CF\u6E90",
-    titleEn: "npm / npx & Registry",
-    status: !npmVerRes.ok ? "error" : isChinaNpmMirror ? "ok" : "warn",
-    value: npmVerRes.ok ? `v${firstLine(npmVerRes.stdout)} \xB7 ${npmReg || "default"}` : "\u672A\u5B89\u88C5",
-    detailZh: !npmVerRes.ok ? "\u672A\u68C0\u6D4B\u5230 npm/npx\uFF0CNode \u7C7B MCP\uFF08\u5982 Playwright / Filesystem\uFF09\u5C06\u65E0\u6CD5\u542F\u52A8" : isChinaNpmMirror ? "\u5DF2\u914D\u7F6E\u56FD\u5185\u955C\u50CF\u6E90\uFF0Cnpx \u542F\u52A8\u7B2C\u4E09\u65B9 MCP \u65E0\u9700\u4EE3\u7406" : "\u5F53\u524D\u4F7F\u7528\u5B98\u65B9\u6E90\uFF0C\u56FD\u5185\u514D VPN \u4F7F\u7528\u5EFA\u8BAE\u4E00\u952E\u5207\u6362\u4E3A\u963F\u91CC\u4E91 npmmirror \u955C\u50CF",
-    detailEn: !npmVerRes.ok ? "npm/npx not found; Node-based MCP servers cannot start" : isChinaNpmMirror ? "China mirror configured for fast npx MCP startup" : "Using default registry; switch to npmmirror for faster mainland China installs",
-    ...npmVerRes.ok && !isChinaNpmMirror ? {
-      fixAction: "configure_npm_mirror",
-      fixLabelZh: "\u4E00\u952E\u5207\u6362\u963F\u91CC\u4E91\u955C\u50CF",
-      fixLabelEn: "Use npmmirror"
-    } : {}
-  });
-  let pyRes = runQuickCommand("python", ["--version"]);
-  let pyCmd = "python";
-  if (!pyRes.ok && process.platform === "win32") {
-    pyRes = runQuickCommand("py", ["-3", "--version"]);
-    pyCmd = "py -3";
+  const missingManagedTargets = [];
+  const pyFound = discoverPythonInterpreter({ homeDir });
+  if (!pyFound) {
+    missingManagedTargets.push("python");
+    checks.push({
+      id: "python",
+      group: "runtime",
+      titleZh: "Python \u8FD0\u884C\u73AF\u5883\uFF08\u5DE5\u7A0B\u8F6F\u4EF6\u6838\u5FC3\u5FC5\u5907\uFF09",
+      titleEn: "Python 3.10+ Runtime",
+      status: "error",
+      value: "\u672A\u68C0\u6D4B\u5230\u53EF\u7528 Python 3.10+",
+      detailZh: licenseActivated ? "\u672A\u68C0\u6D4B\u5230\u672C\u673A Python 3.10+\uFF08\u5DF2\u81EA\u52A8\u8FC7\u6EE4\u5FAE\u8F6F\u5546\u5E97 9009 \u7A7A\u58F3\uFF09\u3002\u70B9\u51FB\u53F3\u4FA7\u300C\u4E00\u952E\u5B89\u88C5\u72EC\u7ACB Python 3.12\u300D\uFF0C\u6216\u76F4\u63A5\u5728\u300C\u8FDE\u63A5\u300D\u9875\u70B9 + \u81EA\u52A8\u9759\u9ED8\u5B89\u88C5\u3002" : "\u672A\u68C0\u6D4B\u5230\u672C\u673A Python 3.10+\uFF08\u5168\u90E8 16 \u6B3E\u5DE5\u7A0B\u8F6F\u4EF6 MCP \u5747\u9700 Python\uFF09\u3002\u6FC0\u6D3B\u5546\u4E1A\u6388\u6743\u53EF\u4E00\u952E\u514D\u7BA1\u7406\u5458\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB Python 3.12\uFF0C\u6216\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002",
+      detailEn: licenseActivated ? "Python 3.10+ not found. Click to auto-install isolated Python 3.12 under ~/.engiaxis-connector/tools (no admin needed)." : "Python 3.10+ not found. Activate a license for 1-click zero-admin install, or install Python 3.11/3.12 manually with PATH enabled.",
+      fixAction: "install_managed_python",
+      fixLabelZh: licenseActivated ? "\u4E00\u952E\u5B89\u88C5\u72EC\u7ACB Python 3.12" : "\u4ED8\u8D39\u4E00\u952E\u5B89\u88C5 Python 3.12",
+      fixLabelEn: licenseActivated ? "Auto-Install Python 3.12" : "Pro Auto-Install Python",
+      paidOnly: true
+    });
+  } else if (pyFound.source === "managed") {
+    checks.push({
+      id: "python",
+      group: "runtime",
+      titleZh: "Python \u8FD0\u884C\u73AF\u5883\uFF08\u5DE5\u7A0B\u8F6F\u4EF6\u6838\u5FC3\u5FC5\u5907\uFF09",
+      titleEn: "Python 3.10+ Runtime",
+      status: "ok",
+      value: `Python ${pyFound.version}\uFF08\u8FDE\u63A5\u5668\u72EC\u7ACB\u6258\u7BA1\uFF09`,
+      detailZh: `\u5DF2\u7531 EngiAxis \u8FDE\u63A5\u5668\u72EC\u7ACB\u6258\u7BA1\uFF08${pyFound.executable}\uFF09\uFF0C\u65E0\u9700\u4FEE\u6539\u7CFB\u7EDF\u73AF\u5883\u53D8\u91CF\uFF0C\u70B9 + \u81EA\u52A8\u642D\u914D\u6E05\u534E PyPI \u6E90\u9AD8\u901F\u521B\u5EFA\u9694\u79BB\u73AF\u5883\u3002`,
+      detailEn: `Connector-managed standalone Python ready at ${pyFound.executable}.`
+    });
+  } else {
+    const pipMirrorRes = runQuickCommand(pyFound.executable, ["-m", "pip", "config", "get", "global.index-url"]);
+    const pipMirror = pipMirrorRes.ok ? firstLine2(pipMirrorRes.stdout) : "";
+    const hasChinaPip = /tuna\.tsinghua|aliyun|ustc|douban|tencent|huawei/iu.test(pipMirror);
+    const sourceLabel = pyFound.source === "windows-scan" ? "\u672C\u673A\u81EA\u52A8\u5B9A\u4F4D \xB7 \u672A\u5165 PATH" : pyFound.command;
+    checks.push({
+      id: "python",
+      group: "runtime",
+      titleZh: "Python \u8FD0\u884C\u73AF\u5883\uFF08\u5DE5\u7A0B\u8F6F\u4EF6\u6838\u5FC3\u5FC5\u5907\uFF09",
+      titleEn: "Python 3.10+ Runtime",
+      status: hasChinaPip ? "ok" : "warn",
+      value: `Python ${pyFound.version} (${sourceLabel})${pipMirror ? ` \xB7 ${pipMirror}` : ""}`,
+      detailZh: hasChinaPip ? `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185 PyPI \u955C\u50CF\uFF0C\u5DE5\u7A0B MCP \u4F9D\u8D56\u5B89\u88C5\u9AD8\u901F\u7A33\u5B9A\u3002` : `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u955C\u50CF\u52A0\u901F\u5DE5\u7A0B\u8F6F\u4EF6\u4F9D\u8D56\u4E0B\u8F7D\u3002`,
+      detailEn: hasChinaPip ? `Python ready (${pyFound.executable}) with China PyPI mirror.` : `Python ready (${pyFound.executable}); optional Tsinghua PyPI mirror speeds up mainland installs.`,
+      ...!hasChinaPip ? {
+        fixAction: "configure_pip_mirror",
+        fixLabelZh: "\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u6E90",
+        fixLabelEn: "Use Tsinghua PyPI"
+      } : {}
+    });
   }
-  const pipMirrorRes = pyRes.ok ? runQuickCommand("pip", ["config", "get", "global.index-url"]) : { ok: false, stdout: "" };
-  const pipMirror = pipMirrorRes.ok ? firstLine(pipMirrorRes.stdout) : "";
-  const hasChinaPip = /tuna\.tsinghua|aliyun|ustc|douban|tencent|huawei/i.test(pipMirror);
-  checks.push({
-    id: "python",
-    group: "runtime",
-    titleZh: "Python \u4E0E pip \u955C\u50CF\u6E90",
-    titleEn: "Python & pip Mirror",
-    status: !pyRes.ok ? "error" : hasChinaPip ? "ok" : "warn",
-    value: pyRes.ok ? `${firstLine(pyRes.stdout)} (${pyCmd})${pipMirror ? ` \xB7 ${pipMirror}` : ""}` : "\u672A\u68C0\u6D4B\u5230",
-    detailZh: !pyRes.ok ? "\u672A\u68C0\u6D4B\u5230 Python 3\uFF0C\u5DE5\u7A0B\u8F6F\u4EF6 Python MCP \u9002\u914D\u5668\u9700\u8981 Python 3.10+" : hasChinaPip ? "Python \u53EF\u7528\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185 PyPI \u955C\u50CF\uFF0C\u4F9D\u8D56\u5B89\u88C5\u9AD8\u901F\u7A33\u5B9A" : "Python \u53EF\u7528\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u955C\u50CF\u52A0\u901F\u5DE5\u7A0B MCP \u4F9D\u8D56\u5B89\u88C5",
-    detailEn: !pyRes.ok ? "Python 3 not detected; required for Python MCP adapters" : hasChinaPip ? "Python ready with China PyPI mirror configured" : "Python ready; optional Tsinghua PyPI mirror speeds up mainland installs",
-    ...pyRes.ok && !hasChinaPip ? {
-      fixAction: "configure_pip_mirror",
-      fixLabelZh: "\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u6E90",
-      fixLabelEn: "Use Tsinghua PyPI"
-    } : {}
-  });
-  const uvRes = runQuickCommand("uv", ["--version"]);
+  const uvFound = discoverUvRuntime(homeDir);
   const uvTomlPath = resolveUvConfigPath();
-  const uvTomlText = existsSync12(uvTomlPath) ? readFileSync11(uvTomlPath, "utf8") : "";
-  const hasUvMirror = /tuna\.tsinghua|aliyun|ustc/i.test(uvTomlText);
-  checks.push({
-    id: "uv",
-    group: "runtime",
-    titleZh: "uv / uvx\uFF08Python MCP \u79D2\u88C5\u5DE5\u5177\uFF09",
-    titleEn: "uv / uvx Runner",
-    status: !uvRes.ok ? "warn" : hasUvMirror ? "ok" : "ok",
-    value: uvRes.ok ? firstLine(uvRes.stdout) : "\u672A\u5B89\u88C5\uFF08\u53EF\u9009\uFF09",
-    detailZh: !uvRes.ok ? "\u672A\u5B89\u88C5 uvx\uFF0CPython \u7C7B\u5546\u5E97 MCP\uFF08Fetch / Excel / MarkItDown\uFF09\u9700\u8981 uv\uFF1B\u53EF\u5728\u7EC8\u7AEF\u6267\u884C pip install uv \u5B89\u88C5" : hasUvMirror ? "uv / uvx \u5DF2\u5C31\u7EEA\u5E76\u914D\u7F6E\u56FD\u5185\u955C\u50CF\u52A0\u901F" : "uv / uvx \u5DF2\u5C31\u7EEA\uFF1B\u53EF\u9009\u4E00\u952E\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F uvx \u4E0B\u8F7D",
-    detailEn: !uvRes.ok ? 'uvx not installed; install via "pip install uv" to run Python MCP store items' : hasUvMirror ? "uv/uvx ready with China mirror" : "uv/uvx ready",
-    ...uvRes.ok && !hasUvMirror ? {
-      fixAction: "configure_uv_mirror",
-      fixLabelZh: "\u914D\u7F6E uv \u6E05\u534E\u6E90",
-      fixLabelEn: "Configure uv mirror"
-    } : {}
-  });
+  const uvTomlText = existsSync13(uvTomlPath) ? readFileSync12(uvTomlPath, "utf8") : "";
+  const hasUvMirror = /tuna\.tsinghua|aliyun|ustc/iu.test(uvTomlText);
+  if (!uvFound) {
+    missingManagedTargets.push("uv");
+    checks.push({
+      id: "uv",
+      group: "runtime",
+      titleZh: "uv / uvx\uFF08Python \u4F9D\u8D56\u79D2\u88C5\u5F15\u64CE\uFF09",
+      titleEn: "uv / uvx Fast Python Engine",
+      status: "warn",
+      value: "\u672A\u5B89\u88C5\uFF08\u63A8\u8350\u8865\u9F50\uFF09",
+      detailZh: licenseActivated ? "\u5B89\u88C5 uv \u540E\u521B\u5EFA\u5DE5\u7A0B\u8F6F\u4EF6\u9694\u79BB\u73AF\u5883\u53EF\u63D0\u901F 5\u201310 \u500D\uFF0C\u4E14\u652F\u6301 uvx \u7C7B\u7B2C\u4E09\u65B9 MCP\u3002\u70B9\u51FB\u53F3\u4FA7\u514D\u7BA1\u7406\u5458\u4E00\u952E\u81EA\u52A8\u5B89\u88C5\u3002" : "\u5B89\u88C5 uv \u53EF\u5C06\u5DE5\u7A0B\u8F6F\u4EF6\u4F9D\u8D56\u5B89\u88C5\u63D0\u901F 5\u201310 \u500D\u3002\u4ED8\u8D39\u6388\u6743\u652F\u6301\u4E00\u952E\u81EA\u52A8\u5B89\u88C5\uFF0C\u6216\u624B\u52A8\u6267\u884C pip install uv\u3002",
+      detailEn: licenseActivated ? "uv accelerates venv creation 5\u201310x and enables uvx MCP servers. Click to auto-install." : 'uv speeds up Python venv setup 5\u201310x. Pro license unlocks 1-click install, or run "pip install uv".',
+      fixAction: "install_managed_uv",
+      fixLabelZh: licenseActivated ? "\u4E00\u952E\u5B89\u88C5\u72EC\u7ACB uv" : "\u4ED8\u8D39\u4E00\u952E\u5B89\u88C5 uv",
+      fixLabelEn: licenseActivated ? "Auto-Install uv" : "Pro Auto-Install uv",
+      paidOnly: true
+    });
+  } else {
+    const uvSourceTag = uvFound.source === "managed" ? "\uFF08\u8FDE\u63A5\u5668\u72EC\u7ACB\u6258\u7BA1\uFF09" : "";
+    checks.push({
+      id: "uv",
+      group: "runtime",
+      titleZh: "uv / uvx\uFF08Python \u4F9D\u8D56\u79D2\u88C5\u5F15\u64CE\uFF09",
+      titleEn: "uv / uvx Fast Python Engine",
+      status: "ok",
+      value: `${uvFound.version}${uvSourceTag}`,
+      detailZh: hasUvMirror ? "uv / uvx \u5DF2\u5C31\u7EEA\u5E76\u914D\u7F6E\u56FD\u5185\u6E05\u534E\u955C\u50CF\u52A0\u901F\uFF0C\u5EFA\u73AF\u5883\u4E0E\u88C5\u4F9D\u8D56\u5747\u4E3A\u6781\u901F\u6A21\u5F0F\u3002" : "uv / uvx \u5DF2\u5C31\u7EEA\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F\u4E0B\u8F7D\u3002",
+      detailEn: hasUvMirror ? "uv/uvx ready with China mirror" : "uv/uvx ready",
+      ...!hasUvMirror ? {
+        fixAction: "configure_uv_mirror",
+        fixLabelZh: "\u914D\u7F6E uv \u6E05\u534E\u6E90",
+        fixLabelEn: "Configure uv mirror"
+      } : {}
+    });
+  }
+  const nodeFound = discoverNodeRuntime(homeDir);
+  const hostNodeVer = process.version;
+  const hostNodeMajor = Number.parseInt(hostNodeVer.replace(/^v/u, "").split(".")[0] ?? "0", 10);
+  if (!nodeFound || !nodeFound.npmCommand || nodeFound.major < 20) {
+    if (process.platform === "win32")
+      missingManagedTargets.push("node");
+    checks.push({
+      id: "node",
+      group: "runtime",
+      titleZh: "Node.js / npm / npx \u8FD0\u884C\u65F6",
+      titleEn: "Node.js / npm / npx Runtime",
+      status: hostNodeMajor >= 20 ? "warn" : "error",
+      value: nodeFound ? `${nodeFound.version}\uFF08\u7F3A\u5C11 npm \u6216\u7248\u672C < 20\uFF09` : `\u5BBF\u4E3B\u5185\u7F6E ${hostNodeVer}\uFF08\u7CFB\u7EDF\u672A\u88C5 npm/npx\uFF09`,
+      detailZh: licenseActivated ? "\u5F53\u524D\u63D2\u4EF6\u672C\u4F53\u4F9D\u8D56\u5BA2\u6237\u7AEF\u5185\u7F6E Node \u6B63\u5E38\u8FD0\u884C\uFF1B\u82E5\u9700\u4F7F\u7528 npx \u7C7B\u81EA\u5B9A\u4E49 MCP \u6216\u5176\u4ED6\u684C\u9762\u7AEF\u5BBF\u4E3B\uFF0C\u70B9\u51FB\u53F3\u4FA7\u4E00\u952E\u90E8\u7F72\u4FBF\u643A\u7248 Node.js 22 LTS\u3002" : "\u63D2\u4EF6\u672C\u4F53\u5DF2\u901A\u8FC7\u5185\u7F6E Node \u8FD0\u884C\uFF1B\u82E5\u9700\u8FD0\u884C npx \u7C7B\u7B2C\u4E09\u65B9 MCP\uFF0C\u5EFA\u8BAE\u5B89\u88C5 Node.js 20+\uFF08\u4ED8\u8D39\u7248\u652F\u6301\u4E00\u952E\u90E8\u7F72\u4FBF\u643A\u7248 Node 22\uFF09\u3002",
+      detailEn: "Host Node is active, but system Node 20+/npm/npx was not found for npx MCP servers.",
+      ...process.platform === "win32" ? {
+        fixAction: "install_managed_node",
+        fixLabelZh: licenseActivated ? "\u4E00\u952E\u5B89\u88C5\u4FBF\u643A Node 22" : "\u4ED8\u8D39\u4E00\u952E\u5B89\u88C5 Node 22",
+        fixLabelEn: licenseActivated ? "Auto-Install Node 22" : "Pro Auto-Install Node 22",
+        paidOnly: true
+      } : {}
+    });
+  } else if (nodeFound.source === "managed") {
+    checks.push({
+      id: "node",
+      group: "runtime",
+      titleZh: "Node.js / npm / npx \u8FD0\u884C\u65F6",
+      titleEn: "Node.js / npm / npx Runtime",
+      status: "ok",
+      value: `${nodeFound.version}\uFF08\u8FDE\u63A5\u5668\u72EC\u7ACB\u6258\u7BA1 \xB7 npmmirror\uFF09`,
+      detailZh: `\u5DF2\u90E8\u7F72\u4FBF\u643A\u7248 Node.js 22 LTS\uFF08${nodeFound.command}\uFF09\uFF0C\u5185\u7F6E npm / npx \u5E76\u5DF2\u9ED8\u8BA4\u914D\u7F6E\u963F\u91CC\u4E91\u56FD\u5185\u955C\u50CF\u3002`,
+      detailEn: `Managed portable Node.js ready at ${nodeFound.command}.`
+    });
+  } else {
+    const npmVerRes = runQuickCommand(nodeFound.npmCommand, ["-v"]);
+    const npmRegRes = npmVerRes.ok ? runQuickCommand(nodeFound.npmCommand, ["config", "get", "registry"]) : { ok: false, stdout: "" };
+    const npmReg = firstLine2(npmRegRes.stdout);
+    const isChinaNpmMirror = /npmmirror\.com|taobao\.org|mirrors\./iu.test(npmReg);
+    checks.push({
+      id: "node",
+      group: "runtime",
+      titleZh: "Node.js / npm / npx \u8FD0\u884C\u65F6",
+      titleEn: "Node.js / npm / npx Runtime",
+      status: isChinaNpmMirror ? "ok" : "warn",
+      value: `${nodeFound.version} \xB7 npm v${firstLine2(npmVerRes.stdout) || "?"} \xB7 ${npmReg || "default"}`,
+      detailZh: isChinaNpmMirror ? "Node.js 20+ \u4E0E npm/npx \u5747\u5DF2\u5C31\u7EEA\uFF0C\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185\u963F\u91CC\u4E91\u955C\u50CF\u6E90\u3002" : "Node.js 20+ \u53EF\u7528\uFF1B\u5F53\u524D npm \u4F7F\u7528\u5B98\u65B9\u6E90\uFF0C\u56FD\u5185\u514D VPN \u5EFA\u8BAE\u4E00\u952E\u5207\u6362\u4E3A\u963F\u91CC\u4E91 npmmirror \u955C\u50CF\u3002",
+      detailEn: isChinaNpmMirror ? "Node.js 20+ and npm/npx ready with China mirror." : "Node.js 20+ ready; switch npm registry to npmmirror for faster mainland China installs.",
+      ...!isChinaNpmMirror ? {
+        fixAction: "configure_npm_mirror",
+        fixLabelZh: "\u4E00\u952E\u5207\u6362\u963F\u91CC\u4E91\u955C\u50CF",
+        fixLabelEn: "Use npmmirror"
+      } : {}
+    });
+  }
   const gitRes = runQuickCommand("git", ["--version"]);
   checks.push({
     id: "git",
     group: "runtime",
-    titleZh: "Git \u7248\u672C\u63A7\u5236",
-    titleEn: "Git CLI",
+    titleZh: "Git \u7248\u672C\u63A7\u5236\uFF08\u53EF\u9009\uFF09",
+    titleEn: "Git CLI (Optional)",
     status: gitRes.ok ? "ok" : "warn",
-    value: gitRes.ok ? firstLine(gitRes.stdout) : "\u672A\u5B89\u88C5",
-    detailZh: gitRes.ok ? "\u53EF\u7528\u4E8E\u62C9\u53D6 GitHub \u63D2\u4EF6\u6E90\u4E0E\u672C\u5730\u4EE3\u7801\u4ED3\u5E93 MCP" : "\u672A\u68C0\u6D4B\u5230 Git\uFF0C\u4F7F\u7528\u672C\u5730\u538B\u7F29\u5305\u6216 npm \u5305\u5B89\u88C5\u4E0D\u53D7\u5F71\u54CD",
-    detailEn: gitRes.ok ? "Ready for GitHub plugin sources and Git MCP" : "Git not found; npm/local installs still work"
+    value: gitRes.ok ? firstLine2(gitRes.stdout) : "\u672A\u5B89\u88C5\uFF08\u4E0D\u5F71\u54CD\u6B63\u5E38\u4F7F\u7528\uFF09",
+    detailZh: gitRes.ok ? "\u53EF\u7528\u4E8E\u62C9\u53D6 GitHub \u63D2\u4EF6\u6E90\u4E0E\u672C\u5730\u4EE3\u7801\u4ED3\u5E93\u5DE5\u5177" : "\u672A\u68C0\u6D4B\u5230 Git\uFF0C\u4F7F\u7528 npm \u955C\u50CF\u5305\u6216\u5DE5\u7A0B\u8F6F\u4EF6\u8FDE\u63A5\u5747\u4E0D\u53D7\u5F71\u54CD",
+    detailEn: gitRes.ok ? "Ready for GitHub sources" : "Git not found; npm/local installs still work"
   });
   const envProxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || "";
   const winProxy = readWindowsWinInetProxy();
@@ -7630,8 +8585,8 @@ async function runEnvironmentDoctor() {
       titleEn: "Proxy & Stale Port Check",
       status: alive ? "ok" : "error",
       value: alive ? `\u4EE3\u7406\u5728\u7EBF (${activeProxy})` : `\u6B7B\u4EE3\u7406\u6B8B\u7559 (${activeProxy})`,
-      detailZh: alive ? `\u5F53\u524D\u4EE3\u7406\u7AEF\u53E3 ${activeProxy} \u8FDE\u901A\u6B63\u5E38\uFF08\u6CE8\u610F\uFF1A\u82E5\u4E2D\u9014\u5173\u95ED VPN\uFF0C\u8BF7\u91CD\u542F\u684C\u9762\u7AEF\u4EE5\u907F\u514D\u65E7\u8FDB\u7A0B\u7EE7\u7EED\u8D70\u8BE5\u7AEF\u53E3\uFF09` : `\u68C0\u6D4B\u5230\u4EE3\u7406 ${activeProxy} \u5DF2\u914D\u7F6E\u4F46\u7AEF\u53E3\u672A\u76D1\u542C\uFF01\u8FD9\u4F1A\u5BFC\u81F4\u300C\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u300D\u4E5F\u5168\u90E8\u62A5\u65E0\u6CD5\u8FDE\u63A5\u2014\u2014\u8BF7\u5173\u95ED Windows \u7CFB\u7EDF\u4EE3\u7406\u6216\u91CD\u5F00\u4EE3\u7406\u8F6F\u4EF6\u540E\u91CD\u542F\u5BA2\u6237\u7AEF\u3002`,
-      detailEn: alive ? `Proxy ${activeProxy} is reachable` : `Proxy ${activeProxy} is configured but unreachable! Disable system proxy or restart your proxy app, then restart the host client.`
+      detailZh: alive ? `\u5F53\u524D\u4EE3\u7406\u7AEF\u53E3 ${activeProxy} \u8FDE\u901A\u6B63\u5E38\uFF08\u6CE8\u610F\uFF1A\u82E5\u4E2D\u9014\u5173\u95ED VPN\uFF0C\u8BF7\u91CD\u542F\u684C\u9762\u7AEF\u4EE5\u907F\u514D\u65E7\u8FDB\u7A0B\u7EE7\u7EED\u8D70\u8BE5\u7AEF\u53E3\uFF09` : `\u68C0\u6D4B\u5230\u4EE3\u7406 ${activeProxy} \u5DF2\u914D\u7F6E\u4F46\u7AEF\u53E3\u672A\u76D1\u542C\uFF01\u70B9 + \u88C5\u4F9D\u8D56\u65F6\u63D2\u4EF6\u4F1A\u81EA\u52A8\u4E34\u65F6\u7ED5\u8FC7\u8BE5\u6B7B\u4EE3\u7406\uFF0C\u4F46\u5EFA\u8BAE\u5173\u95ED Windows \u7CFB\u7EDF\u4EE3\u7406\u540E\u91CD\u542F\u5BA2\u6237\u7AEF\u4EE5\u5F7B\u5E95\u6062\u590D\u5168\u5C40\u7F51\u7EDC\u3002`,
+      detailEn: alive ? `Proxy ${activeProxy} is reachable` : `Proxy ${activeProxy} is configured but unreachable! Disable system proxy or restart your proxy app.`
     });
   }
   const dshPatches = listDshProfilePatchFiles();
@@ -7639,7 +8594,7 @@ async function runEnvironmentDoctor() {
     const conflictingNames = /* @__PURE__ */ new Set();
     for (const p of dshPatches) {
       try {
-        const text = readFileSync11(p, "utf8");
+        const text = readFileSync12(p, "utf8");
         const check = removeConflictingStaticDshMcpClients(text);
         if (check.removed) {
           for (const n of check.removedNames)
@@ -7668,28 +8623,28 @@ async function runEnvironmentDoctor() {
   }
   const [npmmirrorProbe, pypiProbe, npmjsProbe, githubProbe] = await Promise.all([
     probeHttpUrl("https://registry.npmmirror.com/engiaxis-connector-suite/latest"),
-    probeHttpUrl("https://pypi.tuna.tsinghua.edu.cn/simple/"),
+    probeHttpUrl(`${CHINA_PYPI_SIMPLE_URL}/`),
     probeHttpUrl("https://registry.npmjs.org/engiaxis-connector-suite/latest"),
     probeHttpUrl("https://github.com/")
   ]);
   checks.push({
     id: "net-npmmirror",
     group: "network",
-    titleZh: "\u4E2D\u56FD\u5927\u9646 npm \u955C\u50CF\u6E90 (npmmirror)",
-    titleEn: "China npm Mirror (npmmirror)",
+    titleZh: "\u4E2D\u56FD\u5927\u9646\u4E8C\u8FDB\u5236\u4E0E npm \u955C\u50CF (npmmirror)",
+    titleEn: "China Binary & npm Mirror (npmmirror)",
     status: npmmirrorProbe.ok ? "ok" : "error",
     value: npmmirrorProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${npmmirrorProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
-    detailZh: npmmirrorProbe.ok ? "\u514D VPN \u76F4\u88C5 DSH \u63D2\u4EF6\u4E0E npx MCP \u670D\u52A1\u5B8C\u5168\u7545\u901A" : `\u65E0\u6CD5\u8BBF\u95EE registry.npmmirror.com\uFF08${npmmirrorProbe.error ?? "timeout"}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u4E0A\u65B9\u4EE3\u7406\u6B8B\u7559\u72B6\u6001`,
+    detailZh: npmmirrorProbe.ok ? "\u514D VPN \u76F4\u88C5\u63D2\u4EF6\u3001\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB Python 3.12 / Node 22 \u4E0E npx \u670D\u52A1\u5B8C\u5168\u7545\u901A" : `\u65E0\u6CD5\u8BBF\u95EE registry.npmmirror.com\uFF08${npmmirrorProbe.error ?? "timeout"}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u4E0A\u65B9\u4EE3\u7406\u6B8B\u7559\u72B6\u6001`,
     detailEn: npmmirrorProbe.ok ? `Reachable (${npmmirrorProbe.latencyMs}ms)` : `Unreachable (${npmmirrorProbe.error ?? "timeout"})`
   });
   checks.push({
     id: "net-pypi",
     group: "network",
-    titleZh: "\u6E05\u534E PyPI \u955C\u50CF\u6E90 (Python \u4F9D\u8D56)",
+    titleZh: "\u6E05\u534E PyPI \u955C\u50CF\u6E90 (Python \u4F9D\u8D56\u4E0E uv)",
     titleEn: "Tsinghua PyPI Mirror",
     status: pypiProbe.ok ? "ok" : "warn",
     value: pypiProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${pypiProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
-    detailZh: pypiProbe.ok ? "Python MCP \u4F9D\u8D56\u4E0E uvx \u5DE5\u5177\u56FD\u5185\u52A0\u901F\u7545\u901A" : `\u8BBF\u95EE\u5931\u8D25\uFF08${pypiProbe.error ?? "timeout"}\uFF09`,
+    detailZh: pypiProbe.ok ? "\u5DE5\u7A0B\u8F6F\u4EF6 Python \u4F9D\u8D56\u4E0E\u72EC\u7ACB uv \u81EA\u52A8\u5B89\u88C5\u56FD\u5185\u9AD8\u901F\u7545\u901A" : `\u8BBF\u95EE\u5931\u8D25\uFF08${pypiProbe.error ?? "timeout"}\uFF09`,
     detailEn: pypiProbe.ok ? `Reachable (${pypiProbe.latencyMs}ms)` : `Unreachable (${pypiProbe.error ?? "timeout"})`
   });
   checks.push({
@@ -7709,8 +8664,8 @@ async function runEnvironmentDoctor() {
     titleEn: "GitHub Reachability",
     status: githubProbe.ok ? "ok" : "warn",
     value: githubProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${githubProbe.latencyMs}ms` : "\u672A\u8FDE\u901A\uFF08\u56FD\u5185\u76F4\u8FDE\u5C5E\u6B63\u5E38\uFF09",
-    detailZh: githubProbe.ok ? "\u53EF\u76F4\u63A5\u901A\u8FC7 GitHub \u5730\u5740\u5B89\u88C5\u63D2\u4EF6\u548C\u4E0B\u8F7D\u9002\u914D\u5668\u6E90\u7801" : "\u65E0 VPN \u65F6\u53EF\u76F4\u63A5\u4F7F\u7528 npm \u5305\u540D\uFF08\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\uFF09\u6216\u79BB\u7EBF\u5305\u5B89\u88C5",
-    detailEn: githubProbe.ok ? `Reachable (${githubProbe.latencyMs}ms)` : "Not reachable; use npm China mirror or offline zip"
+    detailZh: githubProbe.ok ? "\u53EF\u76F4\u63A5\u901A\u8FC7 GitHub \u5730\u5740\u5B89\u88C5\u63D2\u4EF6\u548C\u4E0B\u8F7D\u9002\u914D\u5668\u6E90\u7801" : "\u65E0 VPN \u65F6\u4F7F\u7528\u963F\u91CC\u4E91/\u6E05\u534E\u56FD\u5185\u955C\u50CF\u4E0E\u6258\u7BA1\u8FD0\u884C\u65F6\u5373\u53EF\u6B63\u5E38\u4F7F\u7528",
+    detailEn: githubProbe.ok ? `Reachable (${githubProbe.latencyMs}ms)` : "Not reachable; China mirrors still work"
   });
   const okCount = checks.filter((c) => c.status === "ok").length;
   const warnCount = checks.filter((c) => c.status === "warn").length;
@@ -7718,31 +8673,59 @@ async function runEnvironmentDoctor() {
   return {
     checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
     platform: process.platform,
+    licenseActivated,
+    managedTools,
+    missingManagedTargets,
     summary: { okCount, warnCount, errorCount },
     checks
   };
 }
-function applyDoctorFix(action) {
+async function applyDoctorFix(action, options = {}) {
+  const homeDir = options.homeDir ?? defaultConnectorHomeDir();
+  if (PAID_ONLY_FIX_ACTIONS.has(action) && !options.licenseActivated) {
+    return {
+      ok: false,
+      requiresLicense: true,
+      message: "\u300C\u96F6\u73AF\u5883\u4E00\u952E\u81EA\u52A8\u5B89\u88C5\uFF08\u72EC\u7ACB Python 3.12 / uv / Node.js 22\uFF09\u300D\u4E3A\u4ED8\u8D39\u6388\u6743\u4E13\u5C5E\u6743\u76CA\u3002\u8BF7\u5148\u524D\u5F80\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u5546\u4E1A\u5151\u6362\u7801\u6216\u6388\u6743\u5BC6\u94A5\uFF1B\u60A8\u4E5F\u53EF\u4EE5\u6309\u7167\u4F53\u68C0\u8BF4\u660E\u514D\u8D39\u624B\u52A8\u5B89\u88C5\u5BF9\u5E94\u73AF\u5883\u3002"
+    };
+  }
+  if (action === "install_managed_python") {
+    const res = await installManagedPython(homeDir);
+    return { ok: res.ok, message: res.message };
+  }
+  if (action === "install_managed_uv") {
+    const res = await installManagedUv(homeDir);
+    return { ok: res.ok, message: res.message };
+  }
+  if (action === "install_managed_node") {
+    const res = await installManagedNode(homeDir);
+    return { ok: res.ok, message: res.message };
+  }
+  if (action === "install_managed_all") {
+    const res = await installAllMissingManagedRuntimes(homeDir);
+    return { ok: res.ok, message: res.message };
+  }
   if (action === "configure_npm_mirror") {
-    const res = runQuickCommand("npm", ["config", "set", "registry", NPMMIRROR_REGISTRY], 6e3);
-    return res.ok ? { ok: true, message: `\u5DF2\u5C06 npm \u9ED8\u8BA4\u955C\u50CF\u6E90\u5207\u6362\u4E3A ${NPMMIRROR_REGISTRY}` } : { ok: false, message: `\u914D\u7F6E npm \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 npm \u5DF2\u52A0\u5165 PATH"}` };
+    const res = runQuickCommand("npm", ["config", "set", "registry", CHINA_NPM_REGISTRY_URL], 6e3);
+    return res.ok ? { ok: true, message: `\u5DF2\u5C06 npm \u9ED8\u8BA4\u955C\u50CF\u6E90\u5207\u6362\u4E3A ${CHINA_NPM_REGISTRY_URL}` } : { ok: false, message: `\u914D\u7F6E npm \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 npm \u5DF2\u52A0\u5165 PATH"}` };
   }
   if (action === "configure_pip_mirror") {
-    const res = runQuickCommand("pip", ["config", "set", "global.index-url", TSINGHUA_PYPI], 6e3);
-    return res.ok ? { ok: true, message: `\u5DF2\u5C06 pip \u5168\u5C40\u6E90\u914D\u7F6E\u4E3A\u6E05\u534E\u955C\u50CF ${TSINGHUA_PYPI}` } : { ok: false, message: `\u914D\u7F6E pip \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 pip \u5DF2\u5B89\u88C5"}` };
+    const py = discoverPythonInterpreter({ homeDir });
+    const res = py ? runQuickCommand(py.executable, ["-m", "pip", "config", "set", "global.index-url", CHINA_PYPI_SIMPLE_URL], 6e3) : runQuickCommand("pip", ["config", "set", "global.index-url", CHINA_PYPI_SIMPLE_URL], 6e3);
+    return res.ok ? { ok: true, message: `\u5DF2\u5C06 pip \u5168\u5C40\u6E90\u914D\u7F6E\u4E3A\u6E05\u534E\u955C\u50CF ${CHINA_PYPI_SIMPLE_URL}` } : { ok: false, message: `\u914D\u7F6E pip \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 pip \u5DF2\u5B89\u88C5"}` };
   }
   if (action === "configure_uv_mirror") {
     try {
       const uvTomlPath = resolveUvConfigPath();
-      mkdirSync9(dirname13(uvTomlPath), { recursive: true });
-      const existing = existsSync12(uvTomlPath) ? readFileSync11(uvTomlPath, "utf8") : "";
-      if (!/tuna\.tsinghua/i.test(existing)) {
+      mkdirSync10(dirname14(uvTomlPath), { recursive: true });
+      const existing = existsSync13(uvTomlPath) ? readFileSync12(uvTomlPath, "utf8") : "";
+      if (!/tuna\.tsinghua/iu.test(existing)) {
         const block = `
 [[index]]
-url = "${TSINGHUA_PYPI}"
+url = "${CHINA_PYPI_SIMPLE_URL}"
 default = true
 `;
-        writeFileSync9(uvTomlPath, `${existing.trimEnd()}${existing.trim() ? "\n" : ""}${block.trimStart()}`, "utf8");
+        writeFileSync10(uvTomlPath, `${existing.trimEnd()}${existing.trim() ? "\n" : ""}${block.trimStart()}`, "utf8");
       }
       return { ok: true, message: `\u5DF2\u5C06\u6E05\u534E PyPI \u955C\u50CF\u5199\u5165 ${uvTomlPath}` };
     } catch (err) {
@@ -7760,9 +8743,9 @@ default = true
 }
 
 // packages/core/dist/dsh-skills.js
-import { existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync6, readFileSync as readFileSync12, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "node:fs";
-import { homedir as homedir8 } from "node:os";
-import { join as join13, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync14, mkdirSync as mkdirSync11, readdirSync as readdirSync7, readFileSync as readFileSync13, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync11 } from "node:fs";
+import { homedir as homedir9 } from "node:os";
+import { join as join14, resolve as resolve5 } from "node:path";
 var DSH_SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var FREE_SKILL_TEMPLATES = [
   {
@@ -7876,14 +8859,14 @@ var FREE_SKILL_TEMPLATES = [
 function resolveAgentsHomeDir() {
   const override = process.env.DSH_AGENTS_HOME?.trim();
   if (override)
-    return resolve4(override);
-  return join13(homedir8(), ".agents");
+    return resolve5(override);
+  return join14(homedir9(), ".agents");
 }
 function resolveSkillRootDir(scope, customDshHome, customAgentsHome) {
   if (scope === "agents") {
-    return join13(customAgentsHome ? resolve4(customAgentsHome) : resolveAgentsHomeDir(), "skills");
+    return join14(customAgentsHome ? resolve5(customAgentsHome) : resolveAgentsHomeDir(), "skills");
   }
-  return join13(customDshHome ? resolve4(customDshHome) : resolveDshHomeDir(), "skills");
+  return join14(customDshHome ? resolve5(customDshHome) : resolveDshHomeDir(), "skills");
 }
 function unquoteYamlScalar(raw) {
   const trimmed = raw.trim();
@@ -7979,23 +8962,23 @@ function listUserSkills(options = {}) {
   const scopes = ["dsh", "agents"];
   for (const scope of scopes) {
     const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
-    if (!existsSync13(root))
+    if (!existsSync14(root))
       continue;
     let entries;
     try {
-      entries = readdirSync6(root);
+      entries = readdirSync7(root);
     } catch {
       continue;
     }
     for (const entryName of entries.sort()) {
       if (entryName.startsWith("."))
         continue;
-      const entryPath = join13(root, entryName);
-      const activeFile = join13(entryPath, "SKILL.md");
-      const disabledFile = join13(entryPath, "SKILL.md.disabled");
-      if (existsSync13(activeFile)) {
+      const entryPath = join14(root, entryName);
+      const activeFile = join14(entryPath, "SKILL.md");
+      const disabledFile = join14(entryPath, "SKILL.md.disabled");
+      if (existsSync14(activeFile)) {
         try {
-          const parsed = parseSkillMarkdown(readFileSync12(activeFile, "utf8"), entryName);
+          const parsed = parseSkillMarkdown(readFileSync13(activeFile, "utf8"), entryName);
           out.push({
             ...parsed,
             enabled: true,
@@ -8004,9 +8987,9 @@ function listUserSkills(options = {}) {
           });
         } catch {
         }
-      } else if (existsSync13(disabledFile)) {
+      } else if (existsSync14(disabledFile)) {
         try {
-          const parsed = parseSkillMarkdown(readFileSync12(disabledFile, "utf8"), entryName);
+          const parsed = parseSkillMarkdown(readFileSync13(disabledFile, "utf8"), entryName);
           out.push({
             ...parsed,
             enabled: false,
@@ -8035,11 +9018,11 @@ function upsertUserSkill(input, options = {}) {
   }
   const scope = input.scope === "agents" ? "agents" : "dsh";
   const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
-  const dir = join13(root, name2);
-  mkdirSync10(dir, { recursive: true });
+  const dir = join14(root, name2);
+  mkdirSync11(dir, { recursive: true });
   const enabled = input.enabled !== false;
-  const activeFile = join13(dir, "SKILL.md");
-  const disabledFile = join13(dir, "SKILL.md.disabled");
+  const activeFile = join14(dir, "SKILL.md");
+  const disabledFile = join14(dir, "SKILL.md.disabled");
   const targetFile = enabled ? activeFile : disabledFile;
   const staleFile = enabled ? disabledFile : activeFile;
   const content = formatSkillMarkdown({
@@ -8050,8 +9033,8 @@ function upsertUserSkill(input, options = {}) {
     modelInvocable: input.modelInvocable,
     body
   });
-  writeFileSync10(targetFile, content, "utf8");
-  if (existsSync13(staleFile)) {
+  writeFileSync11(targetFile, content, "utf8");
+  if (existsSync14(staleFile)) {
     rmSync3(staleFile, { force: true });
   }
   return {
@@ -8074,20 +9057,20 @@ function toggleUserSkill(name2, enabled, scope = "dsh", options = {}) {
   if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
     return { ok: false, error: `Invalid skill name: "${name2}"` };
   }
-  const dir = join13(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
-  const activeFile = join13(dir, "SKILL.md");
-  const disabledFile = join13(dir, "SKILL.md.disabled");
+  const dir = join14(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  const activeFile = join14(dir, "SKILL.md");
+  const disabledFile = join14(dir, "SKILL.md.disabled");
   if (enabled) {
-    if (existsSync13(activeFile))
+    if (existsSync14(activeFile))
       return { ok: true };
-    if (!existsSync13(disabledFile))
+    if (!existsSync14(disabledFile))
       return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
     renameSync(disabledFile, activeFile);
     return { ok: true };
   }
-  if (existsSync13(disabledFile))
+  if (existsSync14(disabledFile))
     return { ok: true };
-  if (!existsSync13(activeFile))
+  if (!existsSync14(activeFile))
     return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
   renameSync(activeFile, disabledFile);
   return { ok: true };
@@ -8097,15 +9080,15 @@ function deleteUserSkill(name2, scope = "dsh", options = {}) {
   if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
     return { ok: false, error: `Invalid skill name: "${name2}"` };
   }
-  const dir = join13(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
-  if (!existsSync13(dir))
+  const dir = join14(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  if (!existsSync14(dir))
     return { ok: true };
   rmSync3(dir, { recursive: true, force: true });
   return { ok: true };
 }
 
 // packages/mcp-server/dist/mcp-server.js
-import { existsSync as existsSync14 } from "node:fs";
+import { existsSync as existsSync15 } from "node:fs";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/dist/case-covers.js
@@ -8176,7 +9159,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.3.2";
+var CONNECTOR_VERSION = "1.4.0";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -8330,6 +9313,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
   const initialCasesJson = JSON.stringify(projectCasesForLicense(edition, false));
   const cacheKey = `engiaxis-connector:state:${edition}:v${CONNECTOR_VERSION}`;
   const caseLayoutKey = `engiaxis-connector:case-layout:${edition}`;
+  const skillsLayoutKey = `engiaxis-connector:skills-layout:${edition}`;
   const preloadTag = transport === "sidecar" ? '\n  <script src="/preload.js"></script>' : "";
   return `<!doctype html>
 <html lang="zh-CN" data-surface="${surface}" data-edition="${edition}" data-transport="${transport}">
@@ -8343,6 +9327,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       --ea-bg: var(--background, var(--color-background-primary, #ffffff));
       --ea-sidebar-bg: var(--card, var(--color-background-secondary, #f9f9fa));
       --ea-surface: var(--card, #f4f4f6);
+      --ea-surface-sub: #fafafa;
+      --ea-pill-bg: rgba(13, 13, 13, 0.06);
+      --ea-divider: rgba(13, 13, 13, 0.075);
       --ea-input-bg: var(--background, #ffffff);
       --ea-row-hover: rgba(13, 13, 13, 0.04);
       --ea-nav-active: rgba(13, 13, 13, 0.07);
@@ -8370,6 +9357,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       --ea-warn-soft: rgba(217, 119, 6, 0.12);
       --ea-err: #dc2626;
       --ea-err-soft: rgba(220, 38, 38, 0.12);
+      --ea-bento-card: #ffffff;
+      --ea-bento-card-hover: #ffffff;
+      --ea-bento-shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.025);
+      --ea-bento-shadow-hover: 0 8px 22px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.035);
+      --ea-bento-chip: #f4f4f6;
+      --ea-bento-chip-hover: #eceef2;
+      --ea-indigo: #4f46e5;
+      --ea-indigo-soft: rgba(79, 70, 229, 0.1);
+      --ea-sky: #0284c7;
+      --ea-sky-soft: rgba(2, 132, 199, 0.1);
+      --ea-teal: #0d9488;
+      --ea-teal-soft: rgba(13, 148, 136, 0.1);
+      --ea-violet: #7c3aed;
+      --ea-violet-soft: rgba(124, 58, 237, 0.1);
+      --ea-rose: #e11d48;
+      --ea-rose-soft: rgba(225, 29, 72, 0.1);
       --ea-safe-top: 0px;
       --ea-safe-right: 0px;
       --ea-safe-bottom: 0px;
@@ -8380,6 +9383,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       --ea-bg: var(--color-background-primary, #171717);
       --ea-sidebar-bg: var(--color-background-secondary, #1c1c1e);
       --ea-surface: #222226;
+      --ea-surface-sub: #1b1b1e;
+      --ea-pill-bg: rgba(255, 255, 255, 0.08);
+      --ea-divider: rgba(255, 255, 255, 0.075);
       --ea-input-bg: #222225;
       --ea-row-hover: rgba(255, 255, 255, 0.045);
       --ea-nav-active: rgba(255, 255, 255, 0.085);
@@ -8407,6 +9413,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       --ea-warn-soft: rgba(251, 191, 36, 0.14);
       --ea-err: #f87171;
       --ea-err-soft: rgba(248, 113, 113, 0.14);
+      --ea-bento-card: #1e1e22;
+      --ea-bento-card-hover: #242429;
+      --ea-bento-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+      --ea-bento-shadow-hover: 0 10px 26px rgba(0, 0, 0, 0.38);
+      --ea-bento-chip: rgba(255, 255, 255, 0.055);
+      --ea-bento-chip-hover: rgba(255, 255, 255, 0.09);
+      --ea-indigo: #818cf8;
+      --ea-indigo-soft: rgba(129, 140, 248, 0.15);
+      --ea-sky: #38bdf8;
+      --ea-sky-soft: rgba(56, 189, 248, 0.15);
+      --ea-teal: #2dd4bf;
+      --ea-teal-soft: rgba(45, 212, 191, 0.15);
+      --ea-violet: #a78bfa;
+      --ea-violet-soft: rgba(167, 139, 250, 0.16);
+      --ea-rose: #fb7185;
+      --ea-rose-soft: rgba(251, 113, 133, 0.15);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -8414,6 +9436,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         --ea-bg: var(--color-background-primary, #171717);
         --ea-sidebar-bg: var(--color-background-secondary, #1c1c1e);
         --ea-surface: #222226;
+        --ea-surface-sub: #1b1b1e;
+        --ea-pill-bg: rgba(255, 255, 255, 0.08);
+        --ea-divider: rgba(255, 255, 255, 0.075);
         --ea-input-bg: #222225;
         --ea-row-hover: rgba(255, 255, 255, 0.045);
         --ea-nav-active: rgba(255, 255, 255, 0.085);
@@ -8441,6 +9466,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         --ea-warn-soft: rgba(251, 191, 36, 0.14);
         --ea-err: #f87171;
         --ea-err-soft: rgba(248, 113, 113, 0.14);
+        --ea-bento-card: #1e1e22;
+        --ea-bento-card-hover: #242429;
+        --ea-bento-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+        --ea-bento-shadow-hover: 0 10px 26px rgba(0, 0, 0, 0.38);
+        --ea-bento-chip: rgba(255, 255, 255, 0.055);
+        --ea-bento-chip-hover: rgba(255, 255, 255, 0.09);
+        --ea-indigo: #818cf8;
+        --ea-indigo-soft: rgba(129, 140, 248, 0.15);
+        --ea-sky: #38bdf8;
+        --ea-sky-soft: rgba(56, 189, 248, 0.15);
+        --ea-teal: #2dd4bf;
+        --ea-teal-soft: rgba(45, 212, 191, 0.15);
+        --ea-violet: #a78bfa;
+        --ea-violet-soft: rgba(167, 139, 250, 0.16);
+        --ea-rose: #fb7185;
+        --ea-rose-soft: rgba(251, 113, 133, 0.15);
       }
     }
 
@@ -10427,6 +11468,1631 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       line-height: 1.45;
     }
 
+    /* ---- Design #2: CC Switch / Linear High-Density Minimalist Console ---- */
+    @keyframes ccPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.86); }
+    }
+    .cc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .cc-header-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .cc-title {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 650;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--ea-text);
+    }
+    .cc-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface-sub);
+      color: var(--ea-text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 550;
+      white-space: nowrap;
+    }
+    .cc-live-pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ea-ok);
+      box-shadow: 0 0 0 2.5px var(--ea-ok-soft);
+      flex-shrink: 0;
+    }
+    .cc-live-pill-dot.idle {
+      background: var(--ea-muted);
+      box-shadow: none;
+      opacity: 0.55;
+    }
+    .cc-free-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      background: var(--ea-ok-soft);
+      color: var(--ea-ok);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+    .cc-header-sub {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--ea-muted);
+      line-height: 1.4;
+    }
+    .cc-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .cc-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 29px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      color: var(--ea-text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+    }
+    .cc-btn:hover { background: var(--ea-row-hover); border-color: var(--ea-border-strong); }
+    .cc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .cc-btn.ghost { border-color: transparent; background: transparent; color: var(--ea-muted); }
+    .cc-btn.ghost:hover { background: var(--ea-row-hover); color: var(--ea-text); border-color: transparent; }
+    .cc-btn.primary { background: var(--ea-primary); color: var(--ea-primary-fg); border-color: transparent; font-weight: 550; }
+    .cc-btn.primary:hover { opacity: 0.88; background: var(--ea-primary); }
+    .cc-btn.installed { background: var(--ea-ok-soft); color: var(--ea-ok); border-color: rgba(22, 163, 74, 0.24); }
+    .cc-btn.installed:hover { border-color: rgba(22, 163, 74, 0.44); }
+    .cc-icon-btn {
+      width: 29px;
+      height: 29px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ea-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .cc-icon-btn:hover { background: var(--ea-row-hover); color: var(--ea-text); }
+    .cc-icon-btn:disabled { opacity: 0.45; cursor: wait; }
+
+    /* Integrated single-line Linear control strip (tabs left, search + filters right) */
+    .cc-control-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 12px 0 14px;
+      border-bottom: 1px solid var(--ea-divider);
+      min-height: 39px;
+      flex-wrap: wrap;
+    }
+    .cc-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: -1px;
+      flex-shrink: 0;
+    }
+    .cc-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 9px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.12s ease, border-color 0.12s ease;
+    }
+    .cc-tab:hover { color: var(--ea-text); }
+    .cc-tab.active {
+      color: var(--ea-text);
+      font-weight: 600;
+      border-bottom-color: var(--ea-text);
+    }
+    .cc-tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--ea-pill-bg);
+      color: var(--ea-muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+    }
+    .cc-tab.active .cc-tab-count {
+      background: var(--ea-nav-active);
+      color: var(--ea-text);
+    }
+    .cc-controls {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding-bottom: 5px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .cc-search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .cc-search-box svg {
+      position: absolute;
+      left: 8px;
+      color: var(--ea-muted);
+      pointer-events: none;
+    }
+    .cc-search-input {
+      width: 176px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-input-bg);
+      color: var(--ea-text);
+      font: inherit;
+      font-size: 12px;
+      padding: 0 9px 0 26px;
+      outline: none;
+      transition: border-color 0.12s ease, width 0.15s ease;
+    }
+    .cc-search-input.wide { width: 206px; }
+    .cc-search-input::placeholder { color: var(--ea-muted); opacity: 0.85; }
+    .cc-search-input:focus { border-color: var(--ea-border-strong); }
+    .cc-filter-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--ea-surface);
+      border: 1px solid var(--ea-border);
+    }
+    .cc-fpill {
+      height: 22px;
+      padding: 0 7.5px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .cc-fpill:hover { color: var(--ea-text); }
+    .cc-fpill.active {
+      background: var(--ea-bg);
+      color: var(--ea-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .cc-fpill.err-pill { color: var(--ea-err); }
+    .cc-fpill.err-pill.active { background: var(--ea-err-soft); color: var(--ea-err); box-shadow: none; }
+
+    /* Single crisp bordered table container */
+    .cc-table {
+      border: 1px solid var(--ea-border);
+      border-radius: 10px;
+      background: var(--ea-bg);
+      overflow: hidden;
+    }
+    .cc-table + .cc-table { margin-top: 14px; }
+    .cc-table-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      background: var(--ea-surface-sub);
+      border-bottom: 1px solid var(--ea-divider);
+      flex-wrap: wrap;
+    }
+    .cc-table-bar-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ea-text);
+      min-width: 0;
+    }
+    .cc-table-bar-sub {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--ea-muted);
+    }
+    .cc-thead {
+      display: grid;
+      align-items: center;
+      gap: 8px;
+      height: 31px;
+      padding: 0 14px;
+      background: var(--ea-surface-sub);
+      border-bottom: 1px solid var(--ea-divider);
+      font-size: 11px;
+      font-weight: 550;
+      color: var(--ea-muted);
+      letter-spacing: 0.015em;
+      user-select: none;
+    }
+    .cc-thead .right { text-align: right; }
+    .cc-mcp-cols {
+      grid-template-columns: minmax(168px, 1.55fr) 104px 96px minmax(136px, 1.75fr) 122px 40px;
+    }
+    .cc-skill-cols {
+      grid-template-columns: minmax(204px, 1.42fr) minmax(180px, 2.25fr) 122px 40px;
+    }
+    .cc-mig-cols {
+      grid-template-columns: 24px 132px minmax(180px, 2fr) 68px 94px;
+    }
+    .cc-row-group {
+      border-bottom: 1px solid var(--ea-divider);
+    }
+    .cc-row-group:last-child { border-bottom: none; }
+    .cc-row {
+      display: grid;
+      align-items: center;
+      gap: 8px;
+      min-height: 54px;
+      padding: 8px 14px;
+      cursor: pointer;
+      transition: background 0.12s ease, opacity 0.12s ease;
+    }
+    .cc-row.cc-skill-row {
+      min-height: 50px;
+      padding: 7px 14px;
+    }
+    .cc-row.cc-mig-row {
+      min-height: 46px;
+      padding: 7px 14px;
+    }
+    .cc-row:hover { background: var(--ea-row-hover); }
+    .cc-row.expanded { background: var(--ea-row-hover); }
+    .cc-row.is-disabled { opacity: 0.64; }
+    .cc-row.is-disabled:hover, .cc-row.is-disabled.expanded { opacity: 1; }
+
+    .cc-cell-ident {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .cc-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .cc-dot.ok { background: var(--ea-ok); box-shadow: 0 0 0 3px var(--ea-ok-soft); }
+    .cc-dot.warn { background: var(--ea-warn); box-shadow: 0 0 0 3px var(--ea-warn-soft); animation: ccPulse 1.5s ease-in-out infinite; }
+    .cc-dot.err { background: var(--ea-err); box-shadow: 0 0 0 3px var(--ea-err-soft); }
+    .cc-dot.off { background: var(--ea-muted); opacity: 0.42; }
+
+    .cc-monogram {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--ea-icon-bg);
+      border: 1px solid var(--ea-icon-border);
+      color: var(--ea-text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      user-select: none;
+    }
+    .cc-monogram.sm {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      font-size: 10px;
+    }
+    .cc-monogram.lg {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      font-size: 11px;
+    }
+    .cc-monogram.tone-files { background: rgba(14, 165, 233, 0.1); border-color: rgba(14, 165, 233, 0.2); color: #0284c7; }
+    .cc-monogram.tone-browser { background: rgba(124, 58, 237, 0.1); border-color: rgba(124, 58, 237, 0.2); color: #7c3aed; }
+    .cc-monogram.tone-dev { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.2); color: #059669; }
+    .cc-monogram.tone-productivity { background: rgba(217, 119, 6, 0.1); border-color: rgba(217, 119, 6, 0.2); color: #d97706; }
+    .cc-monogram.tone-china { background: rgba(225, 29, 72, 0.1); border-color: rgba(225, 29, 72, 0.2); color: #e11d48; }
+    .cc-monogram.tone-engineering { background: rgba(37, 99, 235, 0.1); border-color: rgba(37, 99, 235, 0.2); color: #2563eb; }
+    .cc-monogram.tone-office { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.2); color: #059669; }
+    .cc-monogram.tone-dsh { background: var(--ea-accent-soft); border-color: color-mix(in srgb, var(--ea-accent) 22%, transparent); color: var(--ea-accent); }
+    html[data-theme="dark"] .cc-monogram.tone-files { color: #38bdf8; }
+    html[data-theme="dark"] .cc-monogram.tone-browser { color: #a78bfa; }
+    html[data-theme="dark"] .cc-monogram.tone-dev { color: #34d399; }
+    html[data-theme="dark"] .cc-monogram.tone-productivity { color: #fbbf24; }
+    html[data-theme="dark"] .cc-monogram.tone-china { color: #fb7185; }
+    html[data-theme="dark"] .cc-monogram.tone-engineering { color: #60a5fa; }
+    html[data-theme="dark"] .cc-monogram.tone-office { color: #34d399; }
+
+    .cc-name-mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ea-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .cc-chev {
+      display: inline-flex;
+      align-items: center;
+      color: var(--ea-muted);
+      opacity: 0.42;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, opacity 0.12s ease;
+    }
+    .cc-row:hover .cc-chev { opacity: 0.85; }
+    .cc-row.expanded .cc-chev { transform: rotate(90deg); opacity: 0.95; color: var(--ea-text); }
+
+    .cc-cell-proto {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .cc-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 19px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: var(--ea-pill-bg);
+      color: var(--ea-text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 550;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cc-tag.subtle { color: var(--ea-muted); font-weight: 500; }
+    .cc-tag.eng { background: rgba(37, 99, 235, 0.1); color: #2563eb; font-family: inherit; }
+    .cc-tag.offc { background: rgba(5, 150, 105, 0.1); color: #059669; font-family: inherit; }
+    html[data-theme="dark"] .cc-tag.eng { color: #60a5fa; }
+    html[data-theme="dark"] .cc-tag.offc { color: #34d399; }
+    .cc-src-text {
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cc-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 21px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 550;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      background: var(--ea-pill-bg);
+      color: var(--ea-muted);
+    }
+    .cc-status-pill.ok { background: var(--ea-ok-soft); color: var(--ea-ok); }
+    .cc-status-pill.warn { background: var(--ea-warn-soft); color: var(--ea-warn); }
+    .cc-status-pill.err { background: var(--ea-err-soft); color: var(--ea-err); }
+
+    .cc-cmd-preview {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .cc-desc-one {
+      font-size: 12.5px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .cc-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+    .cc-act-icon {
+      width: 25px;
+      height: 25px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--ea-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.54;
+      flex-shrink: 0;
+      transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    .cc-row:hover .cc-act-icon,
+    .cc-row.expanded .cc-act-icon,
+    .cc-act-icon:focus-visible { opacity: 1; }
+    .cc-act-icon:hover { background: var(--ea-act-hover); color: var(--ea-text); }
+    .cc-act-icon.danger:hover { background: var(--ea-err-soft); color: var(--ea-err); }
+    .cc-act-icon.confirm-del {
+      width: auto;
+      height: 24px;
+      padding: 0 6px;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      opacity: 1;
+      background: var(--ea-err-soft);
+      color: var(--ea-err);
+    }
+    .cc-act-icon:disabled { opacity: 0.28; cursor: wait; }
+
+    .cc-act-text {
+      height: 25px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      opacity: 0.56;
+      transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    .cc-row:hover .cc-act-text,
+    .cc-act-text:focus-visible { opacity: 1; }
+    .cc-act-text:hover { background: var(--ea-act-hover); color: var(--ea-text); }
+    .cc-act-text.danger:hover { background: var(--ea-err-soft); color: var(--ea-err); }
+    .cc-act-text.confirm-del {
+      opacity: 1;
+      background: var(--ea-err-soft);
+      color: var(--ea-err);
+      font-weight: 600;
+    }
+    .cc-act-text:disabled { opacity: 0.3; cursor: wait; }
+
+    .cc-cell-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+    .cc-readonly-dash {
+      font-size: 11px;
+      color: var(--ea-muted);
+      opacity: 0.6;
+      white-space: nowrap;
+    }
+
+    /* Expandable Accordion Inspector right underneath an MCP row */
+    .cc-inspector {
+      background: var(--ea-surface-sub);
+      border-top: 1px dashed var(--ea-divider);
+      padding: 12px 16px 14px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cc-insp-cmd-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+    }
+    .cc-insp-cmd-text {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-text);
+      line-height: 1.5;
+      word-break: break-all;
+      flex: 1;
+      min-width: 0;
+    }
+    .cc-insp-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px 14px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+    }
+    .cc-insp-kv {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .cc-insp-k { color: var(--ea-muted); }
+    .cc-insp-v {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: var(--ea-text);
+      word-break: break-all;
+    }
+    .cc-insp-tools {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ea-divider);
+    }
+    .cc-insp-tools-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+    }
+
+    /* Compact 2-column divided grid for MCP Store & Skill Templates */
+    .cc-split-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cc-split-cell {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 11px 14px;
+      min-height: 60px;
+      border-bottom: 1px solid var(--ea-divider);
+      transition: background 0.12s ease;
+      min-width: 0;
+    }
+    .cc-split-cell:hover { background: var(--ea-row-hover); }
+    .cc-split-cell.clickable { cursor: pointer; }
+    .cc-split-cell:nth-child(odd) { border-right: 1px solid var(--ea-divider); }
+    .cc-split-cell:last-child,
+    .cc-split-cell:nth-last-child(2):nth-child(odd) { border-bottom: none; }
+    .cc-split-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .cc-split-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .cc-split-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ea-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cc-split-sub {
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Cross-client migrate client pill & reverse-sync matrix */
+    .cc-client-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .cc-client-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: var(--ea-surface);
+      border: 1px solid var(--ea-border);
+      color: var(--ea-text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .cc-client-badge.detected {
+      background: var(--ea-ok-soft);
+      border-color: rgba(22, 163, 74, 0.28);
+      color: var(--ea-ok);
+    }
+    .cc-client-name {
+      font-size: 12px;
+      font-weight: 550;
+      color: var(--ea-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cc-mig-srv-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .cc-rev-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cc-rev-cell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--ea-divider);
+      min-width: 0;
+      transition: background 0.12s ease;
+    }
+    .cc-rev-cell:hover { background: var(--ea-row-hover); }
+    .cc-rev-cell:nth-child(odd) { border-right: 1px solid var(--ea-divider); }
+    .cc-rev-cell:last-child,
+    .cc-rev-cell:nth-last-child(2):nth-child(odd) { border-bottom: none; }
+    .cc-rev-cell.undetected { opacity: 0.62; }
+    .cc-rev-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .cc-rev-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .cc-rev-path {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Table footer strip */
+    .cc-tfoot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 14px;
+      background: var(--ea-surface-sub);
+      border-top: 1px solid var(--ea-divider);
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      flex-wrap: wrap;
+    }
+    .cc-tfoot-mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 65%;
+    }
+    .cc-empty-row {
+      padding: 34px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: var(--ea-muted);
+    }
+
+    /* Slide-over Skill Preview Drawer (#skillPreviewBackdrop) */
+    .cc-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--ea-backdrop);
+      display: flex;
+      align-items: stretch;
+      justify-content: flex-end;
+      padding: 0;
+      z-index: 95;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+    }
+    .cc-drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .cc-drawer {
+      width: min(580px, 95vw);
+      height: 100vh;
+      background: var(--ea-modal-bg);
+      border-left: 1px solid var(--ea-border);
+      box-shadow: -16px 0 48px rgba(0, 0, 0, 0.24);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(22px);
+      transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .cc-drawer-backdrop.open .cc-drawer { transform: translateX(0); }
+    .cc-drawer-head {
+      padding: 16px 20px 14px;
+      border-bottom: 1px solid var(--ea-divider);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .cc-drawer-ident {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+    .cc-drawer-title {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 15.5px;
+      font-weight: 650;
+      color: var(--ea-text);
+      line-height: 1.3;
+      word-break: break-word;
+    }
+    .cc-drawer-badges {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .cc-drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .cc-kv-card {
+      border: 1px solid var(--ea-border);
+      border-radius: 9px;
+      background: var(--ea-surface-sub);
+      overflow: hidden;
+    }
+    .cc-kv-row {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--ea-divider);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .cc-kv-row:last-child { border-bottom: none; }
+    .cc-kv-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ea-muted);
+      letter-spacing: 0.01em;
+    }
+    .cc-kv-val {
+      font-size: 12.5px;
+      color: var(--ea-text);
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .cc-kv-val.mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      word-break: break-all;
+    }
+    .cc-md-panel {
+      border: 1px solid var(--ea-border);
+      border-radius: 9px;
+      background: var(--ea-bg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 180px;
+    }
+    .cc-md-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--ea-surface-sub);
+      border-bottom: 1px solid var(--ea-divider);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ea-muted);
+    }
+    .cc-md-pre {
+      margin: 0;
+      padding: 13px 14px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.62;
+      color: var(--ea-text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-y: auto;
+    }
+    .cc-drawer-foot {
+      padding: 12px 20px;
+      border-top: 1px solid var(--ea-divider);
+      background: var(--ea-surface-sub);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 760px) {
+      .cc-mcp-cols {
+        grid-template-columns: minmax(130px, 1.4fr) 92px 92px 108px 42px;
+      }
+      .cc-mcp-cols .cc-col-cmd { display: none; }
+      .cc-split-grid,
+      .cc-rev-grid { grid-template-columns: 1fr; }
+      .cc-split-cell:nth-child(odd),
+      .cc-rev-cell:nth-child(odd) { border-right: none; }
+      .cc-split-cell:nth-last-child(2):nth-child(odd),
+      .cc-rev-cell:nth-last-child(2):nth-child(odd) { border-bottom: 1px solid var(--ea-divider); }
+      .cc-inspector { padding-left: 16px; }
+    }
+    @media (max-width: 580px) {
+      .cc-thead { display: none; }
+      .cc-mcp-cols,
+      .cc-skill-cols {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .cc-mcp-cols .cc-cell-proto,
+      .cc-mcp-cols .cc-cell-status,
+      .cc-mcp-cols .cc-col-cmd,
+      .cc-skill-cols .cc-desc-one { display: none; }
+      .cc-mig-cols {
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+      }
+      .cc-mig-cols .cc-mig-proto,
+      .cc-mig-cols .cc-mig-client { display: none; }
+      .cc-search-input,
+      .cc-search-input.wide { width: 148px; }
+    }
+
+    /* ---- Skills Mode A (Design #1): Cherry Studio / Raycast Master-Detail Split Workbench ---- */
+    .wb-tabs-bar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--ea-border);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .wb-tabs {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .wb-tabs::-webkit-scrollbar { display: none; }
+    .wb-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 2px 10px;
+      margin-bottom: -1px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.14s ease, border-color 0.14s ease;
+    }
+    .wb-tab:hover { color: var(--ea-text); }
+    .wb-tab.active {
+      color: var(--ea-text);
+      font-weight: 600;
+      border-bottom-color: var(--ea-accent);
+    }
+    .wb-tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 19px;
+      height: 17px;
+      padding: 0 5.5px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--ea-surface);
+      color: var(--ea-muted);
+      line-height: 1;
+    }
+    .wb-tab.active .wb-tab-count {
+      background: var(--ea-accent-soft);
+      color: var(--ea-accent);
+    }
+    .wb-tabs-bar .summary-hint {
+      padding-bottom: 10px;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+    }
+    .wb-split {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+    @media (max-width: 760px) {
+      .wb-split { grid-template-columns: 1fr; }
+    }
+    html[data-surface="thread"] .wb-split,
+    html[data-surface="widget"] .wb-split {
+      grid-template-columns: 1fr;
+    }
+    .wb-master {
+      border: 1px solid var(--ea-border);
+      border-radius: 13px;
+      background: var(--ea-sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      height: 560px;
+      max-height: 560px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .wb-inspector {
+      border: 1px solid var(--ea-border);
+      border-radius: 13px;
+      background: var(--ea-bg);
+      display: flex;
+      flex-direction: column;
+      height: 560px;
+      max-height: 560px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    @media (max-width: 760px) {
+      .wb-master { height: auto; max-height: 320px; }
+      .wb-inspector { height: auto; max-height: none; min-height: 340px; }
+    }
+    .wb-master-top {
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--ea-border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+      background: var(--ea-sidebar-bg);
+    }
+    .wb-search {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .wb-search svg {
+      position: absolute;
+      left: 9px;
+      color: var(--ea-muted);
+      pointer-events: none;
+    }
+    .wb-search-input {
+      width: 100%;
+      height: 31px;
+      border-radius: 8px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-input-bg);
+      color: var(--ea-text);
+      font: inherit;
+      font-size: 12px;
+      padding: 0 10px 0 29px;
+      outline: none;
+      transition: border-color 0.14s ease;
+    }
+    .wb-search-input::placeholder { color: var(--ea-muted); }
+    .wb-search-input:focus { border-color: var(--ea-border-strong); }
+    .wb-mini-filters {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+    .wb-mini-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2.5px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      line-height: 1.3;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .wb-mini-pill:hover { background: var(--ea-row-hover); color: var(--ea-text); }
+    .wb-mini-pill.active {
+      background: var(--ea-bg);
+      border-color: var(--ea-border);
+      color: var(--ea-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    html[data-theme="dark"] .wb-mini-pill.active {
+      background: var(--ea-nav-active);
+      border-color: var(--ea-border-strong);
+    }
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme="light"]) .wb-mini-pill.active {
+        background: var(--ea-nav-active);
+        border-color: var(--ea-border-strong);
+      }
+    }
+    .wb-master-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .wb-master-list::-webkit-scrollbar,
+    .wb-insp-body::-webkit-scrollbar { width: 5px; height: 5px; }
+    .wb-master-list::-webkit-scrollbar-thumb,
+    .wb-insp-body::-webkit-scrollbar-thumb { background: var(--ea-border-strong); border-radius: 999px; }
+    .wb-master-empty {
+      padding: 28px 14px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--ea-muted);
+      line-height: 1.5;
+    }
+    .wb-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 52px;
+      padding: 7px 9px 7px 10px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .wb-row:hover { background: var(--ea-row-hover); }
+    .wb-row:focus-visible { border-color: var(--ea-accent); }
+    .wb-row.active {
+      background: var(--ea-bg);
+      border-color: color-mix(in srgb, var(--ea-accent) 38%, var(--ea-border));
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    .wb-row.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--ea-accent);
+    }
+    html[data-theme="dark"] .wb-row.active {
+      background: var(--ea-surface);
+      border-color: color-mix(in srgb, var(--ea-accent) 44%, var(--ea-border));
+      box-shadow: none;
+    }
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme="light"]) .wb-row.active {
+        background: var(--ea-surface);
+        border-color: color-mix(in srgb, var(--ea-accent) 44%, var(--ea-border));
+        box-shadow: none;
+      }
+    }
+    .wb-row.is-disabled .wb-ico { opacity: 0.56; filter: saturate(0.45); }
+    .wb-row.is-disabled .wb-row-title { color: var(--ea-muted); }
+    .wb-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .wb-row-title-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .wb-row-title {
+      font-size: 12.8px;
+      font-weight: 600;
+      color: var(--ea-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .wb-row-title.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.2px; }
+    .wb-row-sub {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.2px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+    .wb-row-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wb-scope-tag {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--ea-surface);
+      color: var(--ea-muted);
+      border: 1px solid var(--ea-border);
+      line-height: 1.25;
+    }
+    .wb-scope-tag.agents { background: var(--ea-sky-soft); color: var(--ea-sky); border-color: transparent; }
+    .wb-dot { width: 6.5px; height: 6.5px; border-radius: 999px; flex-shrink: 0; background: var(--ea-muted); opacity: 0.5; }
+    .wb-dot.ok { background: var(--ea-ok); opacity: 1; box-shadow: 0 0 0 2px var(--ea-ok-soft); }
+    .wb-ico {
+      border-radius: 8px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      overflow: hidden;
+      border: 1px solid rgba(127, 127, 127, 0.14);
+    }
+    .wb-ico.sm { width: 28px; height: 28px; border-radius: 7px; font-size: 10.5px; }
+    .wb-ico.md { width: 34px; height: 34px; border-radius: 9px; font-size: 12px; }
+    .wb-ico.lg { width: 40px; height: 40px; border-radius: 10px; font-size: 14px; }
+    .wb-ico svg { width: 58%; height: 58%; display: block; }
+    .wb-ico.tone-blue { background: rgba(2, 132, 199, 0.12); color: #0284c7; border-color: rgba(2, 132, 199, 0.22); }
+    .wb-ico.tone-violet { background: rgba(124, 58, 237, 0.12); color: #7c3aed; border-color: rgba(124, 58, 237, 0.22); }
+    .wb-ico.tone-emerald { background: rgba(5, 150, 105, 0.12); color: #059669; border-color: rgba(5, 150, 105, 0.22); }
+    .wb-ico.tone-amber { background: rgba(217, 119, 6, 0.13); color: #d97706; border-color: rgba(217, 119, 6, 0.24); }
+    .wb-ico.tone-rose { background: rgba(225, 29, 72, 0.11); color: #e11d48; border-color: rgba(225, 29, 72, 0.22); }
+    .wb-ico.tone-cyan { background: rgba(8, 145, 178, 0.12); color: #0891b2; border-color: rgba(8, 145, 178, 0.22); }
+    .wb-ico.tone-indigo { background: rgba(79, 70, 229, 0.12); color: #4f46e5; border-color: rgba(79, 70, 229, 0.22); }
+    .wb-ico.tone-orange { background: rgba(234, 88, 12, 0.12); color: #ea580c; border-color: rgba(234, 88, 12, 0.22); }
+    .wb-ico.tone-slate { background: var(--ea-surface); color: var(--ea-text); border-color: var(--ea-border); }
+    html[data-theme="dark"] .wb-ico.tone-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+    html[data-theme="dark"] .wb-ico.tone-violet { background: rgba(167, 139, 250, 0.15); color: #a78bfa; }
+    html[data-theme="dark"] .wb-ico.tone-emerald { background: rgba(52, 211, 153, 0.15); color: #34d399; }
+    html[data-theme="dark"] .wb-ico.tone-amber { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
+    html[data-theme="dark"] .wb-ico.tone-rose { background: rgba(251, 113, 133, 0.15); color: #fb7185; }
+    html[data-theme="dark"] .wb-ico.tone-cyan { background: rgba(34, 211, 238, 0.15); color: #22d3ee; }
+    html[data-theme="dark"] .wb-ico.tone-indigo { background: rgba(129, 140, 248, 0.16); color: #818cf8; }
+    html[data-theme="dark"] .wb-ico.tone-orange { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
+    .wb-insp-empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 32px 24px;
+      text-align: center;
+      color: var(--ea-muted);
+    }
+    .wb-insp-empty-title { font-size: 14px; font-weight: 600; color: var(--ea-text); }
+    .wb-insp-empty-desc { font-size: 12.2px; max-width: 360px; line-height: 1.55; }
+    .wb-insp-head {
+      padding: 15px 18px 13px;
+      border-bottom: 1px solid var(--ea-border);
+      background: var(--ea-sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .wb-insp-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .wb-insp-ident { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+    .wb-insp-titles { min-width: 0; flex: 1; }
+    .wb-insp-name { margin: 0; font-size: 16px; font-weight: 700; color: var(--ea-text); letter-spacing: -0.015em; line-height: 1.25; word-break: break-word; }
+    .wb-insp-name.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15.5px; }
+    .wb-insp-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+    .wb-insp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
+    .wb-insp-actions .btn.sm { height: 28px; padding: 0 9px; font-size: 11.8px; border-radius: 7px; gap: 4px; }
+    .wb-insp-path {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--ea-bg);
+      border: 1px solid var(--ea-border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--ea-muted);
+    }
+    .wb-insp-path-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wb-insp-body { flex: 1; overflow-y: auto; padding: 15px 18px 18px; display: flex; flex-direction: column; gap: 13px; }
+    .wb-box { border: 1px solid var(--ea-border); border-radius: 10px; overflow: hidden; background: var(--ea-bg); display: flex; flex-direction: column; }
+    .wb-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--ea-border);
+      background: var(--ea-sidebar-bg);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ea-muted);
+    }
+    .wb-box-head-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .wb-box-head-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .wb-copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      color: var(--ea-muted);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .wb-copy-btn:hover { background: var(--ea-row-hover); color: var(--ea-text); border-color: var(--ea-border-strong); }
+    .wb-copy-btn.active { background: var(--ea-accent-soft); color: var(--ea-accent); border-color: color-mix(in srgb, var(--ea-accent) 32%, transparent); }
+    .wb-box-body { padding: 11px 12px; }
+    .wb-callout {
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--ea-border);
+      border-left: 3px solid var(--ea-accent);
+      background: var(--ea-sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .wb-callout-label { font-size: 10.8px; font-weight: 650; color: var(--ea-muted); letter-spacing: 0.02em; margin-bottom: 2px; }
+    .wb-callout-text { font-size: 12.8px; line-height: 1.55; color: var(--ea-text); word-break: break-word; }
+    .wb-callout-divider { height: 1px; background: var(--ea-border); }
+    .wb-skill-md { font-size: 12.6px; line-height: 1.65; color: var(--ea-text); word-break: break-word; }
+    .wb-skill-md h1, .wb-skill-md h2, .wb-skill-md h3 { margin: 12px 0 6px; font-weight: 650; color: var(--ea-text); line-height: 1.35; }
+    .wb-skill-md h1:first-child, .wb-skill-md h2:first-child, .wb-skill-md h3:first-child { margin-top: 0; }
+    .wb-skill-md h1 { font-size: 15px; padding-bottom: 5px; border-bottom: 1px solid var(--ea-border); }
+    .wb-skill-md h2 { font-size: 13.8px; }
+    .wb-skill-md h3 { font-size: 12.8px; }
+    .wb-skill-md p { margin: 0 0 8px; }
+    .wb-skill-md p:last-child { margin-bottom: 0; }
+    .wb-skill-md ul, .wb-skill-md ol { margin: 0 0 9px; padding-left: 20px; }
+    .wb-skill-md li { margin: 3px 0; }
+    .wb-skill-md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.4px; padding: 1px 5px; border-radius: 5px; background: var(--ea-surface); border: 1px solid var(--ea-border); }
+    .wb-skill-md pre { margin: 8px 0; padding: 9px 11px; border-radius: 8px; background: var(--ea-sidebar-bg); border: 1px solid var(--ea-border); overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.4px; line-height: 1.5; }
+    .wb-skill-md pre code { padding: 0; border: none; background: transparent; }
+    .wb-skill-md blockquote { margin: 6px 0; padding: 4px 10px; border-left: 2.5px solid var(--ea-border-strong); color: var(--ea-muted); }
+    .wb-skill-raw { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.58; color: var(--ea-text); white-space: pre-wrap; word-break: break-word; }
+    .wb-tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+    @media (max-width: 920px) { .wb-tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 580px) { .wb-tpl-grid { grid-template-columns: 1fr; } }
+    .wb-tpl-card {
+      border-radius: 12px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-sidebar-bg);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+    .wb-tpl-card:hover { border-color: var(--ea-border-strong); background: var(--ea-bg); transform: translateY(-1px); box-shadow: 0 5px 16px rgba(0, 0, 0, 0.06); }
+    .wb-tpl-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .wb-tpl-ident { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .wb-tpl-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .wb-tpl-title { font-size: 13.2px; font-weight: 650; color: var(--ea-text); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wb-tpl-micro { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; color: var(--ea-muted); }
+    .wb-tpl-badge { font-size: 10px; font-weight: 600; padding: 1px 5.5px; border-radius: 5px; border: 1px solid var(--ea-border); background: var(--ea-bg); color: var(--ea-muted); flex-shrink: 0; }
+    .wb-tpl-desc { font-size: 11.8px; color: var(--ea-muted); line-height: 1.48; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .wb-tpl-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ea-border); }
+    .wb-tpl-foot .btn.sm { height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 6px; }
+    .wb-tpl-installed { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--ea-ok); }
+
+    /* ---- Skills Mode B (Design #4): Raycast Store / Stripe Bento Dashboard ---- */
+    .bento-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 700px) { .bento-kpi-strip { grid-template-columns: 1fr; } }
+    .bento-kpi-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 66px;
+      padding: 12px 15px;
+      border-radius: 14px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bento-card);
+      box-shadow: var(--ea-bento-shadow);
+      overflow: hidden;
+      transition: border-color 0.16s ease, box-shadow 0.18s ease, transform 0.16s ease;
+      text-align: left;
+      font: inherit;
+    }
+    .bento-kpi-card.is-clickable { cursor: pointer; }
+    .bento-kpi-card.is-clickable:hover { transform: translateY(-1px); border-color: var(--ea-border-strong); box-shadow: var(--ea-bento-shadow-hover); }
+    .bento-kpi-card.tone-green { background: linear-gradient(135deg, rgba(22, 163, 74, 0.055) 0%, var(--ea-bento-card) 68%); }
+    .bento-kpi-card.tone-indigo { background: linear-gradient(135deg, rgba(79, 70, 229, 0.06) 0%, var(--ea-bento-card) 68%); }
+    .bento-kpi-card.tone-amber { background: linear-gradient(135deg, rgba(217, 119, 6, 0.065) 0%, var(--ea-bento-card) 68%); }
+    html[data-theme="dark"] .bento-kpi-card.tone-green { background: linear-gradient(135deg, rgba(74, 222, 128, 0.085) 0%, var(--ea-bento-card) 72%); }
+    html[data-theme="dark"] .bento-kpi-card.tone-indigo { background: linear-gradient(135deg, rgba(129, 140, 248, 0.09) 0%, var(--ea-bento-card) 72%); }
+    html[data-theme="dark"] .bento-kpi-card.tone-amber { background: linear-gradient(135deg, rgba(251, 191, 36, 0.09) 0%, var(--ea-bento-card) 72%); }
+    .bento-kpi-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+    .bento-kpi-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500; color: var(--ea-muted); }
+    .bento-pulse-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--ea-ok); box-shadow: 0 0 0 3px var(--ea-ok-soft); flex-shrink: 0; }
+    .bento-pulse-dot.muted { background: var(--ea-muted); box-shadow: none; opacity: 0.55; }
+    .bento-kpi-val-row { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+    .bento-kpi-val { font-size: 20px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ea-text); }
+    .bento-kpi-sub { font-size: 11.5px; font-weight: 500; color: var(--ea-muted); white-space: nowrap; }
+    .bento-kpi-split { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 1px; }
+    .bento-dir-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--ea-bento-chip); color: var(--ea-text); border: 1px solid var(--ea-border); }
+    .bento-dir-chip code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; font-weight: 500; color: var(--ea-muted); }
+    .bento-kpi-icon { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .bento-kpi-icon.tone-green { background: var(--ea-ok-soft); color: var(--ea-ok); }
+    .bento-kpi-icon.tone-indigo { background: var(--ea-indigo-soft); color: var(--ea-indigo); }
+    .bento-kpi-icon.tone-amber { background: var(--ea-warn-soft); color: var(--ea-warn); }
+    .bento-cmd-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 14px; background: var(--ea-surface); border: 1px solid var(--ea-border); margin-bottom: 14px; }
+    .bento-spotlight { position: relative; flex: 1 1 240px; min-width: 180px; display: flex; align-items: center; }
+    .bento-spotlight svg { position: absolute; left: 12px; color: var(--ea-muted); pointer-events: none; }
+    .bento-spotlight-input {
+      width: 100%;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bento-card);
+      color: var(--ea-text);
+      font: inherit;
+      font-size: 13px;
+      padding: 0 34px 0 36px;
+      outline: none;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .bento-spotlight-input::placeholder { color: var(--ea-muted); }
+    .bento-spotlight-input:focus { border-color: var(--ea-accent); box-shadow: 0 0 0 3px var(--ea-accent-soft); }
+    .bento-kbd { position: absolute; right: 9px; height: 20px; min-width: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--ea-border); background: var(--ea-surface); color: var(--ea-muted); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+    .bento-cmd-bar .layout-seg { height: 36px; background: var(--ea-bg); border-radius: 10px; padding: 3px; }
+    .bento-cmd-bar .layout-seg-btn { height: 28px; padding: 0 12px; font-size: 12.5px; }
+    .bento-cmd-bar .layout-seg-btn.active { background: var(--ea-bento-card); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1); }
+    .bento-subfilter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .bento-subfilter-row .filter-pills { gap: 5px; }
+    .bento-subfilter-row .filter-pill { padding: 4px 11px; font-size: 12px; border: 1px solid transparent; }
+    .bento-subfilter-row .filter-pill.active { border-color: var(--ea-border); background: var(--ea-bento-card); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); font-weight: 600; }
+    .bento-skill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .bento-skill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .bento-skill-grid { grid-template-columns: 1fr; } }
+    .bento-skill-card {
+      border-radius: 14px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bento-card);
+      box-shadow: var(--ea-bento-shadow);
+      padding: 13px 14px 10px;
+      min-height: 144px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      cursor: pointer;
+      min-width: 0;
+      transition: border-color 0.16s ease, box-shadow 0.18s ease, transform 0.16s ease, background 0.16s ease;
+    }
+    .bento-skill-card:hover { transform: translateY(-1.5px); border-color: var(--ea-border-strong); background: var(--ea-bento-card-hover); box-shadow: var(--ea-bento-shadow-hover); }
+    .bento-skill-card.is-disabled { opacity: 0.7; }
+    .bento-skill-card.is-disabled:hover { opacity: 0.96; }
+    .bento-skill-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .bento-skill-ico { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 750; letter-spacing: -0.02em; user-select: none; }
+    .bento-skill-ico.t-indigo, .bento-cat-ico.t-indigo { background: var(--ea-indigo-soft); color: var(--ea-indigo); }
+    .bento-skill-ico.t-sky, .bento-cat-ico.t-sky { background: var(--ea-sky-soft); color: var(--ea-sky); }
+    .bento-skill-ico.t-teal, .bento-cat-ico.t-teal { background: var(--ea-teal-soft); color: var(--ea-teal); }
+    .bento-skill-ico.t-violet, .bento-cat-ico.t-violet { background: var(--ea-violet-soft); color: var(--ea-violet); }
+    .bento-skill-ico.t-amber, .bento-cat-ico.t-amber { background: var(--ea-warn-soft); color: var(--ea-warn); }
+    .bento-skill-ico.t-rose, .bento-cat-ico.t-rose { background: var(--ea-rose-soft); color: var(--ea-rose); }
+    .bento-skill-ico.t-green, .bento-cat-ico.t-green { background: var(--ea-ok-soft); color: var(--ea-ok); }
+    .bento-skill-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 650; color: var(--ea-text); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bento-skill-desc { font-size: 12px; color: var(--ea-muted); line-height: 1.48; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 35px; }
+    .bento-skill-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--ea-divider); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .bento-micro-tag { display: inline-flex; align-items: center; padding: 1.5px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 600; background: var(--ea-bento-chip); color: var(--ea-muted); border: 1px solid var(--ea-border); white-space: nowrap; }
+    .bento-micro-tag.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; }
+    .bento-micro-tag.indigo { background: var(--ea-indigo-soft); color: var(--ea-indigo); border-color: transparent; }
+    .bento-micro-tag.teal { background: var(--ea-teal-soft); color: var(--ea-teal); border-color: transparent; }
+    .bento-micro-tag.amber { background: var(--ea-warn-soft); color: var(--ea-warn); border-color: transparent; }
+    .bento-micro-tag.ok { background: var(--ea-ok-soft); color: var(--ea-ok); border-color: transparent; }
+    .bento-micro-actions { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .bento-micro-btn { height: 23px; padding: 0 6px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--ea-muted); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+    .bento-micro-btn:hover:not(:disabled) { background: var(--ea-bento-chip); border-color: var(--ea-border); color: var(--ea-text); }
+    .bento-micro-btn.danger:hover:not(:disabled), .bento-micro-btn.danger.confirming { background: var(--ea-err-soft); border-color: rgba(220, 38, 38, 0.25); color: var(--ea-err); }
+    .bento-store-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    @media (max-width: 820px) { .bento-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .bento-store-grid { grid-template-columns: 1fr; } }
+    .bento-store-card { border-radius: 14px; border: 1px solid var(--ea-border); background: var(--ea-bento-card); box-shadow: var(--ea-bento-shadow); padding: 14px 15px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; transition: border-color 0.16s ease, box-shadow 0.18s ease, transform 0.16s ease; }
+    .bento-store-card:hover { transform: translateY(-2px); border-color: var(--ea-border-strong); box-shadow: var(--ea-bento-shadow-hover); }
+    .bento-store-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .bento-cat-ico { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .bento-store-badges { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .bento-store-title { font-size: 13.5px; font-weight: 650; color: var(--ea-text); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bento-store-desc { font-size: 12px; color: var(--ea-muted); line-height: 1.48; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 35px; }
+    .bento-store-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--ea-divider); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .bento-cfg-hint { font-size: 11px; color: var(--ea-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bento-pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 27px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--ea-border); background: var(--ea-bg); color: var(--ea-text); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .bento-pill-btn.primary { background: var(--ea-primary); color: var(--ea-primary-fg); border-color: transparent; }
+    .bento-pill-btn.installed { background: var(--ea-ok-soft); color: var(--ea-ok); border-color: rgba(22, 163, 74, 0.22); }
+    .bento-modal-wide { max-width: 640px !important; }
+    .bento-kv-section { display: flex; flex-direction: column; gap: 6px; }
+    .bento-section-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 600; color: var(--ea-muted); }
+    .bento-info-card { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ea-border); background: var(--ea-surface); font-size: 12.5px; color: var(--ea-text); line-height: 1.55; }
+    .bento-md-preview { margin: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--ea-border); background: var(--ea-surface); color: var(--ea-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.58; white-space: pre-wrap; word-break: break-word; max-height: 300px; overflow-y: auto; }
+    .bento-status-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--ea-bento-chip); color: var(--ea-muted); }
+    .bento-status-pill .st-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+    .bento-status-pill.ok { background: var(--ea-ok-soft); color: var(--ea-ok); }
+
+    /* ---- Paid Managed Runtime Engine Banner (Environment Doctor) ---- */
+    .doc-pro-hero {
+      border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--ea-accent) 28%, var(--ea-border));
+      background: linear-gradient(135deg, var(--ea-accent-soft) 0%, var(--ea-bento-card) 58%);
+      padding: 15px 18px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .doc-pro-left { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+    .doc-pro-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .doc-pro-title { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ea-text); }
+    .doc-pro-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--ea-accent-soft);
+      color: var(--ea-accent);
+      border: 1px solid color-mix(in srgb, var(--ea-accent) 28%, transparent);
+    }
+    .doc-pro-tag.ok { background: var(--ea-ok-soft); color: var(--ea-ok); border-color: rgba(22, 163, 74, 0.25); }
+    .doc-pro-desc { margin: 0; font-size: 12px; color: var(--ea-muted); line-height: 1.5; }
+    .doc-pro-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .doc-rt-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      font-size: 11.5px;
+      color: var(--ea-text);
+    }
+    .doc-rt-chip .rt-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--ea-muted); }
+    .doc-rt-chip.ok .rt-dot { background: var(--ea-ok); }
+    .doc-rt-chip.miss .rt-dot { background: var(--ea-warn); }
+    .doc-pro-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+    .doc-progress-bar {
+      margin-bottom: 14px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--ea-accent) 32%, var(--ea-border));
+      background: var(--ea-accent-soft);
+      color: var(--ea-text);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn.pro-lock {
+      border-color: color-mix(in srgb, var(--ea-accent) 35%, var(--ea-border));
+      background: var(--ea-accent-soft);
+      color: var(--ea-accent);
+      font-weight: 600;
+    }
+    .btn.pro-lock:hover { opacity: 0.9; }
+
     /* Narrow Auxiliary Pane responsive overrides (placed last to override base widths) */
     html, body, .workspace {
       max-width: 100%;
@@ -10608,52 +13274,53 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <!-- View 2: Case Space -->${primaryHost === "dsh" ? `
         <!-- View 1.5: Universal DSH MCP Manager (Free, No Activation Required) -->
         <section class="view hidden" id="viewMcpManager">
-          <div class="page-header">
-            <div>
-              <div class="page-title-row">
-                <h1 class="page-title" id="mcpMgrTitle">MCP \u7BA1\u7406</h1>
-                <span class="free-pill" id="mcpMgrFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528</span>
-              </div>
-              <p class="page-subtitle" id="mcpMgrSubtitle">\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301\u4EFB\u610F\u7B2C\u4E09\u65B9 stdio \u4E0E\u8FDC\u7A0B streamable-http\uFF09\uFF0C\u70ED\u751F\u6548\u514D\u91CD\u542F</p>
+          <div class="cc-header">
+            <div class="cc-header-left">
+              <h1 class="cc-title" id="mcpMgrTitle">MCP \u7BA1\u7406</h1>
+              <span class="cc-live-pill" id="mcpLivePill"><span class="cc-live-pill-dot idle"></span><span>0 \u8FD0\u884C\u4E2D / 0</span></span>
+              <span class="cc-free-tag" id="mcpMgrFreeBadge" title="\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528">\u514D\u8D39\u901A\u7528</span>
             </div>
-            <div class="header-controls">
-              <div class="search-box">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="mcpSearchInput" class="search-input" type="search" placeholder="\u641C\u7D22 MCP \u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740" autocomplete="off" />
-              </div>
-              <button type="button" class="icon-btn" id="btnMcpRefresh" title="\u5237\u65B0 MCP \u72B6\u6001" aria-label="\u5237\u65B0 MCP \u72B6\u6001">
-                <svg id="mcpRefreshIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            <div class="cc-header-actions">
+              <button type="button" class="cc-icon-btn" id="btnMcpRefresh" title="\u5237\u65B0 MCP \u72B6\u6001" aria-label="\u5237\u65B0 MCP \u72B6\u6001">
+                <svg id="mcpRefreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
               </button>
-              <button type="button" class="btn sm" id="btnMcpImportOpen">\u5BFC\u5165 mcp.json</button>
-              <button type="button" class="btn sm" id="btnMcpExportCopy">\u5BFC\u51FA JSON</button>
-              <button type="button" class="btn primary sm" id="btnMcpAdd">+ \u6DFB\u52A0 MCP</button>
+              <button type="button" class="cc-btn ghost" id="btnMcpImportOpen" title="\u5BFC\u5165\u6807\u51C6 mcp.json">\u5BFC\u5165</button>
+              <button type="button" class="cc-btn ghost" id="btnMcpExportCopy" title="\u5BFC\u51FA\u6807\u51C6 mcp.json">\u5BFC\u51FA</button>
+              <button type="button" class="cc-btn primary" id="btnMcpAdd">+ \u6DFB\u52A0 MCP</button>
             </div>
           </div>
+          <p class="cc-header-sub" id="mcpMgrSubtitle">\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301 stdio \u4E0E streamable-http\uFF09\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548</p>
 
-          <div class="subtab-bar">
-            <div class="layout-seg" id="mcpSubtabs" role="tablist">
-              <button type="button" class="layout-seg-btn active" data-mcp-subtab="installed" id="tabMcpInstalled">\u5DF2\u5B89\u88C5 MCP</button>
-              <button type="button" class="layout-seg-btn" data-mcp-subtab="store" id="tabMcpStore">\u7CBE\u9009\u4E00\u952E\u5546\u5E97</button>
-              <button type="button" class="layout-seg-btn" data-mcp-subtab="migrate" id="tabMcpMigrate">\u8DE8\u5BA2\u6237\u7AEF\u642C\u5BB6 / \u540C\u6B65</button>
+          <div class="cc-control-strip">
+            <div class="cc-tabs" id="mcpSubtabs" role="tablist">
+              <button type="button" class="cc-tab active" data-mcp-subtab="installed" id="tabMcpInstalled" role="tab">
+                <span id="tabMcpInstalledLabel">\u5DF2\u5B89\u88C5</span>
+                <span class="cc-tab-count" id="tabMcpInstalledCount">0</span>
+              </button>
+              <button type="button" class="cc-tab" data-mcp-subtab="migrate" id="tabMcpMigrate" role="tab">
+                <span id="tabMcpMigrateLabel">\u8DE8\u7AEF\u642C\u5BB6</span>
+                <span class="cc-tab-count hidden" id="tabMcpMigrateCount">0</span>
+              </button>
             </div>
-            <div class="summary-hint" id="mcpSummaryHint"></div>
+            <div class="cc-controls" id="mcpControlsRight">
+              <div class="cc-search-box" id="mcpSearchWrap">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="mcpSearchInput" class="cc-search-input" type="search" placeholder="\u7B5B\u9009\u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740..." autocomplete="off" />
+              </div>
+              <div class="cc-filter-strip" id="mcpFilterPills"></div>
+            </div>
           </div>
 
           <div id="mcpPaneInstalled">
-            <div class="filter-bar">
-              <div class="filter-pills" id="mcpFilterPills"></div>
+            <div class="cc-table">
+              <div id="mcpServersContainer">
+                <div class="empty">\u6B63\u5728\u8BFB\u53D6 DeepSeek Harness MCP \u670D\u52A1...</div>
+              </div>
+              <div class="cc-tfoot">
+                <span id="mcpSummaryHint"></span>
+                <span id="mcpExpandHint">\u70B9\u51FB\u4EFB\u610F\u884C\u5C55\u5F00\u5B8C\u6574\u547D\u4EE4\u4E0E\u5DE5\u5177\u5217\u8868</span>
+              </div>
             </div>
-            <div id="mcpServersContainer">
-              <div class="empty">\u6B63\u5728\u8BFB\u53D6 DeepSeek Harness MCP \u670D\u52A1...</div>
-            </div>
-          </div>
-
-          <div id="mcpPaneStore" class="hidden">
-            <div class="filter-bar">
-              <div class="filter-pills" id="mcpStoreFilterPills"></div>
-              <div class="summary-hint" id="mcpStoreSummary"></div>
-            </div>
-            <div id="mcpStoreContainer"></div>
           </div>
 
           <div id="mcpPaneMigrate" class="hidden">
@@ -10661,34 +13328,93 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           </div>
         </section>
 
-        <!-- View 1.6: Visual DSH Skills Manager & Free Templates (DSH-only, Free) -->
+        <!-- View 1.6: Visual DSH Skills Manager & Free Templates (Dual-Mode: Split Workbench #1 <-> Bento Dashboard #4) -->
         <section class="view hidden" id="viewSkills">
-          <div class="page-header">
-            <div>
-              <div class="page-title-row">
-                <h1 class="page-title" id="skillsPageTitle">\u6280\u80FD\u7BA1\u7406</h1>
-                <span class="free-pill" id="skillsFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528</span>
+          <div class="cc-header">
+            <div class="cc-header-left">
+              <h1 class="cc-title" id="skillsPageTitle">\u6280\u80FD\u7BA1\u7406</h1>
+              <span class="cc-live-pill" id="skillsLivePill"><span class="cc-live-pill-dot idle"></span><span>0 \u5DF2\u542F\u7528 / 0</span></span>
+              <span class="cc-free-tag" id="skillsFreeBadge" title="\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528">\u514D\u8D39\u901A\u7528</span>
+            </div>
+            <div class="cc-header-actions">
+              <div class="layout-seg" id="skillsLayoutSeg" role="group" aria-label="\u6280\u80FD\u89C6\u56FE\u5207\u6362">
+                <button type="button" class="layout-seg-btn active" data-skills-layout="split" id="btnSkillsLayoutSplit" title="\u5206\u680F\u5DE5\u4F5C\u53F0\uFF08\u5DE6\u5217\u8868 + \u53F3 Markdown \u5B9E\u65F6\u9884\u89C8\uFF09">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+                  <span id="skillsLayoutSplitLabel">\u5206\u680F</span>
+                </button>
+                <button type="button" class="layout-seg-btn" data-skills-layout="bento" id="btnSkillsLayoutBento" title="Bento \u5361\u7247\u770B\u677F\uFF08KPI \u6982\u89C8 + 3 \u5217\u7F51\u683C\uFF09">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                  <span id="skillsLayoutBentoLabel">\u770B\u677F</span>
+                </button>
               </div>
-              <p class="page-subtitle" id="skillsPageSubtitle">\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548\uFF0C\u5185\u7F6E\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F\u4E00\u952E\u5B89\u88C5</p>
-            </div>
-            <div class="header-controls">
-              <button type="button" class="icon-btn" id="btnSkillsRefresh" title="\u5237\u65B0\u6280\u80FD\u5217\u8868" aria-label="\u5237\u65B0\u6280\u80FD\u5217\u8868">
-                <svg id="skillsRefreshIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <button type="button" class="cc-icon-btn" id="btnSkillsRefresh" title="\u5237\u65B0\u6280\u80FD\u5217\u8868" aria-label="\u5237\u65B0\u6280\u80FD\u5217\u8868">
+                <svg id="skillsRefreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
               </button>
-              <button type="button" class="btn primary sm" id="btnSkillAdd">+ \u65B0\u5EFA\u6280\u80FD</button>
+              <button type="button" class="cc-btn primary" id="btnSkillAdd">+ \u65B0\u5EFA\u6280\u80FD</button>
             </div>
           </div>
+          <p class="cc-header-sub" id="skillsPageSubtitle">\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u652F\u6301\u5206\u680F\u5DE5\u4F5C\u53F0\u4E0E Bento \u770B\u677F\u968F\u65F6\u5207\u6362\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548</p>
 
-          <div class="subtab-bar">
-            <div class="layout-seg" id="skillsSubtabs" role="tablist">
-              <button type="button" class="layout-seg-btn active" data-skills-subtab="mine" id="tabSkillsMine">\u6211\u7684\u6280\u80FD</button>
-              <button type="button" class="layout-seg-btn" data-skills-subtab="templates" id="tabSkillsTemplates">\u514D\u8D39\u6A21\u677F\u5E93</button>
+          <!-- Mode A (Design #1): Cherry Studio / Raycast Master-Detail Split Workbench -->
+          <div id="skillsModeSplit">
+            <div class="wb-tabs-bar">
+              <div class="wb-tabs" id="skillsSubtabsSplit" role="tablist">
+                <button type="button" class="wb-tab active" role="tab" aria-selected="true" data-skills-subtab="mine">
+                  <span class="sk-tab-mine-lbl">\u6211\u7684\u6280\u80FD</span>
+                  <span class="wb-tab-count" id="tabSkillsMineCountSplit">0</span>
+                </button>
+                <button type="button" class="wb-tab" role="tab" aria-selected="false" data-skills-subtab="templates">
+                  <span class="sk-tab-tpl-lbl">\u514D\u8D39\u6A21\u677F\u5E93</span>
+                  <span class="wb-tab-count" id="tabSkillsTemplatesCountSplit">6</span>
+                </button>
+              </div>
+              <div class="summary-hint" id="skillsSummaryHintSplit"></div>
             </div>
-            <div class="summary-hint" id="skillsSummaryHint"></div>
+            <div id="skillsPaneMineSplit">
+              <div class="wb-split">
+                <div class="wb-master">
+                  <div class="wb-master-top">
+                    <div class="wb-search">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                      <input id="skillsSearchInputSplit" class="wb-search-input" type="search" placeholder="\u641C\u7D22\u6280\u80FD..." autocomplete="off" />
+                    </div>
+                    <div class="wb-mini-filters" id="skillsFilterPillsSplit"></div>
+                  </div>
+                  <div class="wb-master-list" id="skillsMasterList" role="listbox" aria-label="Skills list">
+                    <div class="wb-master-empty">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
+                  </div>
+                </div>
+                <div class="wb-inspector" id="skillsInspectorPane">
+                  <div class="wb-insp-empty">
+                    <div class="wb-insp-empty-title">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="skillsPaneTemplatesSplit" class="hidden"></div>
           </div>
 
-          <div id="skillsContainer">
-            <div class="empty">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
+          <!-- Mode B (Design #4): Raycast Store / Stripe Bento Dashboard -->
+          <div id="skillsModeBento" class="hidden">
+            <div class="bento-kpi-strip" id="skillsKpiStrip"></div>
+            <div class="bento-cmd-bar">
+              <div class="bento-spotlight">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="skillsSearchInputBento" class="bento-spotlight-input" type="search" placeholder="\u5FEB\u901F\u68C0\u7D22\u7528\u6237\u6280\u80FD\u6216\u5DE5\u7A0B\u6A21\u677F..." autocomplete="off" />
+                <kbd class="bento-kbd" aria-hidden="true">/</kbd>
+              </div>
+              <div class="layout-seg" id="skillsSubtabsBento" role="tablist">
+                <button type="button" class="layout-seg-btn active" data-skills-subtab="mine"><span class="sk-tab-mine-lbl">\u6211\u7684\u6280\u80FD</span></button>
+                <button type="button" class="layout-seg-btn" data-skills-subtab="templates"><span class="sk-tab-tpl-lbl">\u514D\u8D39\u6A21\u677F\u5E93</span></button>
+              </div>
+            </div>
+            <div class="bento-subfilter-row" id="skillsFilterRowBento">
+              <div class="filter-pills" id="skillsFilterPillsBento"></div>
+              <div class="summary-hint" id="skillsFilteredHintBento"></div>
+            </div>
+            <div id="skillsContainerBento">
+              <div class="empty">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
+            </div>
           </div>
         </section>` : ""}
         <section class="view hidden" id="viewCases">
@@ -10859,14 +13585,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     <div class="modal" id="mcpImportModal" role="dialog" aria-modal="true" style="max-width:560px"></div>
   </div>
 
-  <!-- DSH MCP Store 1-Click Install Modal -->
-  <div class="modal-backdrop" id="mcpStoreInstallBackdrop" aria-hidden="true">
-    <div class="modal" id="mcpStoreInstallModal" role="dialog" aria-modal="true" style="max-width:540px"></div>
-  </div>
-
   <!-- DSH Skill Create/Edit Modal -->
   <div class="modal-backdrop" id="skillEditorBackdrop" aria-hidden="true">
     <div class="modal" id="skillEditorModal" role="dialog" aria-modal="true" style="max-width:620px"></div>
+  </div>
+
+  <!-- DSH Skill Bento Preview Modal (Mode B) -->
+  <div class="modal-backdrop" id="skillBentoPreviewBackdrop" aria-hidden="true">
+    <div class="modal bento-modal-wide" id="skillBentoPreviewModal" role="dialog" aria-modal="true"></div>
   </div>` : ""}
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -10883,6 +13609,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       })();
       const CACHE_KEY = ${JSON.stringify(cacheKey)};
       const CASE_LAYOUT_KEY = ${JSON.stringify(caseLayoutKey)};
+      const SKILLS_LAYOUT_KEY = ${JSON.stringify(skillsLayoutKey)};
       const SOFTWARE_ICONS = ${iconsJson};
       const CASE_COVERS = ${caseCoversJson};
       const PURCHASE_POSTER = ${JSON.stringify(PURCHASE_POSTER_DATA_URI)};
@@ -10911,11 +13638,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let mcpManagerData = null;
       let mcpSubtab = 'installed';
       let mcpFilter = 'all';
-      let mcpStoreCategory = 'all';
-      let mcpStoreModalState = null;
+      let mcpExpandedNames = new Set();
       let mcpExternalHostsData = null;
       let mcpExternalLoading = false;
       let mcpMigrateSelected = {};
+      let mcpMigrateHostFilter = 'all';
+      let mcpMigrateImporting = false;
       let mcpBusyNames = new Set();
       let mcpProbedTools = {};
       let mcpConfirmDeleteName = null;
@@ -10923,7 +13651,17 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let mcpEditorState = null;
       let mcpImportOpen = false;
       let dshSkillsData = null;
+      let skillsLayout = 'split';
+      try {
+        const savedSkillsLayout = localStorage.getItem(SKILLS_LAYOUT_KEY);
+        if (savedSkillsLayout === 'split' || savedSkillsLayout === 'bento') skillsLayout = savedSkillsLayout;
+      } catch {}
       let skillsSubtab = 'mine';
+      let skillsFilter = 'all';
+      let skillsSearchQuery = '';
+      let selectedSkillKey = null;
+      let skillMdRawMode = false;
+      let skillPreviewTarget = null;
       let skillBusyNames = new Set();
       let skillConfirmDeleteKey = null;
       let skillConfirmDeleteTimer = null;
@@ -10959,35 +13697,35 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           navCases: '\u6848\u4F8B\u7A7A\u95F4',
           navSettings: '\u6388\u6743\u4E0E\u8BBE\u7F6E',
           mcpMgrTitle: 'MCP \u7BA1\u7406',
-          mcpMgrFreeBadge: '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528',
-          mcpMgrSubtitle: '\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301\u4EFB\u610F\u7B2C\u4E09\u65B9 stdio \u4E0E\u8FDC\u7A0B streamable-http\uFF09\uFF0C\u70ED\u751F\u6548\u514D\u91CD\u542F',
-          mcpMgrSearch: '\u641C\u7D22 MCP \u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740',
+          mcpMgrFreeBadge: '\u514D\u8D39\u901A\u7528',
+          mcpMgrSubtitle: '\u7EDF\u4E00\u7BA1\u7406 DeepSeek Harness \u5168\u90E8 MCP \u670D\u52A1\uFF08\u652F\u6301 stdio \u4E0E streamable-http\uFF09\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548',
+          mcpMgrSearch: '\u7B5B\u9009\u540D\u79F0\u3001\u547D\u4EE4\u6216\u5730\u5740...',
           mcpMgrRefreshTitle: '\u5237\u65B0 MCP \u72B6\u6001',
-          mcpMgrImportBtn: '\u5BFC\u5165 mcp.json',
-          mcpMgrExportBtn: '\u5BFC\u51FA JSON',
+          mcpMgrImportBtn: '\u5BFC\u5165',
+          mcpMgrExportBtn: '\u5BFC\u51FA',
           mcpMgrAddBtn: '+ \u6DFB\u52A0 MCP',
           mcpMgrAll: '\u5168\u90E8',
-          mcpMgrConnected: '\u5DF2\u8FDE\u63A5',
+          mcpMgrConnected: '\u8FD0\u884C\u4E2D',
           mcpMgrCustom: '\u81EA\u5B9A\u4E49',
-          mcpMgrEngiaxis: '\u5DE5\u7A0B\u63D2\u4EF6',
+          mcpMgrEngiaxis: '\u5DE5\u7A0B',
           mcpMgrDisabled: '\u5DF2\u505C\u7528',
           mcpMgrError: '\u5F02\u5E38',
           mcpMgrSourceCustom: '\u81EA\u5B9A\u4E49',
           mcpMgrSourceEngiaxis: '\u5DE5\u7A0B\u63D2\u4EF6',
           mcpMgrSourcePlugin: '\u63D2\u4EF6\u5185\u7F6E',
           mcpMgrStateConnected: '\u5DF2\u8FDE\u63A5',
-          mcpMgrStateConnecting: '\u8FDE\u63A5\u4E2D...',
+          mcpMgrStateConnecting: '\u8FDE\u63A5\u4E2D',
           mcpMgrStateDisabled: '\u5DF2\u505C\u7528',
-          mcpMgrStateFailed: '\u8FDE\u63A5\u5F02\u5E38',
+          mcpMgrStateFailed: '\u5F02\u5E38',
           mcpMgrStateDisconnected: '\u672A\u8FDE\u63A5',
           mcpMgrProbeBtn: '\u63A2\u6D4B\u5DE5\u5177',
           mcpMgrRestartBtn: '\u91CD\u542F',
           mcpMgrEditBtn: '\u7F16\u8F91',
           mcpMgrDeleteBtn: '\u5220\u9664',
-          mcpMgrConfirmDeleteBtn: '\u786E\u8BA4\u5220\u9664\uFF1F',
+          mcpMgrConfirmDeleteBtn: '\u786E\u8BA4?',
           mcpMgrReadOnlyHint: '\u5F53\u524D Profile \u914D\u7F6E\u4E3A\u53EA\u8BFB\uFF0C\u65E0\u6CD5\u5199\u5165 Settings',
-          mcpMgrEmptyTitle: '\u5F53\u524D\u6CA1\u6709\u5339\u914D\u7684 MCP \u670D\u52A1',
-          mcpMgrEmptyDesc: '\u70B9\u51FB\u300C+ \u6DFB\u52A0 MCP\u300D\u624B\u52A8\u6DFB\u52A0\u4EFB\u610F stdio / HTTP \u670D\u52A1\uFF0C\u6216\u70B9\u51FB\u300C\u5BFC\u5165 mcp.json\u300D\u76F4\u63A5\u7C98\u8D34\u73B0\u6709\u914D\u7F6E\u3002',
+          mcpMgrEmptyTitle: '\u6CA1\u6709\u5339\u914D\u7684 MCP \u670D\u52A1',
+          mcpMgrEmptyDesc: '\u70B9\u51FB\u300C+ \u6DFB\u52A0 MCP\u300D\u914D\u7F6E stdio / HTTP \u670D\u52A1\uFF0C\u6216\u70B9\u51FB\u300C\u5BFC\u5165\u300D\u7C98\u8D34\u73B0\u6709 mcp.json\u3002',
           mcpMgrExportCopied: '\u5DF2\u590D\u5236\u5F53\u524D\u5168\u90E8 MCP \u914D\u7F6E\uFF08\u6807\u51C6 mcp.json\uFF09',
           mcpMgrSummaryFmt: function (connected, total) { return '\u5DF2\u8FDE\u63A5 ' + connected + ' / \u5171 ' + total + ' \xB7 \u70ED\u91CD\u8F7D\u514D\u91CD\u542F'; },
           casesTitle: '\u6848\u4F8B\u7A7A\u95F4',
@@ -11117,27 +13855,27 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           navCases: 'Case Space',
           navSettings: 'License & Settings',
           mcpMgrTitle: 'MCP Manager',
-          mcpMgrFreeBadge: 'Free \xB7 Universal',
-          mcpMgrSubtitle: 'Manage all DeepSeek Harness MCP servers (any third-party stdio or streamable-http) live without restart or license',
-          mcpMgrSearch: 'Search MCP name, command, or URL',
+          mcpMgrFreeBadge: 'Free',
+          mcpMgrSubtitle: 'Manage all DeepSeek Harness MCP servers (stdio & streamable-http) with instant hot-reload',
+          mcpMgrSearch: 'Filter name, command, or URL...',
           mcpMgrRefreshTitle: 'Refresh MCP status',
-          mcpMgrImportBtn: 'Import mcp.json',
-          mcpMgrExportBtn: 'Export JSON',
+          mcpMgrImportBtn: 'Import',
+          mcpMgrExportBtn: 'Export',
           mcpMgrAddBtn: '+ Add MCP',
           mcpMgrAll: 'All',
-          mcpMgrConnected: 'Connected',
+          mcpMgrConnected: 'Active',
           mcpMgrCustom: 'Custom',
-          mcpMgrEngiaxis: 'Engineering',
+          mcpMgrEngiaxis: 'EngiAxis',
           mcpMgrDisabled: 'Disabled',
           mcpMgrError: 'Error',
           mcpMgrSourceCustom: 'Custom',
-          mcpMgrSourceEngiaxis: 'Engineering',
+          mcpMgrSourceEngiaxis: 'EngiAxis',
           mcpMgrSourcePlugin: 'Plugin',
           mcpMgrStateConnected: 'Connected',
-          mcpMgrStateConnecting: 'Connecting...',
+          mcpMgrStateConnecting: 'Connecting',
           mcpMgrStateDisabled: 'Disabled',
-          mcpMgrStateFailed: 'Failed',
-          mcpMgrStateDisconnected: 'Disconnected',
+          mcpMgrStateFailed: 'Error',
+          mcpMgrStateDisconnected: 'Offline',
           mcpMgrProbeBtn: 'Probe',
           mcpMgrRestartBtn: 'Restart',
           mcpMgrEditBtn: 'Edit',
@@ -11145,7 +13883,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           mcpMgrConfirmDeleteBtn: 'Confirm?',
           mcpMgrReadOnlyHint: 'Active profile Settings are read-only',
           mcpMgrEmptyTitle: 'No matching MCP servers',
-          mcpMgrEmptyDesc: 'Click "+ Add MCP" to configure any stdio or streamable-http server, or paste an existing mcp.json.',
+          mcpMgrEmptyDesc: 'Click "+ Add MCP" to configure any stdio or HTTP server, or click "Import" to paste mcp.json.',
           mcpMgrExportCopied: 'Copied all configured MCP servers as mcp.json',
           mcpMgrSummaryFmt: function (connected, total) { return connected + ' / ' + total + ' connected \xB7 live hot-reload'; },
           casesTitle: 'Case Space',
@@ -11364,20 +14102,24 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const skFree = document.getElementById('skillsFreeBadge');
           const skSub = document.getElementById('skillsPageSubtitle');
           const skAdd = document.getElementById('btnSkillAdd');
-          const tInst = document.getElementById('tabMcpInstalled');
-          const tStore = document.getElementById('tabMcpStore');
-          const tMig = document.getElementById('tabMcpMigrate');
-          const tSkMine = document.getElementById('tabSkillsMine');
-          const tSkTpl = document.getElementById('tabSkillsTemplates');
-          if (skTitle) skTitle.textContent = isZh ? '\u6280\u80FD\u7BA1\u7406' : 'Skills Manager';
-          if (skFree) skFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528' : 'Free \xB7 Universal';
-          if (skSub) skSub.textContent = isZh ? '\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548\uFF0C\u5185\u7F6E\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F\u4E00\u952E\u5B89\u88C5' : 'Manage ~/.dsh/skills and ~/.agents/skills visually with instant live reload and free templates';
+          const skRef = document.getElementById('btnSkillsRefresh');
+          const skSplitLbl = document.getElementById('skillsLayoutSplitLabel');
+          const skBentoLbl = document.getElementById('skillsLayoutBentoLabel');
+          const tInst = document.getElementById('tabMcpInstalledLabel');
+          const tMig = document.getElementById('tabMcpMigrateLabel');
+          const mcpExpHint = document.getElementById('mcpExpandHint');
+          if (skTitle) skTitle.textContent = isZh ? '\u6280\u80FD\u7BA1\u7406' : 'Skills';
+          if (skFree) skFree.textContent = isZh ? '\u514D\u8D39\u901A\u7528' : 'Free';
+          if (skSub) skSub.textContent = isZh ? '\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u652F\u6301\u5206\u680F\u5DE5\u4F5C\u53F0\u4E0E Bento \u770B\u677F\u968F\u65F6\u5207\u6362\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548' : 'Manage ~/.dsh/skills and ~/.agents/skills with switchable Split Workbench and Bento Grid views';
           if (skAdd) skAdd.textContent = isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill';
-          if (tInst) tInst.textContent = isZh ? '\u5DF2\u5B89\u88C5 MCP' : 'Installed';
-          if (tStore) tStore.textContent = isZh ? '\u7CBE\u9009\u4E00\u952E\u5546\u5E97' : 'MCP Store';
-          if (tMig) tMig.textContent = isZh ? '\u8DE8\u5BA2\u6237\u7AEF\u642C\u5BB6 / \u540C\u6B65' : 'Migrate / Sync';
-          if (tSkMine) tSkMine.textContent = isZh ? '\u6211\u7684\u6280\u80FD' : 'My Skills';
-          if (tSkTpl) tSkTpl.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Free Templates';
+          if (skRef) skRef.title = isZh ? '\u5237\u65B0\u6280\u80FD\u5217\u8868' : 'Refresh skills';
+          if (skSplitLbl) skSplitLbl.textContent = isZh ? '\u5206\u680F' : 'Split';
+          if (skBentoLbl) skBentoLbl.textContent = isZh ? '\u770B\u677F' : 'Bento';
+          if (tInst) tInst.textContent = isZh ? '\u5DF2\u5B89\u88C5' : 'Installed';
+          if (tMig) tMig.textContent = isZh ? '\u8DE8\u7AEF\u642C\u5BB6' : 'Migrate';
+          document.querySelectorAll('.sk-tab-mine-lbl').forEach(function (el) { el.textContent = isZh ? '\u6211\u7684\u6280\u80FD' : 'My Skills'; });
+          document.querySelectorAll('.sk-tab-tpl-lbl').forEach(function (el) { el.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Templates'; });
+          if (mcpExpHint) mcpExpHint.textContent = isZh ? '\u70B9\u51FB\u4EFB\u610F\u884C\u5C55\u5F00\u5B8C\u6574\u547D\u4EE4\u4E0E\u5DE5\u5177\u5217\u8868' : 'Click any row to inspect command & tools';
         }
         if (IS_DSH_HOST) {
           const elTitle = document.getElementById('mcpMgrTitle');
@@ -11393,8 +14135,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           if (elSub) elSub.textContent = t('mcpMgrSubtitle');
           if (elSearch) elSearch.placeholder = t('mcpMgrSearch');
           if (elRef) elRef.title = t('mcpMgrRefreshTitle');
-          if (elImp) elImp.textContent = t('mcpMgrImportBtn');
-          if (elExp) elExp.textContent = t('mcpMgrExportBtn');
+          if (elImp) { elImp.textContent = t('mcpMgrImportBtn'); elImp.title = isZh ? '\u5BFC\u5165\u6807\u51C6 mcp.json' : 'Import mcp.json'; }
+          if (elExp) { elExp.textContent = t('mcpMgrExportBtn'); elExp.title = isZh ? '\u5BFC\u51FA\u6807\u51C6 mcp.json' : 'Export mcp.json'; }
           if (elAdd) elAdd.textContent = t('mcpMgrAddBtn');
         }
         document.getElementById('casesPageTitle').textContent = t('casesTitle');
@@ -11469,7 +14211,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const timer = setTimeout(function () {
             pending.delete(id);
             reject(new Error('Host RPC timeout: ' + method));
-          }, 120000);
+          }, 240000);
           pending.set(id, {
             resolve: function (val) { clearTimeout(timer); resolve(val); },
             reject: function (err) { clearTimeout(timer); reject(err); },
@@ -12677,6 +15419,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         try {
           if (action === 'setup' || action === 'reconfigure') {
             const refreshSource = action === 'reconfigure';
+            toast(isZh
+              ? ('\u6B63\u5728\u51C6\u5907\u72EC\u7ACB\u8FD0\u884C\u73AF\u5883\u5E76\u63A5\u5165 ' + id + '\uFF08\u9996\u6B21\u81EA\u52A8\u914D\u7F6E\u73AF\u5883\u7EA6\u9700 15\u201330 \u79D2\uFF09...')
+              : ('Preparing isolated runtime & connecting ' + id + '...'));
             appendLog((refreshSource ? '\u6B63\u5728\u5237\u65B0\u5E76\u91CD\u65B0\u914D\u7F6E ' : '\u5F00\u59CB\u914D\u7F6E ') + id + ' ...');
             const setupPayload = refreshSource
               ? { software_id: id, sync_host: PRIMARY_HOST, refresh_source: true }
@@ -12890,13 +15635,71 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      function ccMonogram(name) {
+        const clean = String(name || '').trim();
+        if (!clean) return 'MC';
+        const parts = clean.split(/[-_./\\s]+/).filter(Boolean);
+        if (parts.length >= 2) {
+          return (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase();
+        }
+        return clean.slice(0, 2).toUpperCase();
+      }
+
+      function collapseOneLine(text) {
+        return String(text || '').replace(/\\s+/g, ' ').trim();
+      }
+
+      function copyTextWithToast(text, msg) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { toast(msg); }).catch(function () { toast(msg); });
+        } else {
+          toast(msg);
+        }
+      }
+
+      function ccIcon(kind) {
+        if (kind === 'probe') {
+          return '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>';
+        }
+        if (kind === 'restart') {
+          return '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+        }
+        if (kind === 'edit') {
+          return '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+        }
+        if (kind === 'trash') {
+          return '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+        }
+        if (kind === 'chevron') {
+          return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+        }
+        if (kind === 'copy') {
+          return '<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+        }
+        if (kind === 'check') {
+          return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        return iconSvg('spinner');
+      }
+
       function updateMcpSidebarCount() {
         if (!IS_DSH_HOST) return;
-        const count = (mcpManagerData && Array.isArray(mcpManagerData.servers)) ? mcpManagerData.servers.length : 0;
+        const servers = (mcpManagerData && Array.isArray(mcpManagerData.servers)) ? mcpManagerData.servers : [];
+        const count = servers.length;
+        const connected = servers.filter(function (s) { return s.state === 'connected'; }).length;
         const sb = document.getElementById('sbMcpCount');
         const mb = document.getElementById('mMcpCount');
+        const tInstCnt = document.getElementById('tabMcpInstalledCount');
+        const livePill = document.getElementById('mcpLivePill');
         if (sb) sb.textContent = String(count);
         if (mb) mb.textContent = String(count);
+        if (tInstCnt) tInstCnt.textContent = String(count);
+        if (livePill) {
+          livePill.innerHTML = '<span class="cc-live-pill-dot' + (connected > 0 ? '' : ' idle') + '"></span><span>'
+            + esc(isZh ? (connected + ' \u8FD0\u884C\u4E2D / ' + count) : (connected + ' active / ' + count))
+            + '</span>';
+        }
       }
 
       function renderMcpManager() {
@@ -12921,18 +15724,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         };
 
         const filters = [
-          { key: 'all', label: t('mcpMgrAll') + ' (' + counts.all + ')' },
-          { key: 'connected', label: t('mcpMgrConnected') + ' (' + counts.connected + ')' },
-          { key: 'custom', label: t('mcpMgrCustom') + ' (' + counts.custom + ')' },
-          { key: 'engiaxis', label: t('mcpMgrEngiaxis') + ' (' + counts.engiaxis + ')' },
-          { key: 'disabled', label: t('mcpMgrDisabled') + ' (' + counts.disabled + ')' },
+          { key: 'all', label: t('mcpMgrAll') },
+          { key: 'connected', label: t('mcpMgrConnected') },
+          { key: 'custom', label: t('mcpMgrCustom') },
+          { key: 'engiaxis', label: t('mcpMgrEngiaxis') },
+          { key: 'disabled', label: t('mcpMgrDisabled') },
         ];
         if (counts.error > 0) {
-          filters.push({ key: 'error', label: t('mcpMgrError') + ' (' + counts.error + ')' });
+          filters.push({ key: 'error', label: t('mcpMgrError') + ' ' + counts.error, isErr: true });
+        }
+
+        if (!filters.some(function (f) { return f.key === mcpFilter; })) {
+          mcpFilter = 'all';
         }
 
         pillsEl.innerHTML = filters.map(function (f) {
-          return '<button type="button" class="filter-pill' + (mcpFilter === f.key ? ' active' : '') + '" data-mcp-filter="' + f.key + '">' + esc(f.label) + '</button>';
+          return '<button type="button" class="cc-fpill' + (mcpFilter === f.key ? ' active' : '') + (f.isErr ? ' err-pill' : '') + '" data-mcp-filter="' + f.key + '">' + esc(f.label) + '</button>';
         }).join('');
 
         summaryEl.textContent = writable
@@ -12960,40 +15767,59 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         });
 
         if (filtered.length === 0) {
-          container.innerHTML = '<div class="mcp-empty-box">'
-            + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(t('mcpMgrEmptyTitle')) + '</div>'
-            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(t('mcpMgrEmptyDesc')) + '</div>'
-            + (writable
-              ? '<div style="display:flex;gap:8px;margin-top:4px">'
-                + '<button type="button" class="btn primary sm" data-mcp-empty-add="1">' + esc(t('mcpMgrAddBtn')) + '</button>'
-                + '<button type="button" class="btn sm" data-mcp-empty-import="1">' + esc(t('mcpMgrImportBtn')) + '</button>'
-                + '</div>'
-              : '')
+          const isFilteredEmpty = servers.length > 0 && (Boolean(q) || mcpFilter !== 'all');
+          container.innerHTML = '<div class="cc-empty-row">'
+            + '<div style="font-size:13.5px;font-weight:600;color:var(--ea-text)">' + esc(t('mcpMgrEmptyTitle')) + '</div>'
+            + '<div style="font-size:12px;max-width:420px;line-height:1.5">' + esc(isFilteredEmpty ? (isZh ? '\u5C1D\u8BD5\u6E05\u7A7A\u641C\u7D22\u8BCD\u6216\u5207\u6362\u56DE\u300C\u5168\u90E8\u300D\u72B6\u6001\u67E5\u770B\u6240\u6709 MCP \u670D\u52A1\u3002' : 'Clear search or switch filter back to All.') : t('mcpMgrEmptyDesc')) + '</div>'
+            + (isFilteredEmpty
+              ? '<button type="button" class="cc-btn" data-mcp-clear-filter="1">' + esc(isZh ? '\u6E05\u9664\u7B5B\u9009' : 'Clear Filter') + '</button>'
+              : (writable
+                ? '<div style="display:flex;gap:8px;margin-top:4px">'
+                  + '<button type="button" class="cc-btn primary" data-mcp-empty-add="1">' + esc(t('mcpMgrAddBtn')) + '</button>'
+                  + '<button type="button" class="cc-btn" data-mcp-empty-import="1">' + esc(isZh ? '\u5BFC\u5165 mcp.json' : 'Import mcp.json') + '</button>'
+                  + '</div>'
+                : ''))
             + '</div>';
           return;
         }
 
-        container.innerHTML = '<div class="mcp-list">' + filtered.map(function (s) {
+        const theadHtml = '<div class="cc-thead cc-mcp-cols">'
+          + '<span>' + esc(isZh ? '\u670D\u52A1\u540D\u79F0' : 'Server') + '</span>'
+          + '<span>' + esc(isZh ? '\u534F\u8BAE / \u6765\u6E90' : 'Protocol / Source') + '</span>'
+          + '<span>' + esc(isZh ? '\u8FDE\u63A5\u72B6\u6001' : 'Status') + '</span>'
+          + '<span class="cc-col-cmd">' + esc(isZh ? '\u547D\u4EE4 / \u7AEF\u70B9\u6458\u8981' : 'Command / Endpoint') + '</span>'
+          + '<span class="right">' + esc(isZh ? '\u64CD\u4F5C' : 'Actions') + '</span>'
+          + '<span class="right">' + esc(isZh ? '\u542F\u7528' : 'On') + '</span>'
+          + '</div>';
+
+        const rowsHtml = filtered.map(function (s) {
           const busy = mcpBusyNames.has(s.name);
+          const expanded = mcpExpandedNames.has(s.name);
           const cfg = s.config || {};
           const sourceLabel = s.source === 'engiaxis'
             ? t('mcpMgrSourceEngiaxis')
             : (s.source === 'plugin' ? t('mcpMgrSourcePlugin') : t('mcpMgrSourceCustom'));
           const transportLabel = s.transport === 'streamable-http' ? 'HTTP' : 'stdio';
 
+          let dotCls = 'off';
           let statusCls = '';
           let statusText = t('mcpMgrStateDisconnected');
+          const isDisabledRow = s.state === 'disabled' || !s.enabled;
           if (s.state === 'connected') {
+            dotCls = 'ok';
             statusCls = ' ok';
-            const tc = typeof s.toolCount === 'number' && s.toolCount > 0 ? (' \xB7 ' + s.toolCount + ' ' + t('toolsUnit')) : '';
+            const tc = typeof s.toolCount === 'number' && s.toolCount > 0 ? (' \xB7 ' + s.toolCount) : '';
             statusText = t('mcpMgrStateConnected') + tc;
           } else if (s.state === 'connecting' || s.state === 'starting') {
+            dotCls = 'warn';
             statusCls = ' warn';
             statusText = t('mcpMgrStateConnecting');
-          } else if (s.state === 'disabled' || !s.enabled) {
+          } else if (isDisabledRow) {
+            dotCls = 'off';
             statusCls = '';
             statusText = t('mcpMgrStateDisabled');
-          } else if (s.state === 'failed' || s.state === 'error') {
+          } else if (s.state === 'failed' || s.state === 'error' || s.lastError) {
+            dotCls = 'err';
             statusCls = ' err';
             statusText = t('mcpMgrStateFailed');
           }
@@ -13005,60 +15831,102 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             const argsStr = Array.isArray(cfg.args) && cfg.args.length > 0 ? (' ' + cfg.args.join(' ')) : '';
             endpointLine = cfg.command + argsStr;
           } else if (!s.configured) {
-            endpointLine = isZh ? '\u7531\u5DF2\u5B89\u88C5 DeepSeek Harness \u63D2\u4EF6\u8FD0\u884C\u65F6\u52A8\u6001\u6CE8\u518C\uFF08\u53EA\u8BFB\u914D\u7F6E\uFF09' : 'Registered dynamically by an installed DSH plugin (read-only config)';
+            endpointLine = isZh ? '\u7531\u63D2\u4EF6\u8FD0\u884C\u65F6\u52A8\u6001\u6CE8\u518C\uFF08\u53EA\u8BFB\u914D\u7F6E\uFF09' : 'Dynamically registered by DSH plugin (read-only)';
           }
-
-          const metaBits = [];
-          if (cfg.cwd) metaBits.push('cwd: ' + cfg.cwd);
-          const envCount = cfg.env ? Object.keys(cfg.env).length : 0;
-          if (envCount > 0) metaBits.push('env: ' + envCount);
-          const hdrCount = cfg.headers ? Object.keys(cfg.headers).length : 0;
-          if (hdrCount > 0) metaBits.push('headers: ' + hdrCount);
-          if (typeof cfg.startupTimeoutMs === 'number') metaBits.push('startup: ' + cfg.startupTimeoutMs + 'ms');
-
-          const probed = mcpProbedTools[s.name];
-          const probeHtml = probed
-            ? '<div class="tools-wrap">'
-              + '<div class="tools-label">'
-              + esc(isZh
-                ? ('\u5DF2\u63A2\u6D4B\u5DE5\u5177 (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : ''))
-                : ('Probed tools (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : '')))
-              + '</div>'
-              + (probed.toolNames.length > 0
-                ? '<div class="tools-grid">' + probed.toolNames.map(function (tn) { return '<span class="tool-chip">' + esc(tn) + '</span>'; }).join('') + '</div>'
-                : '<div style="font-size:12px;color:var(--ea-muted)">' + esc(probed.error || (isZh ? '\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u4F55\u5DE5\u5177\u3002' : 'Server returned no tools.')) + '</div>')
-              + '</div>'
-            : '';
 
           const confirmingDel = mcpConfirmDeleteName === s.name;
           const toggleHtml = s.configured
-            ? '<button type="button" class="switch' + (s.enabled ? ' on' : '') + '" data-mcp-action="toggle" data-mcp-name="' + esc(s.name) + '" data-mcp-next="' + (s.enabled ? '0' : '1') + '"' + ((busy || !writable) ? ' disabled' : '') + ' aria-label="' + esc(s.name) + '"></button>'
-            : '';
+            ? '<button type="button" class="toggle' + (s.enabled ? ' on' : '') + '" data-mcp-action="toggle" data-mcp-name="' + esc(s.name) + '" data-mcp-next="' + (s.enabled ? '0' : '1') + '"' + ((busy || !writable) ? ' disabled' : '') + ' aria-pressed="' + (s.enabled ? 'true' : 'false') + '" aria-label="' + esc(s.name) + '" title="' + esc(s.enabled ? (isZh ? '\u505C\u7528\u670D\u52A1' : 'Disable') : (isZh ? '\u542F\u7528\u670D\u52A1' : 'Enable')) + '"></button>'
+            : '<span class="cc-readonly-dash" title="' + esc(isZh ? '\u63D2\u4EF6\u5185\u7F6E\u53EA\u8BFB\u670D\u52A1' : 'Built-in plugin server') + '">' + esc(isZh ? '\u5185\u7F6E' : 'Built-in') + '</span>';
 
-          return '<div class="mcp-card">'
-            + '<div class="mcp-card-top">'
-            + '<div class="mcp-card-ident">'
-            + '<span class="mcp-server-name">' + esc(s.name) + '</span>'
-            + '<span class="mcp-pill transport">' + esc(transportLabel) + '</span>'
-            + '<span class="mcp-pill">' + esc(sourceLabel) + '</span>'
-            + '<span class="mcp-pill' + statusCls + '">' + esc(statusText) + '</span>'
+          const monoTone = s.source === 'engiaxis' ? ' tone-engineering' : '';
+
+          let inspectorHtml = '';
+          if (expanded) {
+            const envKeys = cfg.env ? Object.keys(cfg.env) : [];
+            const hdrKeys = cfg.headers ? Object.keys(cfg.headers) : [];
+            const metaItems = [];
+            if (cfg.cwd) {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">cwd:</span><span class="cc-insp-v">' + esc(cfg.cwd) + '</span></span>');
+            }
+            if (envKeys.length > 0) {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">env (' + envKeys.length + '):</span><span class="cc-insp-v">' + esc(envKeys.slice(0, 6).join(', ') + (envKeys.length > 6 ? ' ...' : '')) + '</span></span>');
+            }
+            if (hdrKeys.length > 0) {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">headers (' + hdrKeys.length + '):</span><span class="cc-insp-v">' + esc(hdrKeys.join(', ')) + '</span></span>');
+            }
+            if (typeof cfg.startupTimeoutMs === 'number') {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">startup:</span><span class="cc-insp-v">' + esc(cfg.startupTimeoutMs) + 'ms</span></span>');
+            }
+            if (typeof cfg.toolCallTimeoutMs === 'number') {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">toolTimeout:</span><span class="cc-insp-v">' + esc(cfg.toolCallTimeoutMs) + 'ms</span></span>');
+            }
+            if (typeof s.toolCount === 'number') {
+              metaItems.push('<span class="cc-insp-kv"><span class="cc-insp-k">' + esc(isZh ? '\u5DF2\u6CE8\u518C\u5DE5\u5177:' : 'Tools:') + '</span><span class="cc-insp-v">' + esc(s.toolCount) + '</span></span>');
+            }
+
+            const probed = mcpProbedTools[s.name];
+            const toolsBlock = probed
+              ? '<div class="cc-insp-tools">'
+                + '<div class="cc-insp-tools-head">'
+                + '<span>' + esc(isZh
+                  ? ('\u5DF2\u63A2\u6D4B\u5DE5\u5177 (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : ''))
+                  : ('Probed tools (' + probed.toolNames.length + ')' + (probed.durationMs ? (' \xB7 ' + probed.durationMs + 'ms') : ''))) + '</span>'
+                + '<button type="button" class="cc-btn ghost" style="height:23px;padding:0 7px;font-size:11px" data-mcp-action="probe" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(isZh ? '\u91CD\u65B0\u63A2\u6D4B' : 'Re-probe') + '</button>'
+                + '</div>'
+                + (probed.toolNames.length > 0
+                  ? '<div class="tools-grid">' + probed.toolNames.map(function (tn) { return '<span class="tool-chip">' + esc(tn) + '</span>'; }).join('') + '</div>'
+                  : '<div style="font-size:11.5px;color:var(--ea-muted)">' + esc(probed.error || (isZh ? '\u670D\u52A1\u7AEF\u672A\u8FD4\u56DE\u4EFB\u4F55\u5DE5\u5177\u3002' : 'Server returned no tools.')) + '</div>')
+                + '</div>'
+              : '<div class="cc-insp-tools">'
+                + '<div class="cc-insp-tools-head">'
+                + '<span>' + esc(isZh ? '\u5C1A\u672A\u5728\u672C\u6B21\u4F1A\u8BDD\u4E2D\u62C9\u53D6\u5DE5\u5177\u6E05\u5355' : 'Tool manifest not probed yet') + '</span>'
+                + '<button type="button" class="cc-btn" style="height:24px;padding:0 8px;font-size:11.5px" data-mcp-action="probe" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(t('mcpMgrProbeBtn')) + '</button>'
+                + '</div>'
+                + '</div>';
+
+            inspectorHtml = '<div class="cc-inspector">'
+              + (endpointLine
+                ? '<div class="cc-insp-cmd-row">'
+                  + '<div class="cc-insp-cmd-text">' + esc(endpointLine) + '</div>'
+                  + '<button type="button" class="cc-btn ghost" style="height:23px;padding:0 7px;font-size:11px;flex-shrink:0" data-mcp-copy="' + esc(endpointLine) + '">' + ccIcon('copy') + '<span>' + esc(isZh ? '\u590D\u5236' : 'Copy') + '</span></button>'
+                  + '</div>'
+                : '')
+              + (metaItems.length > 0 ? '<div class="cc-insp-meta">' + metaItems.join('') + '</div>' : '')
+              + (s.lastError ? '<div class="mcp-err-box">' + esc(s.lastError) + '</div>' : '')
+              + toolsBlock
+              + '</div>';
+          }
+
+          return '<div class="cc-row-group">'
+            + '<div class="cc-row cc-mcp-cols' + (expanded ? ' expanded' : '') + (isDisabledRow ? ' is-disabled' : '') + '" data-mcp-row="' + esc(s.name) + '">'
+            + '<div class="cc-cell-ident">'
+            + '<span class="cc-dot ' + dotCls + '" title="' + esc(statusText) + '"></span>'
+            + '<span class="cc-monogram' + monoTone + '">' + esc(ccMonogram(s.name)) + '</span>'
+            + '<span class="cc-name-mono" title="' + esc(s.name) + '">' + esc(s.name) + '</span>'
+            + '<span class="cc-chev">' + ccIcon('chevron') + '</span>'
             + '</div>'
-            + '<div class="mcp-card-actions">'
-            + toggleHtml
-            + '<button type="button" class="btn sm" data-mcp-action="probe" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(t('mcpMgrProbeBtn')) + '</button>'
-            + '<button type="button" class="btn sm" data-mcp-action="restart" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + '>' + esc(t('mcpMgrRestartBtn')) + '</button>'
+            + '<div class="cc-cell-proto">'
+            + '<span class="cc-tag">' + esc(transportLabel) + '</span>'
+            + '<span class="cc-src-text">' + esc(sourceLabel) + '</span>'
+            + '</div>'
+            + '<div class="cc-cell-status"><span class="cc-status-pill' + statusCls + '" title="' + esc(s.lastError || statusText) + '">' + esc(statusText) + '</span></div>'
+            + '<div class="cc-cmd-preview cc-col-cmd" title="' + esc(endpointLine) + '">' + esc(endpointLine || '\u2014') + '</div>'
+            + '<div class="cc-actions">'
+            + '<button type="button" class="cc-act-icon" data-mcp-action="probe" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + ' title="' + esc(t('mcpMgrProbeBtn')) + '" aria-label="' + esc(t('mcpMgrProbeBtn')) + '">' + (busy ? ccIcon('spinner') : ccIcon('probe')) + '</button>'
+            + '<button type="button" class="cc-act-icon" data-mcp-action="restart" data-mcp-name="' + esc(s.name) + '"' + (busy ? ' disabled' : '') + ' title="' + esc(t('mcpMgrRestartBtn')) + '" aria-label="' + esc(t('mcpMgrRestartBtn')) + '">' + ccIcon('restart') + '</button>'
             + (s.configured
-              ? '<button type="button" class="btn sm" data-mcp-action="edit" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + '>' + esc(t('mcpMgrEditBtn')) + '</button>'
-                + '<button type="button" class="btn sm danger" data-mcp-action="delete" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + '>' + esc(confirmingDel ? t('mcpMgrConfirmDeleteBtn') : t('mcpMgrDeleteBtn')) + '</button>'
+              ? '<button type="button" class="cc-act-icon" data-mcp-action="edit" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + ' title="' + esc(t('mcpMgrEditBtn')) + '" aria-label="' + esc(t('mcpMgrEditBtn')) + '">' + ccIcon('edit') + '</button>'
+                + '<button type="button" class="cc-act-icon danger' + (confirmingDel ? ' confirm-del' : '') + '" data-mcp-action="delete" data-mcp-name="' + esc(s.name) + '"' + ((busy || !writable) ? ' disabled' : '') + ' title="' + esc(confirmingDel ? t('mcpMgrConfirmDeleteBtn') : t('mcpMgrDeleteBtn')) + '" aria-label="' + esc(t('mcpMgrDeleteBtn')) + '">' + (confirmingDel ? esc(t('mcpMgrConfirmDeleteBtn')) : ccIcon('trash')) + '</button>'
               : '')
             + '</div>'
+            + '<div class="cc-cell-toggle">' + toggleHtml + '</div>'
             + '</div>'
-            + (endpointLine ? '<div class="mcp-cmd-line">' + esc(endpointLine) + '</div>' : '')
-            + (metaBits.length > 0 ? '<div class="mcp-meta-row">' + metaBits.map(function (b) { return '<span>' + esc(b) + '</span>'; }).join('<span>\xB7</span>') + '</div>' : '')
-            + (s.lastError ? '<div class="mcp-err-box">' + esc(s.lastError) + '</div>' : '')
-            + probeHtml
+            + inspectorHtml
             + '</div>';
-        }).join('') + '</div>';
+        }).join('');
+
+        container.innerHTML = theadHtml + rowsHtml;
       }
 
       function openMcpEditorModal(existingServer) {
@@ -13377,6 +16245,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               void refreshStatus(true);
             }
           } else if (action === 'probe') {
+            mcpExpandedNames.add(serverName);
             const res = await callTool('dsh_mcp_probe', { name: serverName });
             const toolNames = Array.isArray(res.data && res.data.toolNames) ? res.data.toolNames : [];
             const durationMs = res.data && typeof res.data.durationMs === 'number' ? res.data.durationMs : 0;
@@ -13400,6 +16269,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               toast((res.data && res.data.error) || (isZh ? '\u5220\u9664\u5931\u8D25' : 'Delete failed'));
             } else {
               delete mcpProbedTools[serverName];
+              mcpExpandedNames.delete(serverName);
               if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
               toast(serverName + (isZh ? ' \u5DF2\u4ECE DeepSeek Harness \u79FB\u9664' : ' removed'));
               appendLog('MCP \u7BA1\u7406: \u5DF2\u79FB\u9664 ' + serverName);
@@ -13415,12 +16285,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function setMcpSubtab(tab) {
-        mcpSubtab = (tab === 'store' || tab === 'migrate') ? tab : 'installed';
+        mcpSubtab = tab === 'migrate' ? 'migrate' : 'installed';
         const pInst = document.getElementById('mcpPaneInstalled');
-        const pStore = document.getElementById('mcpPaneStore');
         const pMig = document.getElementById('mcpPaneMigrate');
         if (pInst) pInst.classList.toggle('hidden', mcpSubtab !== 'installed');
-        if (pStore) pStore.classList.toggle('hidden', mcpSubtab !== 'store');
         if (pMig) pMig.classList.toggle('hidden', mcpSubtab !== 'migrate');
         const seg = document.getElementById('mcpSubtabs');
         if (seg) {
@@ -13428,183 +16296,13 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             b.classList.toggle('active', b.getAttribute('data-mcp-subtab') === mcpSubtab);
           });
         }
-        if (mcpSubtab === 'store') renderMcpStore();
+        const searchWrap = document.getElementById('mcpSearchWrap');
+        const instPills = document.getElementById('mcpFilterPills');
+        if (searchWrap) searchWrap.classList.toggle('hidden', mcpSubtab === 'migrate');
+        if (instPills) instPills.classList.toggle('hidden', mcpSubtab !== 'installed');
         if (mcpSubtab === 'migrate') {
           renderMcpMigrate();
           if (!mcpExternalHostsData && !mcpExternalLoading) void scanExternalHosts(true);
-        }
-      }
-
-      function renderMcpStore() {
-        if (!IS_DSH_HOST) return;
-        const pillsEl = document.getElementById('mcpStoreFilterPills');
-        const sumEl = document.getElementById('mcpStoreSummary');
-        const container = document.getElementById('mcpStoreContainer');
-        if (!pillsEl || !sumEl || !container) return;
-
-        const catalog = (mcpManagerData && Array.isArray(mcpManagerData.storeCatalog)) ? mcpManagerData.storeCatalog : [];
-        const cats = [
-          { key: 'all', label: isZh ? '\u5168\u90E8 (' + catalog.length + ')' : 'All (' + catalog.length + ')' },
-          { key: 'popular', label: isZh ? '\u70ED\u95E8\u63A8\u8350' : 'Popular' },
-          { key: 'files', label: isZh ? '\u6587\u4EF6\u4E0E\u6587\u6863' : 'Files & Docs' },
-          { key: 'browser', label: isZh ? '\u6D4F\u89C8\u5668\u4E0E\u641C\u7D22' : 'Browser & Web' },
-          { key: 'dev', label: isZh ? '\u5F00\u53D1\u4E0E\u6570\u636E' : 'Dev & Data' },
-          { key: 'productivity', label: isZh ? '\u6548\u7387\u4E0E\u8BB0\u5FC6' : 'Productivity' },
-          { key: 'china', label: isZh ? '\u4E2D\u6587\u751F\u6001' : 'China' },
-        ];
-        pillsEl.innerHTML = cats.map(function (c) {
-          return '<button type="button" class="filter-pill' + (mcpStoreCategory === c.key ? ' active' : '') + '" data-store-cat="' + c.key + '">' + esc(c.label) + '</button>';
-        }).join('');
-
-        const q = (document.getElementById('mcpSearchInput') ? document.getElementById('mcpSearchInput').value : '').trim().toLowerCase();
-        const filtered = catalog.filter(function (item) {
-          if (mcpStoreCategory === 'popular' && !item.popular) return false;
-          if (mcpStoreCategory !== 'all' && mcpStoreCategory !== 'popular' && item.category !== mcpStoreCategory) return false;
-          if (q) {
-            const hay = [item.id, item.nameZh, item.nameEn, item.taglineZh, item.taglineEn].join(' ').toLowerCase();
-            if (hay.indexOf(q) < 0) return false;
-          }
-          return true;
-        });
-
-        const installedCount = catalog.filter(function (x) { return x.installed; }).length;
-        sumEl.textContent = isZh
-          ? ('\u5DF2\u5B89\u88C5 ' + installedCount + ' / ' + catalog.length + ' \xB7 \u5185\u7F6E\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u52A0\u901F')
-          : (installedCount + ' / ' + catalog.length + ' installed');
-
-        if (filtered.length === 0) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u7CBE\u9009 MCP \u670D\u52A1' : 'No matching MCP store items') + '</div>';
-          return;
-        }
-        const writable = mcpManagerData ? mcpManagerData.writable !== false : true;
-        container.innerHTML = '<div class="store-grid">' + filtered.map(function (item) {
-          const title = isZh ? item.nameZh : item.nameEn;
-          const desc = isZh ? item.taglineZh : item.taglineEn;
-          const rtBadge = item.runtime === 'python' ? 'uvx' : (item.runtime === 'http' ? 'HTTP' : 'npx');
-          const needsParam = Array.isArray(item.fields) && item.fields.length > 0;
-          return '<div class="store-card">'
-            + '<div class="store-card-top">'
-            + '<div class="store-card-title">' + esc(title) + '</div>'
-            + '<div style="display:flex;gap:5px;flex-shrink:0">'
-            + '<span class="mcp-pill transport">' + esc(rtBadge) + '</span>'
-            + (item.installed ? '<span class="mcp-pill ok">' + esc(isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') + '</span>' : '')
-            + '</div>'
-            + '</div>'
-            + '<div class="store-card-desc">' + esc(desc) + '</div>'
-            + '<div class="store-card-foot">'
-            + '<span class="mcp-hint">' + esc(needsParam ? (isZh ? '\u9700\u586B 1 \u9879\u914D\u7F6E' : 'Requires config') : (isZh ? '\u96F6\u914D\u7F6E\u5373\u88C5\u5373\u7528' : 'Zero-config')) + '</span>'
-            + '<button type="button" class="btn sm ' + (item.installed ? '' : 'primary') + '" data-store-install="' + esc(item.id) + '"' + (!writable ? ' disabled' : '') + '>'
-            + esc(item.installed ? (isZh ? '\u91CD\u65B0\u914D\u7F6E' : 'Reconfigure') : (isZh ? '\u4E00\u952E\u5B89\u88C5' : 'Install'))
-            + '</button>'
-            + '</div>'
-            + '</div>';
-        }).join('') + '</div>';
-      }
-
-      function openMcpStoreInstallModal(storeId) {
-        const catalog = (mcpManagerData && Array.isArray(mcpManagerData.storeCatalog)) ? mcpManagerData.storeCatalog : [];
-        const item = catalog.find(function (x) { return x.id === storeId; });
-        if (!item) return;
-        const values = {};
-        (item.fields || []).forEach(function (f) { values[f.key] = f.defaultValue || ''; });
-        mcpStoreModalState = {
-          item: item,
-          serverName: item.id,
-          values: values,
-          useChinaMirror: true,
-          saving: false,
-          error: '',
-        };
-        renderMcpStoreInstallModal();
-      }
-
-      function renderMcpStoreInstallModal() {
-        const backdrop = document.getElementById('mcpStoreInstallBackdrop');
-        const modal = document.getElementById('mcpStoreInstallModal');
-        if (!backdrop || !modal) return;
-        if (!mcpStoreModalState) {
-          backdrop.classList.remove('open');
-          backdrop.setAttribute('aria-hidden', 'true');
-          return;
-        }
-        const st = mcpStoreModalState;
-        const item = st.item;
-        const fieldsHtml = (item.fields || []).map(function (f) {
-          const lbl = isZh ? f.labelZh : f.labelEn;
-          return '<div class="mcp-field">'
-            + '<label class="mcp-label"><span>' + esc(lbl) + (f.required ? ' *' : '') + '</span><span class="mcp-hint">' + esc(f.key) + '</span></label>'
-            + '<input class="text-input" data-store-field="' + esc(f.key) + '" type="' + (f.secret ? 'password' : 'text') + '" value="' + esc(st.values[f.key] || '') + '" placeholder="' + esc(f.placeholder || '') + '" />'
-            + '</div>';
-        }).join('');
-
-        modal.innerHTML = ''
-          + '<div class="modal-head">'
-          + '<div class="modal-ident">'
-          + '<h2 class="modal-title">' + esc((isZh ? '\u5B89\u88C5 ' : 'Install ') + (isZh ? item.nameZh : item.nameEn)) + '</h2>'
-          + '<div class="modal-sub">' + esc(isZh ? item.taglineZh : item.taglineEn) + '</div>'
-          + '</div>'
-          + '<button type="button" class="icon-btn" data-close-store-modal="1" aria-label="Close">' + iconSvg('close') + '</button>'
-          + '</div>'
-          + '<div class="mcp-form-grid">'
-          + '<div class="mcp-field">'
-          + '<label class="mcp-label" for="storeServerName"><span>' + esc(isZh ? '\u670D\u52A1\u540D\u79F0 (serverName)' : 'Server Name') + '</span><span class="mcp-hint">A-Za-z0-9_-</span></label>'
-          + '<input id="storeServerName" class="text-input" type="text" value="' + esc(st.serverName) + '" />'
-          + '</div>'
-          + fieldsHtml
-          + (item.transport === 'stdio'
-            ? '<label class="mcp-check-row"><input id="storeChinaMirror" type="checkbox"' + (st.useChinaMirror ? ' checked' : '') + ' /><span>'
-              + esc(isZh ? '\u81EA\u52A8\u6CE8\u5165\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u52A0\u901F\uFF08npmmirror / \u6E05\u534E PyPI\uFF0C\u514D VPN \u66F4\u5FEB\u542F\u52A8\uFF09' : 'Use China mirror acceleration (npmmirror / Tsinghua PyPI)')
-              + '</span></label>'
-            : '')
-          + (st.error ? '<div class="mcp-err-box">' + esc(st.error) + '</div>' : '')
-          + '</div>'
-          + '<div class="modal-actions">'
-          + '<button type="button" class="btn primary" data-store-submit="1"' + (st.saving ? ' disabled' : '') + '>' + esc(st.saving ? (isZh ? '\u5B89\u88C5\u5E76\u8FDE\u63A5\u4E2D...' : 'Installing...') : (isZh ? '\u7ACB\u5373\u5B89\u88C5\u5E76\u70ED\u751F\u6548' : 'Install & Apply')) + '</button>'
-          + '<button type="button" class="btn" data-close-store-modal="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
-          + '</div>';
-        backdrop.classList.add('open');
-        backdrop.setAttribute('aria-hidden', 'false');
-      }
-
-      async function submitMcpStoreInstall() {
-        if (!mcpStoreModalState || mcpStoreModalState.saving) return;
-        const st = mcpStoreModalState;
-        const nameEl = document.getElementById('storeServerName');
-        if (nameEl) st.serverName = nameEl.value.trim();
-        const mirEl = document.getElementById('storeChinaMirror');
-        if (mirEl) st.useChinaMirror = Boolean(mirEl.checked);
-        document.querySelectorAll('#mcpStoreInstallModal input[data-store-field]').forEach(function (inp) {
-          st.values[inp.getAttribute('data-store-field')] = inp.value;
-        });
-        st.saving = true;
-        st.error = '';
-        renderMcpStoreInstallModal();
-        try {
-          const res = await callTool('dsh_mcp_store_install', {
-            store_id: st.item.id,
-            server_name: st.serverName,
-            values: st.values,
-            use_china_mirror: st.useChinaMirror,
-          });
-          if (res.isError || !(res.data && res.data.ok)) {
-            st.saving = false;
-            st.error = (res.data && res.data.error) || (isZh ? '\u5B89\u88C5\u5931\u8D25' : 'Install failed');
-            renderMcpStoreInstallModal();
-            return;
-          }
-          if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
-          const installedName = res.data.installedName || st.serverName;
-          mcpStoreModalState = null;
-          renderMcpStoreInstallModal();
-          renderMcpManager();
-          renderMcpStore();
-          toast(isZh ? ('\u5DF2\u5B89\u88C5\u5E76\u70ED\u751F\u6548\uFF1A' + installedName) : ('Installed: ' + installedName));
-          appendLog('MCP \u5546\u5E97: \u5DF2\u4E00\u952E\u5B89\u88C5 ' + installedName);
-          void refreshStatus(true);
-        } catch (err) {
-          st.saving = false;
-          st.error = err && err.message ? err.message : String(err);
-          renderMcpStoreInstallModal();
         }
       }
 
@@ -13636,77 +16334,137 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (!IS_DSH_HOST) return;
         const container = document.getElementById('mcpMigrateContainer');
         if (!container) return;
-        if (mcpExternalLoading && !mcpExternalHostsData) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u626B\u63CF Cursor / ChatGPT / Claude / VS Code \u7B49\u672C\u673A\u5BA2\u6237\u7AEF\u914D\u7F6E...' : 'Scanning external desktop AI clients...') + '</div>';
-          return;
-        }
         const hosts = (mcpExternalHostsData && Array.isArray(mcpExternalHostsData.hosts)) ? mcpExternalHostsData.hosts : [];
         const withServers = hosts.filter(function (h) { return Array.isArray(h.servers) && h.servers.length > 0; });
         const detectedTargets = hosts.filter(function (h) { return h.detected; });
 
-        const importHtml = withServers.length === 0
-          ? '<div class="mcp-empty-box"><div style="font-size:13.5px;font-weight:600;color:var(--ea-text)">'
-            + esc(isZh ? '\u6682\u672A\u5728\u5176\u4ED6\u5BA2\u6237\u7AEF\u4E2D\u53D1\u73B0\u53EF\u5BFC\u5165\u7684 MCP \u914D\u7F6E' : 'No external MCP servers detected')
-            + '</div><div style="font-size:12px">'
-            + esc(isZh ? '\u652F\u6301\u81EA\u52A8\u8BFB\u53D6 Cursor\u3001ChatGPT Desktop\u3001Claude Desktop\u3001Claude Code\u3001VS Code\u3001Antigravity\u3001WorkBuddy\u3001Windsurf \u4E0E Trae\u3002' : 'Supports Cursor, ChatGPT Desktop, Claude Desktop, Claude Code, VS Code, Antigravity, WorkBuddy, Windsurf, and Trae.')
-            + '</div></div>'
-          : '<div class="settings-stack">' + withServers.map(function (h) {
-              const selSet = mcpMigrateSelected[h.hostId] || new Set();
-              const selCount = selSet.size;
-              return '<div class="migrate-host-card">'
-                + '<div class="s-card-head">'
-                + '<div><h3 class="s-card-title">' + esc(isZh ? h.hostNameZh : h.hostName) + ' <span class="badge">' + h.servers.length + '</span></h3>'
-                + '<p class="s-card-desc" style="font-family:ui-monospace,Consolas,monospace;font-size:11px">' + esc(h.configPath) + '</p></div>'
-                + '<button type="button" class="btn primary sm" data-migrate-import-host="' + esc(h.hostId) + '"' + (selCount === 0 ? ' disabled' : '') + '>'
-                + esc(isZh ? ('\u5BFC\u5165\u9009\u4E2D (' + selCount + ') \u5230 DSH') : ('Import (' + selCount + ') to DSH'))
-                + '</button>'
-                + '</div>'
-                + '<div class="migrate-srv-list">'
-                + h.servers.map(function (s) {
-                    const checked = selSet.has(s.name);
-                    const preview = s.transport === 'streamable-http' ? (s.url || '') : ([s.command || ''].concat(s.args || []).join(' '));
-                    return '<label class="migrate-srv-item">'
-                      + '<input type="checkbox" data-migrate-check="1" data-migrate-host="' + esc(h.hostId) + '" data-migrate-srv="' + esc(s.name) + '"' + (checked ? ' checked' : '') + ' />'
-                      + '<div class="migrate-srv-info">'
-                      + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
-                      + '<span style="font-weight:600;font-size:12.5px;font-family:ui-monospace,Consolas,monospace">' + esc(s.name) + '</span>'
-                      + '<span class="mcp-pill transport">' + esc(s.transport === 'streamable-http' ? 'HTTP' : 'stdio') + '</span>'
-                      + (s.alreadyInDsh ? '<span class="mcp-pill ok">' + esc(isZh ? 'DSH \u4E2D\u5DF2\u6709' : 'In DSH') + '</span>' : '')
-                      + '</div>'
-                      + '<div class="migrate-srv-cmd">' + esc(preview) + '</div>'
-                      + '</div>'
-                      + '</label>';
-                  }).join('')
-                + '</div>'
-                + '</div>';
-            }).join('') + '</div>';
+        const totalDiscovered = withServers.reduce(function (acc, h) { return acc + h.servers.length; }, 0);
+        const migTabCnt = document.getElementById('tabMcpMigrateCount');
+        if (migTabCnt) {
+          migTabCnt.textContent = String(totalDiscovered);
+          migTabCnt.classList.toggle('hidden', totalDiscovered === 0);
+        }
 
-        const reverseHtml = '<div class="s-card" style="margin-top:16px">'
-          + '<div class="s-card-head">'
-          + '<div><h3 class="s-card-title">' + esc(isZh ? '\u53CD\u5411\u540C\u6B65\uFF1A\u5C06 DSH \u5DF2\u542F\u7528\u7684\u5168\u90E8\u901A\u7528 MCP \u540C\u6B65\u5230\u5176\u4ED6\u5BA2\u6237\u7AEF' : 'Reverse Sync: Export Enabled DSH MCP Servers to Other Clients') + '</h3>'
-          + '<p class="s-card-desc">' + esc(isZh ? '\u4E00\u6B21\u914D\u7F6E\u3001\u5168\u5BA2\u6237\u7AEF\u5171\u4EAB\uFF08\u514D\u8D39\u540C\u6B65\u6240\u6709\u5728 DSH \u4E2D\u542F\u7528\u7684\u81EA\u5B9A\u4E49\u4E0E\u5DE5\u7A0B MCP\uFF09' : 'Sync all enabled DSH MCP servers to other detected desktop AI clients') + '</p></div>'
-          + '<button type="button" class="btn sm" data-migrate-rescan="1">' + esc(isZh ? '\u91CD\u65B0\u626B\u63CF\u672C\u673A\u5BA2\u6237\u7AEF' : 'Rescan Clients') + '</button>'
+        if (mcpExternalLoading && !mcpExternalHostsData) {
+          container.innerHTML = '<div class="cc-table"><div class="cc-empty-row"><div style="font-size:12.5px">'
+            + esc(isZh ? '\u6B63\u5728\u626B\u63CF Cursor / ChatGPT / Claude / VS Code \u7B49\u672C\u673A\u5BA2\u6237\u7AEF\u914D\u7F6E...' : 'Scanning external desktop AI clients...')
+            + '</div></div></div>';
+          return;
+        }
+
+        if (mcpMigrateHostFilter !== 'all' && !withServers.some(function (h) { return h.hostId === mcpMigrateHostFilter; })) {
+          mcpMigrateHostFilter = 'all';
+        }
+
+        const flatRows = [];
+        withServers.forEach(function (h) {
+          if (mcpMigrateHostFilter !== 'all' && h.hostId !== mcpMigrateHostFilter) return;
+          const selSet = mcpMigrateSelected[h.hostId] || new Set();
+          (h.servers || []).forEach(function (s) {
+            flatRows.push({
+              host: h,
+              server: s,
+              checked: selSet.has(s.name),
+            });
+          });
+        });
+
+        let totalSelected = 0;
+        withServers.forEach(function (h) {
+          const selSet = mcpMigrateSelected[h.hostId];
+          if (selSet) totalSelected += selSet.size;
+        });
+        const visibleSelectedCount = flatRows.filter(function (r) { return r.checked; }).length;
+        const allVisibleChecked = flatRows.length > 0 && visibleSelectedCount === flatRows.length;
+        const writable = mcpManagerData ? mcpManagerData.writable !== false : true;
+
+        const hostFilterHtml = withServers.length > 1
+          ? '<div class="cc-filter-strip">'
+            + '<button type="button" class="cc-fpill' + (mcpMigrateHostFilter === 'all' ? ' active' : '') + '" data-migrate-host-filter="all">' + esc(isZh ? '\u5168\u90E8' : 'All') + '</button>'
+            + withServers.map(function (h) {
+                return '<button type="button" class="cc-fpill' + (mcpMigrateHostFilter === h.hostId ? ' active' : '') + '" data-migrate-host-filter="' + esc(h.hostId) + '">' + esc(h.badge || h.hostId) + ' \xB7 ' + h.servers.length + '</button>';
+              }).join('')
+            + '</div>'
+          : '';
+
+        const sourceBodyHtml = flatRows.length === 0
+          ? '<div class="cc-empty-row">'
+            + '<div style="font-size:13px;font-weight:600;color:var(--ea-text)">' + esc(isZh ? '\u6682\u672A\u5728\u5176\u4ED6\u5BA2\u6237\u7AEF\u4E2D\u53D1\u73B0\u53EF\u5BFC\u5165\u7684 MCP \u914D\u7F6E' : 'No external MCP servers detected') + '</div>'
+            + '<div style="font-size:11.5px;max-width:480px;line-height:1.5">' + esc(isZh ? '\u81EA\u52A8\u626B\u63CF Cursor\u3001ChatGPT Desktop\u3001Claude Desktop / Code\u3001VS Code\u3001Antigravity\u3001WorkBuddy\u3001Windsurf \u4E0E Trae\u3002' : 'Scans Cursor, ChatGPT Desktop, Claude Desktop / Code, VS Code, Antigravity, WorkBuddy, Windsurf, and Trae.') + '</div>'
+            + '</div>'
+          : '<div class="cc-thead cc-mig-cols">'
+            + '<input type="checkbox" data-migrate-check-all="1"' + (allVisibleChecked ? ' checked' : '') + ' aria-label="' + esc(isZh ? '\u5168\u9009' : 'Select all') + '" style="margin:0;cursor:pointer" />'
+            + '<span class="cc-mig-client">' + esc(isZh ? '\u6765\u6E90\u5BA2\u6237\u7AEF' : 'Client') + '</span>'
+            + '<span>' + esc(isZh ? '\u670D\u52A1\u540D\u79F0 / \u547D\u4EE4\u6458\u8981' : 'Server & Command') + '</span>'
+            + '<span class="cc-mig-proto">' + esc(isZh ? '\u534F\u8BAE' : 'Proto') + '</span>'
+            + '<span class="right">' + esc(isZh ? 'DSH \u72B6\u6001' : 'DSH Status') + '</span>'
+            + '</div>'
+            + flatRows.map(function (row) {
+                const h = row.host;
+                const s = row.server;
+                const preview = s.transport === 'streamable-http' ? (s.url || '') : ([s.command || ''].concat(s.args || []).join(' '));
+                return '<div class="cc-row-group">'
+                  + '<label class="cc-row cc-mig-row cc-mig-cols">'
+                  + '<input type="checkbox" data-migrate-check="1" data-migrate-host="' + esc(h.hostId) + '" data-migrate-srv="' + esc(s.name) + '"' + (row.checked ? ' checked' : '') + ' style="margin:0;cursor:pointer" />'
+                  + '<span class="cc-client-chip cc-mig-client" title="' + esc(h.configPath || '') + '">'
+                  + '<span class="cc-client-badge detected">' + esc(h.badge || h.hostId.slice(0, 2).toUpperCase()) + '</span>'
+                  + '<span class="cc-client-name">' + esc(isZh ? h.hostNameZh : h.hostName) + '</span>'
+                  + '</span>'
+                  + '<span class="cc-mig-srv-col">'
+                  + '<span class="cc-name-mono" title="' + esc(s.name) + '">' + esc(s.name) + '</span>'
+                  + '<span class="cc-cmd-preview" title="' + esc(preview) + '">' + esc(preview || '\u2014') + '</span>'
+                  + '</span>'
+                  + '<span class="cc-mig-proto"><span class="cc-tag">' + esc(s.transport === 'streamable-http' ? 'HTTP' : 'stdio') + '</span></span>'
+                  + '<span style="display:flex;justify-content:flex-end"><span class="cc-status-pill' + (s.alreadyInDsh ? ' ok' : '') + '">' + esc(s.alreadyInDsh ? (isZh ? 'DSH \u5DF2\u6709' : 'In DSH') : (isZh ? '\u5F85\u5BFC\u5165' : 'New')) + '</span></span>'
+                  + '</label>'
+                  + '</div>';
+              }).join('');
+
+        const sourceTableHtml = '<div class="cc-table">'
+          + '<div class="cc-table-bar">'
+          + '<div class="cc-table-bar-title">'
+          + '<span>' + esc(isZh ? '\u8DE8\u5BA2\u6237\u7AEF\u642C\u5165 DSH' : 'Import from External Clients') + '</span>'
+          + '<span class="cc-tab-count">' + totalDiscovered + '</span>'
+          + hostFilterHtml
           + '</div>'
-          + '<div class="host-grid">'
-          + (detectedTargets.length > 0 ? detectedTargets : hosts.slice(0, 6)).map(function (h) {
-              return '<div class="host-row' + (h.detected ? ' detected' : ' undetected') + '">'
-                + '<div class="host-row-main"><div class="host-badge">' + esc(h.badge) + '</div>'
-                + '<div class="host-meta"><div class="host-name">' + esc(isZh ? h.hostNameZh : h.hostName) + '</div>'
-                + '<div style="font-size:11px;color:var(--ea-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(h.configPath) + '</div></div></div>'
-                + '<button type="button" class="btn sm" data-migrate-sync-out="' + esc(h.hostId) + '">' + esc(isZh ? '\u540C\u6B65\u8FC7\u53BB' : 'Sync') + '</button>'
+          + '<div style="display:flex;align-items:center;gap:6px">'
+          + '<button type="button" class="cc-btn ghost" data-migrate-rescan="1"' + (mcpExternalLoading ? ' disabled' : '') + '>' + esc(mcpExternalLoading ? (isZh ? '\u626B\u63CF\u4E2D...' : 'Scanning...') : (isZh ? '\u91CD\u65B0\u626B\u63CF' : 'Rescan')) + '</button>'
+          + '<button type="button" class="cc-btn primary" data-migrate-import-all="1"' + ((totalSelected === 0 || !writable || mcpMigrateImporting) ? ' disabled' : '') + '>'
+          + esc(mcpMigrateImporting
+            ? (isZh ? '\u6B63\u5728\u642C\u5165...' : 'Importing...')
+            : (isZh ? ('\u6279\u91CF\u5BFC\u5165\u9009\u4E2D (' + totalSelected + ')') : ('Import Selected (' + totalSelected + ')')))
+          + '</button>'
+          + '</div>'
+          + '</div>'
+          + sourceBodyHtml
+          + '</div>';
+
+        const revTargets = detectedTargets.length > 0 ? detectedTargets : hosts.slice(0, 6);
+        const reverseMatrixHtml = '<div class="cc-table">'
+          + '<div class="cc-table-bar">'
+          + '<div class="cc-table-bar-title">'
+          + '<span>' + esc(isZh ? '\u53CD\u5411\u540C\u6B65\u77E9\u9635' : 'Reverse Sync Matrix') + '</span>'
+          + '<span class="cc-table-bar-sub">' + esc(isZh ? '\u5C06 DSH \u5DF2\u542F\u7528\u7684\u5168\u90E8\u901A\u7528 MCP \u4E00\u952E\u5199\u5165\u5176\u4ED6\u684C\u9762\u5BA2\u6237\u7AEF' : 'Export enabled DSH MCP servers to other detected clients') + '</span>'
+          + '</div>'
+          + '</div>'
+          + '<div class="cc-rev-grid">'
+          + revTargets.map(function (h) {
+              return '<div class="cc-rev-cell' + (h.detected ? '' : ' undetected') + '">'
+                + '<div class="cc-rev-info">'
+                + '<span class="cc-dot ' + (h.detected ? 'ok' : 'off') + '"></span>'
+                + '<span class="cc-client-badge' + (h.detected ? ' detected' : '') + '">' + esc(h.badge || h.hostId.slice(0, 2).toUpperCase()) + '</span>'
+                + '<div class="cc-rev-meta">'
+                + '<div class="cc-client-name">' + esc(isZh ? h.hostNameZh : h.hostName) + '</div>'
+                + '<div class="cc-rev-path" title="' + esc(h.configPath || '') + '">' + esc(h.configPath || '') + '</div>'
+                + '</div>'
+                + '</div>'
+                + '<button type="button" class="cc-btn" style="height:26px;padding:0 9px;font-size:11.5px;flex-shrink:0" data-migrate-sync-out="' + esc(h.hostId) + '">' + esc(isZh ? '\u540C\u6B65' : 'Sync') + '</button>'
                 + '</div>';
             }).join('')
-          + '</div></div>';
+          + '</div>'
+          + '</div>';
 
-        container.innerHTML = '<div class="s-card" style="margin-bottom:14px">'
-          + '<div class="s-card-head">'
-          + '<div><h3 class="s-card-title">' + esc(isZh ? '\u4ECE\u5176\u4ED6 AI \u684C\u9762\u7AEF\u4E00\u952E\u642C\u5BB6\u5230 DeepSeek Harness' : 'Import MCP Servers from Other AI Clients') + '</h3>'
-          + '<p class="s-card-desc">' + esc(isZh ? '\u81EA\u52A8\u8BC6\u522B\u5176\u4ED6\u5BA2\u6237\u7AEF\u91CC\u5DF2\u914D\u597D\u7684\u7B2C\u4E09\u65B9 MCP\uFF0C\u52FE\u9009\u540E\u4E00\u952E\u5199\u5165 DSH \u5E76\u70ED\u751F\u6548\uFF08\u514D\u6FC0\u6D3B\u514D\u8D39\u4F7F\u7528\uFF09' : 'Import existing MCP servers from Cursor, ChatGPT, Claude, VS Code, etc. into DSH live') + '</p></div>'
-          + '<button type="button" class="btn sm" data-migrate-rescan="1">' + esc(isZh ? '\u91CD\u65B0\u626B\u63CF' : 'Rescan') + '</button>'
-          + '</div>'
-          + importHtml
-          + '</div>'
-          + reverseHtml;
+        container.innerHTML = sourceTableHtml + reverseMatrixHtml;
       }
 
       async function migrateFromExternalHost(hostId) {
@@ -13731,6 +16489,47 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      async function migrateAllSelectedExternalHosts() {
+        if (mcpMigrateImporting) return;
+        const entries = Object.entries(mcpMigrateSelected).filter(function (kv) { return kv[1] && kv[1].size > 0; });
+        if (entries.length === 0) return;
+        mcpMigrateImporting = true;
+        renderMcpMigrate();
+        const allImported = [];
+        const errors = [];
+        try {
+          for (const kv of entries) {
+            const hostId = kv[0];
+            const names = Array.from(kv[1]);
+            try {
+              const res = await callTool('dsh_mcp_migrate_from_host', { host_id: hostId, server_names: names, overwrite: true });
+              if (res.isError || !(res.data && res.data.ok)) {
+                errors.push(hostId + ': ' + ((res.data && res.data.error) || 'failed'));
+              } else {
+                if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+                const imp = Array.isArray(res.data.imported) ? res.data.imported : [];
+                imp.forEach(function (n) { allImported.push(n); });
+              }
+            } catch (err) {
+              errors.push(hostId + ': ' + (err && err.message ? err.message : String(err)));
+            }
+          }
+          if (allImported.length > 0) {
+            toast(isZh
+              ? ('\u5DF2\u6279\u91CF\u642C\u5165 ' + allImported.length + ' \u4E2A MCP\uFF1A' + allImported.slice(0, 4).join(', ') + (allImported.length > 4 ? ' ...' : ''))
+              : ('Migrated ' + allImported.length + ' MCP servers'));
+            appendLog('\u8DE8\u7AEF\u6279\u91CF\u642C\u5BB6: \u5DF2\u5BFC\u5165 ' + allImported.join(', '));
+            renderMcpManager();
+            void refreshStatus(true);
+          } else if (errors.length > 0) {
+            toast(errors[0]);
+          }
+        } finally {
+          mcpMigrateImporting = false;
+          void scanExternalHosts(true);
+        }
+      }
+
       async function syncDshMcpToExternalHost(hostId) {
         try {
           const res = await callTool('dsh_mcp_sync_to_host', { host_id: hostId });
@@ -13746,14 +16545,167 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
-      // ---- Free Visual DSH Skills Manager (DSH-only) ----
+      // ---- Free Visual DSH Skills Manager (Dual-Mode: Split Workbench #1 <-> Bento Dashboard #4) ----
+      const WB_TONES = ['blue', 'violet', 'emerald', 'amber', 'rose', 'cyan', 'indigo', 'orange'];
+      const BENTO_TONES = ['t-indigo', 't-sky', 't-teal', 't-violet', 't-amber', 't-rose', 't-green'];
+
+      function hashWbTone(seed) {
+        const s = String(seed || '');
+        let h = 0;
+        for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+        return WB_TONES[Math.abs(h) % WB_TONES.length];
+      }
+
+      function bentoHashTone(text) {
+        const s = String(text || '');
+        let h = 0;
+        for (let i = 0; i < s.length; i += 1) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+        return BENTO_TONES[Math.abs(h) % BENTO_TONES.length];
+      }
+
+      function skillMonogram(name) {
+        const parts = String(name || '').split(/[-_\\s]+/).filter(Boolean);
+        const meaningful = (parts.length > 2 && parts[0].toLowerCase() === 'dsh') ? parts.slice(1) : parts;
+        if (meaningful.length >= 2) return (meaningful[0].charAt(0) + meaningful[1].charAt(0)).toUpperCase();
+        return String(name || 'SK').replace(/[^A-Za-z0-9\\u4e00-\\u9fff]/g, '').slice(0, 2).toUpperCase() || 'SK';
+      }
+
+      function renderWbSvgIcon(tone, pathHtml, sizeCls) {
+        return '<div class="wb-ico ' + sizeCls + ' tone-' + tone + '" aria-hidden="true">'
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + pathHtml + '</svg>'
+          + '</div>';
+      }
+
+      function renderSkillIcon(sk, sizeCls) {
+        const hay = [sk.name || '', sk.description || ''].join(' ').toLowerCase();
+        if (/(cae|abaqus|ansys|comsol|converg|mesh|fem|cfd|simulat)/.test(hay)) {
+          return renderWbSvgIcon('orange', '<polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><path d="M3 7l9 5 9-5M12 12v10"/>', sizeCls);
+        }
+        if (/(cad|solidworks|creo|catia|nx|tolerance|gd&t|mechanical|bom|pcb|eda|kicad)/.test(hay)) {
+          return renderWbSvgIcon('blue', '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>', sizeCls);
+        }
+        if (/(report|doc|word|patent|weekly|summary|prose|markdown|write|translate)/.test(hay)) {
+          return renderWbSvgIcon('violet', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>', sizeCls);
+        }
+        if (/(git|pr|review|test|ci|debug|code|perf|sql|db|bigquery|spark|data|api|mcp)/.test(hay)) {
+          return renderWbSvgIcon('cyan', '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>', sizeCls);
+        }
+        if (/(ui|ux|design|art|css|browser|gif|canvas|tldraw)/.test(hay)) {
+          return renderWbSvgIcon('rose', '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>', sizeCls);
+        }
+        const tone = sk.scope === 'agents' ? 'emerald' : hashWbTone(sk.name);
+        return renderWbSvgIcon(tone, '<path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9 5.6-.8L12 3z"/>', sizeCls);
+      }
+
+      function renderSkillTemplateIcon(tpl, sizeCls) {
+        const map = {
+          'engineering-report-writer': { tone: 'blue', svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>' },
+          'cae-convergence-debugger': { tone: 'orange', svg: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>' },
+          'bom-excel-auditor': { tone: 'emerald', svg: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>' },
+          'mechanical-tolerance-checker': { tone: 'cyan', svg: '<path d="M21 6H3M21 12H3M21 18H3M7 6v4M13 6v2M17 6v4"/>' },
+          'patent-disclosure-drafter': { tone: 'violet', svg: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>' },
+          'weekly-project-summary': { tone: 'indigo', svg: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h4M8 18h8"/>' },
+        };
+        const spec = map[tpl.name] || (tpl.category === 'engineering'
+          ? { tone: 'blue', svg: '<polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/>' }
+          : { tone: 'violet', svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' });
+        return renderWbSvgIcon(spec.tone, spec.svg, sizeCls);
+      }
+
+      function bentoTemplateIconMeta(tpl) {
+        const name = String((tpl && tpl.name) || '').toLowerCase();
+        if (name.indexOf('report') >= 0) return { tone: 't-indigo', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>' };
+        if (name.indexOf('convergence') >= 0 || name.indexOf('cae') >= 0) return { tone: 't-rose', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' };
+        if (name.indexOf('bom') >= 0 || name.indexOf('excel') >= 0) return { tone: 't-green', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/><path d="m13 15 2 2 4-4"/></svg>' };
+        if (name.indexOf('tolerance') >= 0 || name.indexOf('mechanical') >= 0) return { tone: 't-sky', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 8.7 8.7 21.3c-1 1-2.5 1-3.4 0l-2.6-2.6c-1-1-1-2.5 0-3.4L15.3 2.7c1-1 2.5-1 3.4 0l2.6 2.6c1 1 1 2.5 0 3.4Z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2"/></svg>' };
+        if (name.indexOf('patent') >= 0) return { tone: 't-amber', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>' };
+        if (name.indexOf('weekly') >= 0 || name.indexOf('summary') >= 0) return { tone: 't-teal', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h8M8 18h5"/></svg>' };
+        return { tone: 't-violet', svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg>' };
+      }
+
+      function renderSkillMarkdownHtml(rawMd) {
+        const text = String(rawMd || '').replace(/\\r\\n/g, '\\n').trim();
+        if (!text) return '<div style="color:var(--ea-muted);font-size:12px">' + esc(isZh ? '\uFF08\u6B64\u6280\u80FD\u6682\u65E0\u6B63\u6587\u5185\u5BB9\uFF09' : '(Empty SKILL.md body)') + '</div>';
+        const fence = String.fromCharCode(96, 96, 96);
+        const inlineCodeRe = new RegExp(String.fromCharCode(96) + '([^' + String.fromCharCode(96) + ']+)' + String.fromCharCode(96), 'g');
+        function formatInline(raw) {
+          let s = esc(raw);
+          s = s.replace(inlineCodeRe, '<code>$1</code>');
+          s = s.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+          return s;
+        }
+        const lines = text.split('\\n');
+        const out = [];
+        let inCode = false;
+        let codeLines = [];
+        let listTag = '';
+        function closeList() {
+          if (listTag) { out.push('</' + listTag + '>'); listTag = ''; }
+        }
+        for (let i = 0; i < lines.length; i += 1) {
+          const line = lines[i];
+          if (line.trim().indexOf(fence) === 0) {
+            closeList();
+            if (inCode) {
+              out.push('<pre><code>' + esc(codeLines.join('\\n')) + '</code></pre>');
+              codeLines = [];
+              inCode = false;
+            } else {
+              inCode = true;
+            }
+            continue;
+          }
+          if (inCode) { codeLines.push(line); continue; }
+          const trimmed = line.trim();
+          if (!trimmed) { closeList(); continue; }
+          const h3 = /^###\\s+(.*)$/.exec(trimmed);
+          if (h3) { closeList(); out.push('<h3>' + formatInline(h3[1]) + '</h3>'); continue; }
+          const h2 = /^##\\s+(.*)$/.exec(trimmed);
+          if (h2) { closeList(); out.push('<h2>' + formatInline(h2[1]) + '</h2>'); continue; }
+          const h1 = /^#\\s+(.*)$/.exec(trimmed);
+          if (h1) { closeList(); out.push('<h1>' + formatInline(h1[1]) + '</h1>'); continue; }
+          const bq = /^>\\s?(.*)$/.exec(trimmed);
+          if (bq) { closeList(); out.push('<blockquote>' + formatInline(bq[1]) + '</blockquote>'); continue; }
+          const ul = /^[-*+]\\s+(.*)$/.exec(trimmed);
+          if (ul) {
+            if (listTag !== 'ul') { closeList(); listTag = 'ul'; out.push('<ul>'); }
+            out.push('<li>' + formatInline(ul[1]) + '</li>');
+            continue;
+          }
+          const ol = /^\\d+\\.\\s+(.*)$/.exec(trimmed);
+          if (ol) {
+            if (listTag !== 'ol') { closeList(); listTag = 'ol'; out.push('<ol>'); }
+            out.push('<li>' + formatInline(ol[1]) + '</li>');
+            continue;
+          }
+          closeList();
+          out.push('<p>' + formatInline(trimmed) + '</p>');
+        }
+        if (inCode) out.push('<pre><code>' + esc(codeLines.join('\\n')) + '</code></pre>');
+        closeList();
+        return out.join('');
+      }
+
       function updateSkillsSidebarCount() {
         if (!IS_DSH_HOST) return;
-        const count = (dshSkillsData && Array.isArray(dshSkillsData.skills)) ? dshSkillsData.skills.length : 0;
+        const skills = (dshSkillsData && Array.isArray(dshSkillsData.skills)) ? dshSkillsData.skills : [];
+        const templates = (dshSkillsData && Array.isArray(dshSkillsData.templates)) ? dshSkillsData.templates : [];
+        const count = skills.length;
+        const enabled = skills.filter(function (s) { return s.enabled; }).length;
         const sb = document.getElementById('sbSkillsCount');
         const mb = document.getElementById('mSkillsCount');
+        const tMineCnt = document.getElementById('tabSkillsMineCountSplit');
+        const tTplCnt = document.getElementById('tabSkillsTemplatesCountSplit');
+        const livePill = document.getElementById('skillsLivePill');
         if (sb) sb.textContent = String(count);
         if (mb) mb.textContent = String(count);
+        if (tMineCnt) tMineCnt.textContent = String(count);
+        if (tTplCnt) tTplCnt.textContent = String(templates.length);
+        if (livePill) {
+          livePill.innerHTML = '<span class="cc-live-pill-dot' + (enabled > 0 ? '' : ' idle') + '"></span><span>'
+            + esc(isZh ? (enabled + ' \u5DF2\u542F\u7528 / ' + count) : (enabled + ' enabled / ' + count))
+            + '</span>';
+        }
       }
 
       async function refreshDshSkills(silent) {
@@ -13777,35 +16729,92 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      function setSkillsLayout(nextLayout) {
+        const target = nextLayout === 'bento' ? 'bento' : 'split';
+        skillsLayout = target;
+        try { localStorage.setItem(SKILLS_LAYOUT_KEY, skillsLayout); } catch {}
+        if (skillsLayout === 'split' && skillPreviewTarget) {
+          skillPreviewTarget = null;
+          renderSkillBentoPreviewModal();
+        }
+        renderSkillsView();
+      }
+
       function renderSkillsView() {
         if (!IS_DSH_HOST) return;
         updateSkillsSidebarCount();
-        const container = document.getElementById('skillsContainer');
-        const summaryEl = document.getElementById('skillsSummaryHint');
-        const seg = document.getElementById('skillsSubtabs');
-        if (seg) {
-          seg.querySelectorAll('button[data-skills-subtab]').forEach(function (b) {
-            b.classList.toggle('active', b.getAttribute('data-skills-subtab') === skillsSubtab);
+        const layoutSeg = document.getElementById('skillsLayoutSeg');
+        if (layoutSeg) {
+          layoutSeg.querySelectorAll('button[data-skills-layout]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-skills-layout') === skillsLayout);
           });
         }
-        if (!container || !summaryEl) return;
+        const splitWrap = document.getElementById('skillsModeSplit');
+        const bentoWrap = document.getElementById('skillsModeBento');
+        if (splitWrap) splitWrap.classList.toggle('hidden', skillsLayout !== 'split');
+        if (bentoWrap) bentoWrap.classList.toggle('hidden', skillsLayout !== 'bento');
+
+        const sSplit = document.getElementById('skillsSearchInputSplit');
+        const sBento = document.getElementById('skillsSearchInputBento');
+        if (sSplit && sSplit.value !== skillsSearchQuery) sSplit.value = skillsSearchQuery;
+        if (sBento && sBento.value !== skillsSearchQuery) sBento.value = skillsSearchQuery;
+
+        if (skillsLayout === 'bento') {
+          renderSkillsBentoMode();
+        } else {
+          renderSkillsSplitMode();
+        }
+      }
+
+      function renderSkillsSplitMode() {
+        const paneMine = document.getElementById('skillsPaneMineSplit');
+        const paneTpl = document.getElementById('skillsPaneTemplatesSplit');
+        const listEl = document.getElementById('skillsMasterList');
+        const inspEl = document.getElementById('skillsInspectorPane');
+        const pillsEl = document.getElementById('skillsFilterPillsSplit');
+        const searchEl = document.getElementById('skillsSearchInputSplit');
+        const summaryEl = document.getElementById('skillsSummaryHintSplit');
+        const seg = document.getElementById('skillsSubtabsSplit');
+        if (seg) {
+          seg.querySelectorAll('button[data-skills-subtab]').forEach(function (b) {
+            const isAct = b.getAttribute('data-skills-subtab') === skillsSubtab;
+            b.classList.toggle('active', isAct);
+            b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+          });
+        }
+        if (!paneMine || !paneTpl || !summaryEl) return;
+
         const data = dshSkillsData || { skills: [], templates: [] };
         const skills = Array.isArray(data.skills) ? data.skills : [];
         const templates = Array.isArray(data.templates) ? data.templates : [];
 
+        paneMine.classList.toggle('hidden', skillsSubtab !== 'mine');
+        paneTpl.classList.toggle('hidden', skillsSubtab !== 'templates');
+
         if (skillsSubtab === 'templates') {
-          summaryEl.textContent = isZh ? ('\u5185\u7F6E ' + templates.length + ' \u5957\u514D\u8D39\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6280\u80FD\u6A21\u677F \xB7 \u4E00\u952E\u5199\u5165 ~/.dsh/skills') : (templates.length + ' free built-in templates');
-          container.innerHTML = '<div class="store-grid">' + templates.map(function (tpl) {
-            return '<div class="store-card">'
-              + '<div class="store-card-top">'
-              + '<div class="store-card-title">' + esc(isZh ? tpl.titleZh : tpl.titleEn) + '</div>'
-              + '<span class="mcp-pill' + (tpl.installed ? ' ok' : '') + '">' + esc(tpl.installed ? (isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') : tpl.name) + '</span>'
+          summaryEl.textContent = isZh ? ('\u5185\u7F6E ' + templates.length + ' \u5957\u514D\u8D39\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F \xB7 \u4E00\u952E\u5199\u5165 ~/.dsh/skills') : (templates.length + ' free built-in templates');
+          paneTpl.innerHTML = '<div class="wb-tpl-grid">' + templates.map(function (tpl) {
+            const catLabel = tpl.category === 'engineering'
+              ? (isZh ? '\u5DE5\u7A0B\u4E13\u4E1A' : 'Engineering')
+              : (tpl.category === 'office' ? (isZh ? '\u7814\u53D1\u6587\u6863' : 'Office & R&D') : (isZh ? '\u7814\u53D1\u5DE5\u5177' : 'Dev'));
+            return '<div class="wb-tpl-card">'
+              + '<div class="wb-tpl-top">'
+              + renderSkillTemplateIcon(tpl, 'md')
+              + '<div class="wb-tpl-ident">'
+              + '<div class="wb-tpl-title-row">'
+              + '<div class="wb-tpl-title" title="' + esc(isZh ? tpl.titleZh : tpl.titleEn) + '">' + esc(isZh ? tpl.titleZh : tpl.titleEn) + '</div>'
+              + '<span class="wb-tpl-badge">' + esc(catLabel) + '</span>'
               + '</div>'
-              + '<div class="store-card-desc">' + esc(tpl.description) + '</div>'
-              + '<div class="store-card-foot">'
-              + '<span class="mcp-hint" style="font-family:ui-monospace,Consolas,monospace">' + esc(tpl.name) + '</span>'
+              + '<div class="wb-tpl-micro">' + esc(tpl.name) + '</div>'
+              + '</div>'
+              + '</div>'
+              + '<div class="wb-tpl-desc">' + esc(tpl.description) + '</div>'
+              + '<div class="wb-tpl-foot">'
+              + (tpl.installed
+                ? '<span class="wb-tpl-installed"><span class="wb-dot ok"></span>' + esc(isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') + '</span>'
+                : '<span class="mcp-hint">SKILL.md</span>')
               + '<button type="button" class="btn sm ' + (tpl.installed ? '' : 'primary') + '" data-skill-tpl="' + esc(tpl.name) + '">'
-              + esc(tpl.installed ? (isZh ? '\u91CD\u7F6E\u4E3A\u9ED8\u8BA4\u6A21\u677F' : 'Reinstall') : (isZh ? '\u4E00\u952E\u5B89\u88C5' : 'Install'))
+              + esc(tpl.installed ? (isZh ? '\u91CD\u65B0\u5B89\u88C5' : 'Reinstall') : (isZh ? '\u5B89\u88C5\u6A21\u677F' : 'Install'))
               + '</button>'
               + '</div>'
               + '</div>';
@@ -13813,43 +16822,453 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           return;
         }
 
+        if (!listEl || !inspEl || !pillsEl) return;
         const enabledCount = skills.filter(function (s) { return s.enabled; }).length;
         summaryEl.textContent = isZh
-          ? ('\u5DF2\u542F\u7528 ' + enabledCount + ' / \u5171 ' + skills.length + ' \xB7 \u76EE\u5F55\uFF1A' + (data.dshSkillsDir || '~/.dsh/skills'))
-          : (enabledCount + ' / ' + skills.length + ' enabled');
+          ? ('\u5DF2\u542F\u7528 ' + enabledCount + ' / \u5171 ' + skills.length + ' \xB7 \u5206\u680F\u5DE5\u4F5C\u53F0')
+          : (enabledCount + ' / ' + skills.length + ' enabled \xB7 Split Workbench');
 
-        if (skills.length === 0) {
-          container.innerHTML = '<div class="mcp-empty-box">'
-            + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') + '</div>'
-            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.') + '</div>'
-            + '<div style="display:flex;gap:8px;margin-top:4px">'
+        if (searchEl) {
+          searchEl.placeholder = skills.length > 0
+            ? (isZh ? ('\u641C\u7D22 ' + skills.length + ' \u4E2A\u6280\u80FD...') : ('Search ' + skills.length + ' skills...'))
+            : (isZh ? '\u641C\u7D22\u6280\u80FD...' : 'Search skills...');
+        }
+
+        const skCounts = {
+          all: skills.length,
+          dsh: skills.filter(function (s) { return s.scope === 'dsh'; }).length,
+          agents: skills.filter(function (s) { return s.scope === 'agents'; }).length,
+          enabled: enabledCount,
+          disabled: skills.length - enabledCount,
+        };
+        const skFilters = [
+          { key: 'all', label: isZh ? '\u5168\u90E8' : 'All' },
+          { key: 'dsh', label: '~/.dsh' + (skCounts.dsh > 0 ? (' ' + skCounts.dsh) : '') },
+          { key: 'agents', label: '~/.agents' + (skCounts.agents > 0 ? (' ' + skCounts.agents) : '') },
+          { key: 'enabled', label: isZh ? '\u5DF2\u542F\u7528' : 'Enabled' },
+          { key: 'disabled', label: isZh ? '\u5DF2\u505C\u7528' : 'Disabled' },
+        ];
+        pillsEl.innerHTML = skFilters.map(function (f) {
+          return '<button type="button" class="wb-mini-pill' + (skillsFilter === f.key ? ' active' : '') + '" data-skills-filter="' + f.key + '">' + esc(f.label) + '</button>';
+        }).join('');
+
+        const q = skillsSearchQuery.trim().toLowerCase();
+        const filtered = skills.filter(function (sk) {
+          if (skillsFilter === 'dsh' && sk.scope !== 'dsh') return false;
+          if (skillsFilter === 'agents' && sk.scope !== 'agents') return false;
+          if (skillsFilter === 'enabled' && !sk.enabled) return false;
+          if (skillsFilter === 'disabled' && sk.enabled) return false;
+          if (q) {
+            const hay = [sk.name, sk.description || '', sk.whenToUse || '', sk.scope || '', sk.filePath || ''].join(' ').toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          listEl.innerHTML = '<div class="wb-master-empty">' + esc(skills.length === 0 ? (isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u7528\u6237\u6280\u80FD' : 'No user skills yet') : (isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u6280\u80FD' : 'No matching skills')) + '</div>';
+          inspEl.innerHTML = '<div class="wb-insp-empty">'
+            + '<div class="wb-insp-empty-title">' + esc(skills.length === 0 ? (isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') : (isZh ? '\u6CA1\u6709\u7B26\u5408\u7B5B\u9009\u6761\u4EF6\u7684\u6280\u80FD' : 'No skills match your filter')) + '</div>'
+            + '<div class="wb-insp-empty-desc">' + esc(skills.length === 0
+              ? (isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.')
+              : (isZh ? '\u8BD5\u8BD5\u6E05\u9664\u641C\u7D22\u8BCD\u6216\u5207\u6362\u5DE6\u4FA7\u7B5B\u9009\u6807\u7B7E\u3002' : 'Try clearing your search query or switching filter pills.')) + '</div>'
+            + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">'
+            + (skills.length > 0 ? '<button type="button" class="btn sm" data-skill-clear-filter="1">' + esc(isZh ? '\u91CD\u7F6E\u7B5B\u9009\u6761\u4EF6' : 'Reset filters') + '</button>' : '')
             + '<button type="button" class="btn primary sm" data-skill-empty-add="1">' + esc(isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill') + '</button>'
             + '<button type="button" class="btn sm" data-skill-empty-tpl="1">' + esc(isZh ? '\u6D4F\u89C8\u514D\u8D39\u6A21\u677F\u5E93' : 'Browse Templates') + '</button>'
             + '</div></div>';
           return;
         }
 
-        container.innerHTML = '<div class="mcp-list">' + skills.map(function (sk) {
+        const current = filtered.find(function (sk) { return (sk.scope + ':' + sk.name) === selectedSkillKey; }) || filtered[0];
+        selectedSkillKey = current.scope + ':' + current.name;
+
+        const prevScroll = listEl.scrollTop;
+        listEl.innerHTML = filtered.map(function (sk) {
+          const key = sk.scope + ':' + sk.name;
+          const active = key === selectedSkillKey;
+          const busy = skillBusyNames.has(key);
+          const scopeLabel = sk.scope === 'agents' ? '~/.agents' : '~/.dsh';
+          const shortDesc = sk.description || (isZh ? '\u6682\u65E0\u7B80\u4ECB' : 'No description');
+          return '<div class="wb-row' + (active ? ' active' : '') + (!sk.enabled ? ' is-disabled' : '') + '" role="option" tabindex="0" aria-selected="' + (active ? 'true' : 'false') + '" data-skill-select="' + esc(key) + '">'
+            + renderSkillIcon(sk, 'sm')
+            + '<div class="wb-row-main">'
+            + '<div class="wb-row-title-line">'
+            + '<span class="wb-row-title mono">' + esc(sk.name) + '</span>'
+            + '<span class="wb-scope-tag' + (sk.scope === 'agents' ? ' agents' : '') + '">' + esc(scopeLabel) + '</span>'
+            + '</div>'
+            + '<div class="wb-row-sub"><span class="wb-row-sub-text">' + esc(shortDesc) + '</span></div>'
+            + '</div>'
+            + '<button type="button" class="toggle' + (sk.enabled ? ' on' : '') + '" data-skill-action="toggle" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '" data-skill-next="' + (sk.enabled ? '0' : '1') + '"' + (busy ? ' disabled' : '') + ' aria-pressed="' + (sk.enabled ? 'true' : 'false') + '" aria-label="' + esc(sk.name) + '"></button>'
+            + '</div>';
+        }).join('');
+        listEl.scrollTop = prevScroll;
+
+        const sk = current;
+        const key = sk.scope + ':' + sk.name;
+        const busy = skillBusyNames.has(key);
+        const confirming = skillConfirmDeleteKey === key;
+        const scopeLabel = sk.scope === 'agents' ? '~/.agents/skills' : '~/.dsh/skills';
+        const lineCount = sk.body ? String(sk.body).replace(/\\r\\n/g, '\\n').split('\\n').length : 0;
+
+        inspEl.innerHTML = '<div class="wb-insp-head">'
+          + '<div class="wb-insp-head-row">'
+          + '<div class="wb-insp-ident">'
+          + renderSkillIcon(sk, 'lg')
+          + '<div class="wb-insp-titles">'
+          + '<h2 class="wb-insp-name mono">' + esc(sk.name) + '</h2>'
+          + '<div class="wb-insp-badges">'
+          + '<span class="cc-status-pill' + (sk.enabled ? ' ok' : '') + '">' + esc(sk.enabled ? (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') : (isZh ? '\u5DF2\u505C\u7528' : 'Disabled')) + '</span>'
+          + '<span class="cc-tag">' + esc(scopeLabel) + '</span>'
+          + (sk.userInvocable !== false ? '<span class="cc-tag subtle">' + esc(isZh ? '/\u659C\u6760\u8C03\u7528' : '/slash') + '</span>' : '')
+          + (sk.modelInvocable !== false ? '<span class="cc-tag subtle">' + esc(isZh ? '\u6A21\u578B\u81EA\u52A8\u89E6\u53D1' : 'Auto-trigger') + '</span>' : '')
+          + '</div>'
+          + '</div>'
+          + '</div>'
+          + '<div class="wb-insp-actions">'
+          + '<button type="button" class="btn sm" data-skill-action="toggle" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '" data-skill-next="' + (sk.enabled ? '0' : '1') + '"' + (busy ? ' disabled' : '') + '>' + esc(sk.enabled ? (isZh ? '\u505C\u7528' : 'Disable') : (isZh ? '\u542F\u7528' : 'Enable')) + '</button>'
+          + '<button type="button" class="btn sm" data-skill-action="edit" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(isZh ? '\u7F16\u8F91' : 'Edit') + '</button>'
+          + '<button type="button" class="btn sm danger" data-skill-action="delete" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(confirming ? (isZh ? '\u786E\u8BA4\u5220\u9664\uFF1F' : 'Confirm?') : (isZh ? '\u5220\u9664' : 'Delete')) + '</button>'
+          + '</div>'
+          + '</div>'
+          + (sk.filePath
+            ? '<div class="wb-insp-path" title="' + esc(sk.filePath) + '">'
+              + '<span class="wb-insp-path-text">' + esc(sk.filePath) + '</span>'
+              + '<button type="button" class="wb-copy-btn" data-copy-text="' + esc(sk.filePath) + '">' + esc(isZh ? '\u590D\u5236\u8DEF\u5F84' : 'Copy') + '</button>'
+              + '</div>'
+            : '')
+          + '</div>'
+          + '<div class="wb-insp-body">'
+          + '<div class="wb-callout">'
+          + '<div><div class="wb-callout-label">' + esc(isZh ? '\u7B80\u4ECB (description)' : 'Description') + '</div>'
+          + '<div class="wb-callout-text">' + esc(sk.description || (isZh ? '\uFF08\u65E0\u7B80\u4ECB\uFF09' : '(no description)')) + '</div></div>'
+          + (sk.whenToUse
+            ? '<div class="wb-callout-divider"></div><div><div class="wb-callout-label">' + esc(isZh ? '\u89E6\u53D1\u65F6\u673A (whenToUse)' : 'When to Use') + '</div>'
+              + '<div class="wb-callout-text">' + esc(sk.whenToUse) + '</div></div>'
+            : '')
+          + '</div>'
+          + '<div class="wb-box">'
+          + '<div class="wb-box-head">'
+          + '<span class="wb-box-head-left">'
+          + esc(isZh ? 'SKILL.md \u6B63\u6587\u9884\u89C8' : 'SKILL.md Content')
+          + (lineCount > 0 ? '<span class="wb-tab-count">' + esc(lineCount + (isZh ? ' \u884C' : ' lines')) + '</span>' : '')
+          + '</span>'
+          + '<span class="wb-box-head-right">'
+          + '<button type="button" class="wb-copy-btn' + (!skillMdRawMode ? ' active' : '') + '" data-skill-md-mode="preview">' + esc(isZh ? '\u9884\u89C8' : 'Preview') + '</button>'
+          + '<button type="button" class="wb-copy-btn' + (skillMdRawMode ? ' active' : '') + '" data-skill-md-mode="raw">' + esc(isZh ? '\u6E90\u7801' : 'Raw') + '</button>'
+          + (sk.body ? '<button type="button" class="wb-copy-btn" data-copy-skill-body="' + esc(key) + '">' + esc(isZh ? '\u590D\u5236\u6B63\u6587' : 'Copy') + '</button>' : '')
+          + '</span>'
+          + '</div>'
+          + '<div class="wb-box-body">'
+          + (skillMdRawMode
+            ? '<pre class="wb-skill-raw">' + esc(sk.body || '') + '</pre>'
+            : '<div class="wb-skill-md">' + renderSkillMarkdownHtml(sk.body) + '</div>')
+          + '</div>'
+          + '</div>'
+          + '</div>';
+      }
+
+      function renderSkillsBentoMode() {
+        const strip = document.getElementById('skillsKpiStrip');
+        const container = document.getElementById('skillsContainerBento');
+        const filterRow = document.getElementById('skillsFilterRowBento');
+        const pillsEl = document.getElementById('skillsFilterPillsBento');
+        const filteredHint = document.getElementById('skillsFilteredHintBento');
+        const searchEl = document.getElementById('skillsSearchInputBento');
+        const seg = document.getElementById('skillsSubtabsBento');
+        if (seg) {
+          seg.querySelectorAll('button[data-skills-subtab]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-skills-subtab') === skillsSubtab);
+          });
+        }
+        if (!container) return;
+
+        const data = dshSkillsData || { skills: [], templates: [] };
+        const skills = Array.isArray(data.skills) ? data.skills : [];
+        const templates = Array.isArray(data.templates) ? data.templates : [];
+        const total = skills.length;
+        const enabled = skills.filter(function (s) { return s.enabled; }).length;
+        const dshCount = skills.filter(function (s) { return s.scope !== 'agents'; }).length;
+        const agentsCount = skills.filter(function (s) { return s.scope === 'agents'; }).length;
+        const tplCount = templates.length || 6;
+        const tplInstalled = templates.filter(function (x) { return x.installed; }).length;
+
+        if (strip) {
+          strip.innerHTML = ''
+            + '<button type="button" class="bento-kpi-card tone-green is-clickable" data-kpi-skill="enabled">'
+            + '<div class="bento-kpi-body">'
+            + '<div class="bento-kpi-label"><span class="bento-pulse-dot' + (enabled > 0 ? '' : ' muted') + '"></span><span>' + esc(isZh ? '\u5DF2\u542F\u7528\u6280\u80FD' : 'Enabled Skills') + '</span></div>'
+            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + enabled + ' / ' + total + '</span><span class="bento-kpi-sub">' + esc(isZh ? '\u70ED\u52A0\u8F7D\u751F\u6548' : 'hot-reloaded') + '</span></div>'
+            + '</div>'
+            + '<div class="bento-kpi-icon tone-green"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg></div>'
+            + '</button>'
+            + '<div class="bento-kpi-card tone-indigo">'
+            + '<div class="bento-kpi-body">'
+            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u7528\u6237\u76EE\u5F55\u5206\u5E03' : 'Directory Breakdown') + '</span></div>'
+            + '<div class="bento-kpi-split">'
+            + '<span class="bento-dir-chip"><code>~/.dsh</code> ' + dshCount + '</span>'
+            + '<span class="bento-dir-chip"><code>~/.agents</code> ' + agentsCount + '</span>'
+            + '</div>'
+            + '</div>'
+            + '<div class="bento-kpi-icon tone-indigo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg></div>'
+            + '</div>'
+            + '<button type="button" class="bento-kpi-card tone-amber is-clickable" data-kpi-skill="templates">'
+            + '<div class="bento-kpi-body">'
+            + '<div class="bento-kpi-label"><span>' + esc(isZh ? '\u5185\u7F6E\u514D\u8D39\u6A21\u677F' : 'Built-in Templates') + '</span></div>'
+            + '<div class="bento-kpi-val-row"><span class="bento-kpi-val">' + esc(isZh ? (tplCount + ' \u5957\u5DE5\u7A0B\u6A21\u677F') : (tplCount + ' Templates')) + '</span><span class="bento-kpi-sub">' + esc(isZh ? ('\u5DF2\u88C5 ' + tplInstalled + ' \u5957 \u203A') : (tplInstalled + ' installed \u203A')) + '</span></div>'
+            + '</div>'
+            + '<div class="bento-kpi-icon tone-amber"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>'
+            + '</button>';
+        }
+
+        if (searchEl) {
+          searchEl.placeholder = skillsSubtab === 'templates'
+            ? (isZh ? ('\u68C0\u7D22 ' + templates.length + ' \u5957\u5DE5\u7A0B\u4E0E\u529E\u516C\u6A21\u677F...') : ('Search ' + templates.length + ' free templates...'))
+            : (skills.length > 0
+              ? (isZh ? ('\u5FEB\u901F\u68C0\u7D22 ' + skills.length + ' \u4E2A\u6280\u80FD...') : ('Quick search ' + skills.length + ' skills...'))
+              : (isZh ? '\u5FEB\u901F\u68C0\u7D22\u7528\u6237\u6280\u80FD\u6216\u5173\u952E\u8BCD...' : 'Quick search skills or keywords...'));
+        }
+
+        const q = skillsSearchQuery.trim().toLowerCase();
+
+        if (skillsSubtab === 'templates') {
+          if (filterRow) filterRow.classList.add('hidden');
+          const filteredTpls = templates.filter(function (tpl) {
+            if (!q) return true;
+            const hay = [tpl.name, tpl.titleZh, tpl.titleEn, tpl.description, tpl.category].join(' ').toLowerCase();
+            return hay.indexOf(q) >= 0;
+          });
+          if (filteredTpls.length === 0) {
+            container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u5185\u7F6E\u6A21\u677F' : 'No matching skill templates') + '</div>';
+            if (skillPreviewTarget) renderSkillBentoPreviewModal();
+            return;
+          }
+          container.innerHTML = '<div class="bento-store-grid">' + filteredTpls.map(function (tpl) {
+            const ico = bentoTemplateIconMeta(tpl);
+            const title = isZh ? tpl.titleZh : tpl.titleEn;
+            const catLabelTxt = tpl.category === 'office'
+              ? (isZh ? '\u529E\u516C\u534F\u4F5C' : 'Office')
+              : (tpl.category === 'dev' ? (isZh ? '\u7814\u53D1\u6548\u7387' : 'Dev') : (isZh ? '\u5DE5\u7A0B\u4EFF\u771F' : 'Engineering'));
+            return '<article class="bento-store-card" style="cursor:pointer" data-skill-tpl-preview="' + esc(tpl.name) + '">'
+              + '<div class="bento-store-head">'
+              + '<div class="bento-cat-ico ' + ico.tone + '">' + ico.svg + '</div>'
+              + '<div class="bento-store-badges">'
+              + '<span class="bento-micro-tag">' + esc(catLabelTxt) + '</span>'
+              + (tpl.installed ? '<span class="bento-micro-tag ok">' + esc(isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') + '</span>' : '')
+              + '</div>'
+              + '</div>'
+              + '<div style="min-width:0;display:flex;flex-direction:column;gap:4px">'
+              + '<div class="bento-store-title" title="' + esc(title) + '">' + esc(title) + '</div>'
+              + '<div class="bento-store-desc" title="' + esc(tpl.description) + '">' + esc(tpl.description) + '</div>'
+              + '</div>'
+              + '<div class="bento-store-foot">'
+              + '<span class="bento-cfg-hint" style="font-family:ui-monospace,Consolas,monospace">' + esc(tpl.name) + '</span>'
+              + '<button type="button" class="bento-pill-btn ' + (tpl.installed ? 'installed' : 'primary') + '" data-skill-tpl="' + esc(tpl.name) + '">'
+              + esc(tpl.installed ? (isZh ? '\u2713 \u91CD\u7F6E\u6A21\u677F' : '\u2713 Reinstall') : (isZh ? '\u4E00\u952E\u5B89\u88C5' : 'Install'))
+              + '</button>'
+              + '</div>'
+              + '</article>';
+          }).join('') + '</div>';
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
+          return;
+        }
+
+        if (filterRow) filterRow.classList.remove('hidden');
+
+        if (pillsEl) {
+          const filters = [
+            { key: 'all', label: (isZh ? '\u5168\u90E8' : 'All') + ' (' + total + ')' },
+            { key: 'dsh', label: '~/.dsh (' + dshCount + ')' },
+            { key: 'agents', label: '~/.agents (' + agentsCount + ')' },
+            { key: 'enabled', label: (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') + ' (' + enabled + ')' },
+            { key: 'disabled', label: (isZh ? '\u5DF2\u505C\u7528' : 'Disabled') + ' (' + (total - enabled) + ')' },
+          ];
+          pillsEl.innerHTML = filters.map(function (f) {
+            return '<button type="button" class="filter-pill' + (skillsFilter === f.key ? ' active' : '') + '" data-skills-filter="' + f.key + '">' + esc(f.label) + '</button>';
+          }).join('');
+        }
+
+        const filtered = skills.filter(function (sk) {
+          if (skillsFilter === 'dsh' && sk.scope === 'agents') return false;
+          if (skillsFilter === 'agents' && sk.scope !== 'agents') return false;
+          if (skillsFilter === 'enabled' && !sk.enabled) return false;
+          if (skillsFilter === 'disabled' && sk.enabled) return false;
+          if (q) {
+            const hay = [sk.name, sk.description || '', sk.whenToUse || '', sk.scope || '', (sk.body || '').slice(0, 600)].join(' ').toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        if (filteredHint) {
+          filteredHint.textContent = (q || skillsFilter !== 'all')
+            ? (isZh ? ('\u663E\u793A ' + filtered.length + ' / ' + skills.length + ' \u4E2A\u6280\u80FD') : ('Showing ' + filtered.length + ' / ' + skills.length))
+            : (isZh ? '\u70B9\u51FB\u4EFB\u610F\u5361\u7247\u9884\u89C8\u5B8C\u6574 SKILL.md \u6B63\u6587' : 'Click any card to preview full SKILL.md');
+        }
+
+        if (skills.length === 0) {
+          container.innerHTML = '<div class="cc-table"><div class="cc-empty-row">'
+            + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') + '</div>'
+            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.') + '</div>'
+            + '<div style="display:flex;gap:8px;margin-top:4px">'
+            + '<button type="button" class="btn primary sm" data-skill-empty-add="1">' + esc(isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill') + '</button>'
+            + '<button type="button" class="btn sm" data-skill-empty-tpl="1">' + esc(isZh ? '\u6D4F\u89C8\u514D\u8D39\u6A21\u677F\u5E93' : 'Browse Templates') + '</button>'
+            + '</div></div></div>';
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
+          return;
+        }
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6CA1\u6709\u7B26\u5408\u7B5B\u9009\u6761\u4EF6\u7684\u6280\u80FD' : 'No skills match the current filter') + '</div>';
+          if (skillPreviewTarget) renderSkillBentoPreviewModal();
+          return;
+        }
+
+        container.innerHTML = '<div class="bento-skill-grid">' + filtered.map(function (sk) {
           const key = sk.scope + ':' + sk.name;
           const busy = skillBusyNames.has(key);
           const confirming = skillConfirmDeleteKey === key;
-          return '<div class="mcp-card">'
-            + '<div class="mcp-card-top">'
-            + '<div class="mcp-card-ident">'
-            + '<span class="mcp-server-name">' + esc(sk.name) + '</span>'
-            + '<span class="mcp-pill transport">' + esc(sk.scope === 'agents' ? '~/.agents' : '~/.dsh') + '</span>'
-            + '<span class="mcp-pill' + (sk.enabled ? ' ok' : '') + '">' + esc(sk.enabled ? (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') : (isZh ? '\u5DF2\u505C\u7528' : 'Disabled')) + '</span>'
+          const tone = bentoHashTone(sk.name);
+          const mono = skillMonogram(sk.name);
+          const scopeTag = sk.scope === 'agents' ? '~/.agents' : '~/.dsh';
+          const scopeTone = sk.scope === 'agents' ? 'teal' : 'indigo';
+          const desc = (sk.description || '').trim() || (isZh ? '\u70B9\u51FB\u67E5\u770B\u5B8C\u6574 SKILL.md \u6280\u80FD\u8BF4\u660E\u4E0E\u6307\u4EE4\u6B63\u6587' : 'Click to inspect full SKILL.md instructions');
+          return '<article class="bento-skill-card' + (sk.enabled ? '' : ' is-disabled') + '" data-skill-preview="1" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '">'
+            + '<div class="bento-skill-top">'
+            + '<div class="bento-skill-ico ' + tone + '">' + esc(mono) + '</div>'
+            + '<div class="bento-skill-name" title="' + esc(sk.name) + '">' + esc(sk.name) + '</div>'
+            + '<button type="button" class="toggle' + (sk.enabled ? ' on' : '') + '" data-skill-action="toggle" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '" data-skill-next="' + (sk.enabled ? '0' : '1') + '"' + (busy ? ' disabled' : '') + ' aria-pressed="' + (sk.enabled ? 'true' : 'false') + '" aria-label="' + esc(sk.name) + '"></button>'
             + '</div>'
-            + '<div class="mcp-card-actions">'
-            + '<button type="button" class="switch' + (sk.enabled ? ' on' : '') + '" data-skill-action="toggle" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '" data-skill-next="' + (sk.enabled ? '0' : '1') + '"' + (busy ? ' disabled' : '') + '></button>'
-            + '<button type="button" class="btn sm" data-skill-action="edit" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(isZh ? '\u7F16\u8F91' : 'Edit') + '</button>'
-            + '<button type="button" class="btn sm danger" data-skill-action="delete" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(confirming ? (isZh ? '\u786E\u8BA4\u5220\u9664\uFF1F' : 'Confirm?') : (isZh ? '\u5220\u9664' : 'Delete')) + '</button>'
+            + '<div class="bento-skill-desc" title="' + esc(desc) + '">' + esc(desc) + '</div>'
+            + '<div class="bento-skill-foot">'
+            + '<span class="bento-micro-tag mono ' + scopeTone + '">' + esc(scopeTag) + '</span>'
+            + '<div class="bento-micro-actions">'
+            + '<button type="button" class="bento-micro-btn" data-skill-preview-btn="1" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '">' + esc(isZh ? '\u9884\u89C8' : 'View') + '</button>'
+            + '<button type="button" class="bento-micro-btn" data-skill-action="edit" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(isZh ? '\u7F16\u8F91' : 'Edit') + '</button>'
+            + '<button type="button" class="bento-micro-btn danger' + (confirming ? ' confirming' : '') + '" data-skill-action="delete" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(confirming ? (isZh ? '\u786E\u8BA4?' : 'Sure?') : (isZh ? '\u5220' : 'Del')) + '</button>'
             + '</div>'
             + '</div>'
-            + '<div style="font-size:12.5px;color:var(--ea-text);line-height:1.45">' + esc(sk.description || (isZh ? '\uFF08\u65E0\u7B80\u4ECB\uFF09' : '(no description)')) + '</div>'
-            + (sk.body ? '<div class="skill-body-preview">' + esc(sk.body.slice(0, 260)) + '</div>' : '')
-            + '</div>';
+            + '</article>';
         }).join('') + '</div>';
+
+        if (skillPreviewTarget) renderSkillBentoPreviewModal();
+      }
+
+      function openSkillBentoPreview(target) {
+        skillPreviewTarget = target;
+        renderSkillBentoPreviewModal();
+      }
+
+      function closeSkillBentoPreview() {
+        skillPreviewTarget = null;
+        renderSkillBentoPreviewModal();
+      }
+
+      function renderSkillBentoPreviewModal() {
+        const backdrop = document.getElementById('skillBentoPreviewBackdrop');
+        const modal = document.getElementById('skillBentoPreviewModal');
+        if (!backdrop || !modal) return;
+        if (!skillPreviewTarget) {
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const data = dshSkillsData || { skills: [], templates: [] };
+        if (skillPreviewTarget.kind === 'template') {
+          const tpl = (data.templates || []).find(function (x) { return x.name === skillPreviewTarget.name; });
+          if (!tpl) {
+            skillPreviewTarget = null;
+            backdrop.classList.remove('open');
+            backdrop.setAttribute('aria-hidden', 'true');
+            return;
+          }
+          const ico = bentoTemplateIconMeta(tpl);
+          modal.innerHTML = ''
+            + '<div class="modal-head">'
+            + '<div class="bento-cat-ico ' + ico.tone + '" style="width:42px;height:42px;border-radius:11px">' + ico.svg + '</div>'
+            + '<div class="modal-ident">'
+            + '<h2 class="modal-title">' + esc(isZh ? tpl.titleZh : tpl.titleEn) + '</h2>'
+            + '<div class="modal-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">'
+            + '<span class="bento-micro-tag mono">' + esc(tpl.name) + '</span>'
+            + '<span class="bento-micro-tag amber">' + esc(isZh ? '\u514D\u8D39\u5185\u7F6E\u6A21\u677F' : 'Free Template') + '</span>'
+            + (tpl.installed ? '<span class="bento-micro-tag ok">' + esc(isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') + '</span>' : '')
+            + '</div></div>'
+            + '<button type="button" class="icon-btn" data-close-skill-preview="1" aria-label="Close">' + iconSvg('close') + '</button>'
+            + '</div>'
+            + '<div class="bento-kv-section">'
+            + '<div class="bento-section-label"><span>' + esc(isZh ? '\u6A21\u677F\u7B80\u4ECB' : 'Description') + '</span></div>'
+            + '<div class="bento-info-card">' + esc(tpl.description) + '</div>'
+            + '</div>'
+            + (tpl.whenToUse
+              ? '<div class="bento-kv-section"><div class="bento-section-label"><span>' + esc(isZh ? '\u89E6\u53D1\u65F6\u673A (whenToUse)' : 'When to Use') + '</span></div><div class="bento-info-card">' + esc(tpl.whenToUse) + '</div></div>'
+              : '')
+            + '<div class="bento-kv-section">'
+            + '<div class="bento-section-label"><span>' + esc(isZh ? 'SKILL.md \u6B63\u6587\u9884\u89C8' : 'Markdown Body Preview') + '</span></div>'
+            + '<pre class="bento-md-preview">' + esc(tpl.body || '') + '</pre>'
+            + '</div>'
+            + '<div class="modal-actions">'
+            + '<button type="button" class="btn primary sm" data-skill-preview-install="' + esc(tpl.name) + '">' + esc(tpl.installed ? (isZh ? '\u91CD\u65B0\u5B89\u88C5\u5230 ~/.dsh/skills' : 'Reinstall to ~/.dsh/skills') : (isZh ? '\u4E00\u952E\u5B89\u88C5\u5230 ~/.dsh/skills' : 'Install to ~/.dsh/skills')) + '</button>'
+            + '<button type="button" class="btn sm ghost" style="margin-left:auto" data-close-skill-preview="1">' + esc(isZh ? '\u5173\u95ED' : 'Close') + '</button>'
+            + '</div>';
+          backdrop.classList.add('open');
+          backdrop.setAttribute('aria-hidden', 'false');
+          return;
+        }
+
+        const sk = (data.skills || []).find(function (x) {
+          return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope;
+        });
+        if (!sk) {
+          skillPreviewTarget = null;
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const tone = bentoHashTone(sk.name);
+        const mono = skillMonogram(sk.name);
+        const key = sk.scope + ':' + sk.name;
+        const busy = skillBusyNames.has(key);
+        const scopeLabel = sk.scope === 'agents' ? '~/.agents/skills' : '~/.dsh/skills';
+
+        modal.innerHTML = ''
+          + '<div class="modal-head">'
+          + '<div class="bento-skill-ico ' + tone + '" style="width:42px;height:42px;border-radius:11px;font-size:14px">' + esc(mono) + '</div>'
+          + '<div class="modal-ident">'
+          + '<h2 class="modal-title">' + esc(sk.name) + '</h2>'
+          + '<div class="modal-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">'
+          + '<span class="bento-status-pill' + (sk.enabled ? ' ok' : '') + '"><span class="st-dot"></span><span>' + esc(sk.enabled ? (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') : (isZh ? '\u5DF2\u505C\u7528' : 'Disabled')) + '</span></span>'
+          + '<span class="bento-micro-tag mono ' + (sk.scope === 'agents' ? 'teal' : 'indigo') + '">' + esc(scopeLabel) + '</span>'
+          + (sk.userInvocable !== false ? '<span class="bento-micro-tag">' + esc(isZh ? '\u652F\u6301 /\u8C03\u7528' : '/invocable') + '</span>' : '')
+          + (sk.modelInvocable !== false ? '<span class="bento-micro-tag">' + esc(isZh ? '\u6A21\u578B\u81EA\u52A8\u89E6\u53D1' : 'Auto-trigger') + '</span>' : '')
+          + '</div>'
+          + '</div>'
+          + '<button type="button" class="icon-btn" data-close-skill-preview="1" aria-label="Close">' + iconSvg('close') + '</button>'
+          + '</div>'
+          + '<div class="bento-kv-section">'
+          + '<div class="bento-section-label"><span>' + esc(isZh ? '\u6280\u80FD\u7B80\u4ECB (description)' : 'Description') + '</span></div>'
+          + '<div class="bento-info-card">' + esc(sk.description || (isZh ? '\uFF08\u6682\u65E0\u7B80\u4ECB\uFF09' : '(No description)')) + '</div>'
+          + '</div>'
+          + (sk.whenToUse
+            ? '<div class="bento-kv-section"><div class="bento-section-label"><span>' + esc(isZh ? '\u89E6\u53D1\u65F6\u673A (whenToUse)' : 'When to Use') + '</span></div><div class="bento-info-card">' + esc(sk.whenToUse) + '</div></div>'
+            : '')
+          + (sk.filePath
+            ? '<div class="bento-kv-section">'
+              + '<div class="bento-section-label"><span>' + esc(isZh ? '\u6587\u4EF6\u8DEF\u5F84' : 'File Path') + '</span>'
+              + '<button type="button" class="btn sm ghost" data-skill-preview-copy-path="1">' + esc(isZh ? '\u590D\u5236\u8DEF\u5F84' : 'Copy Path') + '</button></div>'
+              + '<div class="modal-path" id="skillPreviewPathVal">' + esc(sk.filePath) + '</div>'
+              + '</div>'
+            : '')
+          + '<div class="bento-kv-section">'
+          + '<div class="bento-section-label"><span>' + esc(isZh ? 'SKILL.md \u6B63\u6587\u5185\u5BB9' : 'Markdown Body') + '</span></div>'
+          + '<pre class="bento-md-preview">' + esc(sk.body || (isZh ? '\uFF08\u7A7A\u6B63\u6587\uFF09' : '(Empty body)')) + '</pre>'
+          + '</div>'
+          + '<div class="modal-actions">'
+          + '<button type="button" class="btn primary sm" data-skill-preview-edit="1">' + esc(isZh ? '\u7ACB\u5373\u7F16\u8F91' : 'Edit Now') + '</button>'
+          + '<button type="button" class="btn sm" data-skill-preview-toggle="1"' + (busy ? ' disabled' : '') + '>' + esc(sk.enabled ? (isZh ? '\u505C\u7528\u6280\u80FD' : 'Disable') : (isZh ? '\u542F\u7528\u6280\u80FD' : 'Enable')) + '</button>'
+          + '<button type="button" class="btn sm ghost" style="margin-left:auto" data-close-skill-preview="1">' + esc(isZh ? '\u5173\u95ED' : 'Close') + '</button>'
+          + '</div>';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
       }
 
       function openSkillEditorModal(existing) {
@@ -13948,6 +17367,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             return;
           }
           dshSkillsData = res.data;
+          selectedSkillKey = ed.scope + ':' + ed.name;
           skillEditorState = null;
           renderSkillEditorModal();
           renderSkillsView();
@@ -13962,6 +17382,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       async function runSkillAction(action, skillName, scope, extra) {
         const key = scope + ':' + skillName;
+        if (action === 'preview') {
+          openSkillBentoPreview({ kind: 'skill', scope: scope, name: skillName });
+          return;
+        }
         if (skillBusyNames.has(key)) return;
         if (action === 'edit') {
           const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
@@ -14018,6 +17442,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           const res = await callTool('dsh_skills_install_template', { template_name: tplName, scope: 'dsh' });
           if (res.data && res.data.ok) {
             dshSkillsData = res.data;
+            selectedSkillKey = 'dsh:' + tplName;
             renderSkillsView();
             toast(isZh ? ('\u5DF2\u4E00\u952E\u5B89\u88C5\u6280\u80FD\u6A21\u677F\uFF1A' + tplName) : ('Installed template: ' + tplName));
             appendLog('\u6280\u80FD\u6A21\u677F: \u5DF2\u5B89\u88C5 ' + tplName);
@@ -14029,7 +17454,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
-      // ---- Free Environment Doctor (All 4 Hosts) ----
+      // ---- Environment Doctor (Free Diagnostics & Mirrors + Paid Zero-Admin Managed Runtime Engine) ----
       async function runDoctorScan() {
         if (doctorLoading) return;
         doctorLoading = true;
@@ -14055,6 +17480,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       async function applyDoctorQuickFix(action) {
         if (doctorFixingAction) return;
+        const isPaidAction = action === 'install_managed_python' || action === 'install_managed_uv' || action === 'install_managed_node' || action === 'install_managed_all';
+        if (isPaidAction && doctorData && !doctorData.licenseActivated) {
+          toast(isZh ? '\u4E00\u952E\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB\u8FD0\u884C\u73AF\u5883\u4E3A\u4ED8\u8D39\u6388\u6743\u4E13\u5C5E\u6743\u76CA\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u6388\u6743' : 'Auto-installing managed runtimes requires an active commercial license');
+          setView('settings');
+          return;
+        }
         doctorFixingAction = action;
         renderDoctorView();
         try {
@@ -14062,6 +17493,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           if (res.data && Array.isArray(res.data.checks)) {
             const prevSw = doctorData && doctorData.softwareReadiness;
             doctorData = Object.assign({}, res.data, prevSw ? { softwareReadiness: prevSw } : {});
+          }
+          if (res.data && res.data.fix && res.data.fix.requiresLicense) {
+            toast(res.data.fix.message);
+            setView('settings');
+            return;
           }
           const msg = (res.data && res.data.fix && res.data.fix.message) || (res.data && res.data.error) || (isZh ? '\u64CD\u4F5C\u5B8C\u6210' : 'Done');
           toast(msg);
@@ -14078,7 +17514,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const container = document.getElementById('doctorContainer');
         if (!container) return;
         if (doctorLoading && !doctorData) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Node / Python / uv / Git / \u7CFB\u7EDF\u4EE3\u7406\u6B8B\u7559 / \u56FD\u5185\u955C\u50CF\u6E90\u4E0E\u5DE5\u7A0B\u8F6F\u4EF6\u73AF\u5883...' : 'Running Environment Doctor...') + '</div>';
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Python / uv / Node / Git / \u4EE3\u7406\u6B8B\u7559 / \u56FD\u5185\u955C\u50CF\u6E90\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6...' : 'Running Environment Doctor...') + '</div>';
           return;
         }
         if (!doctorData || !Array.isArray(doctorData.checks)) {
@@ -14087,10 +17523,58 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
         const sum = doctorData.summary || { okCount: 0, warnCount: 0, errorCount: 0 };
         const sw = doctorData.softwareReadiness;
+        const licensed = Boolean(doctorData.licenseActivated);
+        const missingTargets = Array.isArray(doctorData.missingManagedTargets) ? doctorData.missingManagedTargets : [];
+        const checksById = {};
+        doctorData.checks.forEach(function (c) { checksById[c.id] = c; });
+        const pyOk = checksById.python && checksById.python.status !== 'error';
+        const uvOk = checksById.uv && checksById.uv.status === 'ok';
+        const nodeOk = checksById.node && checksById.node.status === 'ok';
+        const isInstallingManaged = doctorFixingAction === 'install_managed_all'
+          || doctorFixingAction === 'install_managed_python'
+          || doctorFixingAction === 'install_managed_uv'
+          || doctorFixingAction === 'install_managed_node';
+
+        const proHeroHtml = '<div class="doc-pro-hero">'
+          + '<div class="doc-pro-left">'
+          + '<div class="doc-pro-title-row">'
+          + '<h3 class="doc-pro-title">' + esc(isZh ? '\u96F6\u73AF\u5883\u72EC\u7ACB\u8FD0\u884C\u65F6\u5F15\u64CE' : 'Zero-Config Managed Runtime Engine') + '</h3>'
+          + '<span class="doc-pro-tag' + (licensed ? ' ok' : '') + '">' + esc(licensed ? (isZh ? '\u4ED8\u8D39\u5C0A\u4EAB \xB7 \u5DF2\u542F\u7528' : 'Pro Active') : (isZh ? '\u4ED8\u8D39\u7248\u4E13\u5C5E' : 'Pro Feature')) + '</span>'
+          + '</div>'
+          + '<p class="doc-pro-desc">' + esc(isZh
+            ? '\u5BA2\u6237\u7535\u8111\u65E0 Python / uv / Node \u73AF\u5883\u65F6\uFF0C\u514D\u7BA1\u7406\u5458\u6743\u9650\u3001\u514D\u6539\u7CFB\u7EDF PATH\u3001\u76F4\u8FDE\u963F\u91CC\u4E91\u4E0E\u6E05\u534E\u9AD8\u901F\u955C\u50CF\u81EA\u52A8\u843D\u76D8\u5230 ~/.engiaxis-connector/tools/\uFF1B\u5DF2\u6FC0\u6D3B\u7528\u6237\u5728\u300C\u8FDE\u63A5\u300D\u9875\u70B9 + \u4E5F\u4F1A\u5168\u81EA\u52A8\u8865\u9F50\u3002'
+            : 'Auto-installs isolated Python 3.12, uv/uvx, and portable Node 22 under ~/.engiaxis-connector/tools/ with zero admin privileges or global PATH changes.') + '</p>'
+          + '<div class="doc-pro-chips">'
+          + '<span class="doc-rt-chip ' + (pyOk ? 'ok' : 'miss') + '"><span class="rt-dot"></span><span>Python 3.12 \xB7 ' + esc(pyOk ? (isZh ? '\u5C31\u7EEA' : 'Ready') : (isZh ? '\u7F3A\u5931' : 'Missing')) + '</span></span>'
+          + '<span class="doc-rt-chip ' + (uvOk ? 'ok' : 'miss') + '"><span class="rt-dot"></span><span>uv / uvx \xB7 ' + esc(uvOk ? (isZh ? '\u5C31\u7EEA' : 'Ready') : (isZh ? '\u5F85\u8865\u9F50' : 'Optional')) + '</span></span>'
+          + '<span class="doc-rt-chip ' + (nodeOk ? 'ok' : 'miss') + '"><span class="rt-dot"></span><span>Node 22 \xB7 ' + esc(nodeOk ? (isZh ? '\u5C31\u7EEA' : 'Ready') : (isZh ? '\u5F85\u8865\u9F50' : 'Optional')) + '</span></span>'
+          + '</div>'
+          + '</div>'
+          + '<div class="doc-pro-right">'
+          + (missingTargets.length === 0
+            ? '<span class="badge ok">' + esc(isZh ? '\u6838\u5FC3\u73AF\u5883\u5DF2\u5168\u90E8\u5C31\u7EEA \u2713' : 'All Runtimes Ready \u2713') + '</span>'
+            : (licensed
+              ? '<button type="button" class="btn primary sm" data-doc-fix="install_managed_all"' + (doctorFixingAction ? ' disabled' : '') + '>'
+                + esc(doctorFixingAction === 'install_managed_all'
+                  ? (isZh ? '\u6B63\u5728\u81EA\u52A8\u5B89\u88C5\u4E2D\uFF08\u7EA6 15\u201330 \u79D2\uFF09...' : 'Installing runtimes...')
+                  : (isZh ? ('\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883 (' + missingTargets.length + ' \u9879)') : ('Auto-Install Missing (' + missingTargets.length + ')')))
+                + '</button>'
+              : '<button type="button" class="btn sm pro-lock" data-doc-go-activate="1">'
+                + esc(isZh ? '\u6FC0\u6D3B\u6388\u6743 \xB7 \u89E3\u9501\u4E00\u952E\u81EA\u52A8\u88C5\u673A' : 'Activate License to Auto-Install')
+                + '</button>'))
+          + '</div>'
+          + '</div>'
+          + (isInstallingManaged
+            ? '<div class="doc-progress-bar">'
+              + iconSvg('spinner')
+              + '<span>' + esc(isZh ? '\u6B63\u5728\u4ECE\u963F\u91CC\u4E91 / \u6E05\u534E\u9AD8\u901F\u955C\u50CF\u4E0B\u8F7D\u5E76\u89E3\u538B\u72EC\u7ACB\u8FD0\u884C\u73AF\u5883\uFF08\u7EA6 15\u201330 \u79D2\uFF0C\u514D\u7BA1\u7406\u5458\u6743\u9650\uFF09\uFF0C\u8BF7\u7A0D\u5019...' : 'Downloading & extracting isolated runtimes from fast mirrors (15\u201330s)...') + '</span>'
+              + '</div>'
+            : '');
+
         const groups = [
+          { key: 'runtime', title: isZh ? '\u672C\u5730\u8FD0\u884C\u65F6\u4E0E\u72EC\u7ACB\u6258\u7BA1\u5F15\u64CE' : 'Local & Managed Runtimes' },
           { key: 'proxy', title: isZh ? '\u4EE3\u7406\u4E0E\u6B7B\u7AEF\u53E3\u68C0\u6D4B\uFF08\u6392\u67E5\u955C\u50CF\u6E90\u65E0\u6CD5\u8FDE\u63A5\uFF09' : 'Proxy & Stale Port Check' },
           { key: 'network', title: isZh ? '\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u4E0E\u7F51\u7EDC\u8FDE\u901A\u6027' : 'China Mirrors & Network Reachability' },
-          { key: 'runtime', title: isZh ? '\u672C\u5730\u8FD0\u884C\u65F6\u4E0E\u5305\u7BA1\u7406\u5DE5\u5177' : 'Local Runtimes & Package Tools' },
         ];
 
         const swHtml = sw
@@ -14114,6 +17598,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             + '<div style="display:flex;flex-direction:column;gap:8px">'
             + items.map(function (c) {
                 const fixing = doctorFixingAction === c.fixAction;
+                const lockedPaid = Boolean(c.paidOnly && !licensed);
+                const btnCls = lockedPaid ? 'btn sm pro-lock' : 'btn sm primary';
                 return '<div class="doc-row">'
                   + '<div class="doc-row-main">'
                   + '<span class="doc-dot ' + esc(c.status) + '"></span>'
@@ -14123,8 +17609,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                   + '<div class="doc-row-detail">' + esc(isZh ? c.detailZh : c.detailEn) + '</div>'
                   + '</div></div>'
                   + (c.fixAction
-                    ? '<button type="button" class="btn sm primary" data-doc-fix="' + esc(c.fixAction) + '"' + (fixing ? ' disabled' : '') + '>'
-                      + esc(fixing ? (isZh ? '\u914D\u7F6E\u4E2D...' : 'Applying...') : (isZh ? c.fixLabelZh : c.fixLabelEn))
+                    ? '<button type="button" class="' + btnCls + '" data-doc-fix="' + esc(c.fixAction) + '"' + (doctorFixingAction ? ' disabled' : '') + '>'
+                      + esc(fixing
+                        ? (isZh ? (c.paidOnly ? '\u6B63\u5728\u4E0B\u8F7D\u5B89\u88C5...' : '\u914D\u7F6E\u4E2D...') : 'Working...')
+                        : (isZh ? c.fixLabelZh : c.fixLabelEn))
                       + '</button>'
                     : '')
                   + '</div>';
@@ -14137,6 +17625,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           + '<div class="doc-stat-card"><span>' + esc(isZh ? '\u53EF\u4F18\u5316\u63D0\u793A' : 'Warnings') + '</span><span class="doc-stat-num warn">' + sum.warnCount + '</span></div>'
           + '<div class="doc-stat-card"><span>' + esc(isZh ? '\u5F02\u5E38\u9700\u5904\u7406' : 'Issues') + '</span><span class="doc-stat-num err">' + sum.errorCount + '</span></div>'
           + '</div>'
+          + proHeroHtml
           + swHtml
           + groupsHtml;
       }
@@ -14154,6 +17643,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       const doctorContainerEl = document.getElementById('doctorContainer');
       if (doctorContainerEl) {
         doctorContainerEl.addEventListener('click', function (e) {
+          if (e.target.closest('button[data-doc-go-activate]')) {
+            setView('settings');
+            const inp = document.getElementById('settingsLicenseInput');
+            if (inp) setTimeout(function () { inp.focus(); }, 60);
+            return;
+          }
           const btn = e.target.closest('button[data-doc-fix]');
           if (btn) void applyDoctorQuickFix(btn.getAttribute('data-doc-fix'));
         });
@@ -14373,7 +17868,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const mcpSearchEl = document.getElementById('mcpSearchInput');
         if (mcpSearchEl) mcpSearchEl.addEventListener('input', function () {
           renderMcpManager();
-          if (mcpSubtab === 'store') renderMcpStore();
         });
         const mcpSubtabsEl = document.getElementById('mcpSubtabs');
         if (mcpSubtabsEl) {
@@ -14382,38 +17876,25 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             if (btn) setMcpSubtab(btn.getAttribute('data-mcp-subtab'));
           });
         }
-        const storePillsEl = document.getElementById('mcpStoreFilterPills');
-        if (storePillsEl) {
-          storePillsEl.addEventListener('click', function (e) {
-            const btn = e.target.closest('button[data-store-cat]');
-            if (!btn) return;
-            mcpStoreCategory = btn.getAttribute('data-store-cat') || 'all';
-            renderMcpStore();
-          });
-        }
-        const storeContEl = document.getElementById('mcpStoreContainer');
-        if (storeContEl) {
-          storeContEl.addEventListener('click', function (e) {
-            const btn = e.target.closest('button[data-store-install]');
-            if (btn) openMcpStoreInstallModal(btn.getAttribute('data-store-install'));
-          });
-        }
-        const storeModalBd = document.getElementById('mcpStoreInstallBackdrop');
-        if (storeModalBd) {
-          storeModalBd.addEventListener('click', function (e) {
-            if (e.target === storeModalBd || e.target.closest('[data-close-store-modal]')) {
-              mcpStoreModalState = null;
-              renderMcpStoreInstallModal();
-              return;
-            }
-            if (e.target.closest('button[data-store-submit]')) {
-              void submitMcpStoreInstall();
-            }
-          });
-        }
         const migContEl = document.getElementById('mcpMigrateContainer');
         if (migContEl) {
           migContEl.addEventListener('change', function (e) {
+            const allCb = e.target.closest('input[data-migrate-check-all]');
+            if (allCb) {
+              const hosts = (mcpExternalHostsData && Array.isArray(mcpExternalHostsData.hosts)) ? mcpExternalHostsData.hosts : [];
+              hosts.forEach(function (h) {
+                if (!Array.isArray(h.servers) || h.servers.length === 0) return;
+                if (mcpMigrateHostFilter !== 'all' && h.hostId !== mcpMigrateHostFilter) return;
+                if (!mcpMigrateSelected[h.hostId]) mcpMigrateSelected[h.hostId] = new Set();
+                if (allCb.checked) {
+                  h.servers.forEach(function (s) { mcpMigrateSelected[h.hostId].add(s.name); });
+                } else {
+                  mcpMigrateSelected[h.hostId].clear();
+                }
+              });
+              renderMcpMigrate();
+              return;
+            }
             const cb = e.target.closest('input[data-migrate-check]');
             if (!cb) return;
             const hid = cb.getAttribute('data-migrate-host');
@@ -14424,7 +17905,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             renderMcpMigrate();
           });
           migContEl.addEventListener('click', function (e) {
+            const hf = e.target.closest('button[data-migrate-host-filter]');
+            if (hf) {
+              mcpMigrateHostFilter = hf.getAttribute('data-migrate-host-filter') || 'all';
+              renderMcpMigrate();
+              return;
+            }
             if (e.target.closest('button[data-migrate-rescan]')) { void scanExternalHosts(false); return; }
+            if (e.target.closest('button[data-migrate-import-all]')) { void migrateAllSelectedExternalHosts(); return; }
             const imp = e.target.closest('button[data-migrate-import-host]');
             if (imp) { void migrateFromExternalHost(imp.getAttribute('data-migrate-import-host')); return; }
             const outBtn = e.target.closest('button[data-migrate-sync-out]');
@@ -14435,30 +17923,170 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (skRefBtn) skRefBtn.addEventListener('click', function () { void refreshDshSkills(false); });
         const skAddBtn = document.getElementById('btnSkillAdd');
         if (skAddBtn) skAddBtn.addEventListener('click', function () { openSkillEditorModal(null); });
-        const skSubtabsEl = document.getElementById('skillsSubtabs');
-        if (skSubtabsEl) {
-          skSubtabsEl.addEventListener('click', function (e) {
-            const btn = e.target.closest('button[data-skills-subtab]');
-            if (!btn) return;
-            skillsSubtab = btn.getAttribute('data-skills-subtab') === 'templates' ? 'templates' : 'mine';
-            renderSkillsView();
+        const skLayoutSeg = document.getElementById('skillsLayoutSeg');
+        if (skLayoutSeg) {
+          skLayoutSeg.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-skills-layout]');
+            if (btn) setSkillsLayout(btn.getAttribute('data-skills-layout'));
           });
         }
-        const skContEl = document.getElementById('skillsContainer');
-        if (skContEl) {
-          skContEl.addEventListener('click', function (e) {
+        const skSearchSplit = document.getElementById('skillsSearchInputSplit');
+        if (skSearchSplit) skSearchSplit.addEventListener('input', function () {
+          skillsSearchQuery = skSearchSplit.value || '';
+          renderSkillsView();
+        });
+        const skSearchBento = document.getElementById('skillsSearchInputBento');
+        if (skSearchBento) skSearchBento.addEventListener('input', function () {
+          skillsSearchQuery = skSearchBento.value || '';
+          renderSkillsView();
+        });
+        const viewSkillsEl = document.getElementById('viewSkills');
+        if (viewSkillsEl) {
+          viewSkillsEl.addEventListener('click', function (e) {
+            const subBtn = e.target.closest('button[data-skills-subtab]');
+            if (subBtn) {
+              skillsSubtab = subBtn.getAttribute('data-skills-subtab') === 'templates' ? 'templates' : 'mine';
+              renderSkillsView();
+              return;
+            }
+            const fBtn = e.target.closest('button[data-skills-filter]');
+            if (fBtn) {
+              skillsFilter = fBtn.getAttribute('data-skills-filter') || 'all';
+              renderSkillsView();
+              return;
+            }
+            const kpiBtn = e.target.closest('[data-kpi-skill]');
+            if (kpiBtn) {
+              const target = kpiBtn.getAttribute('data-kpi-skill');
+              if (target === 'templates') {
+                skillsSubtab = 'templates';
+              } else if (target === 'enabled') {
+                skillsSubtab = 'mine';
+                skillsFilter = skillsFilter === 'enabled' ? 'all' : 'enabled';
+              }
+              renderSkillsView();
+              return;
+            }
             if (e.target.closest('button[data-skill-empty-add]')) { openSkillEditorModal(null); return; }
             if (e.target.closest('button[data-skill-empty-tpl]')) { skillsSubtab = 'templates'; renderSkillsView(); return; }
+            if (e.target.closest('button[data-skill-clear-filter]')) {
+              skillsFilter = 'all';
+              skillsSearchQuery = '';
+              renderSkillsView();
+              return;
+            }
+            const mdBtn = e.target.closest('button[data-skill-md-mode]');
+            if (mdBtn) {
+              skillMdRawMode = mdBtn.getAttribute('data-skill-md-mode') === 'raw';
+              renderSkillsView();
+              return;
+            }
+            const copyTxtBtn = e.target.closest('button[data-copy-text]');
+            if (copyTxtBtn) {
+              copyTextWithToast(copyTxtBtn.getAttribute('data-copy-text') || '', isZh ? '\u5DF2\u590D\u5236\u8DEF\u5F84' : 'Copied');
+              return;
+            }
+            const copyBodyBtn = e.target.closest('button[data-copy-skill-body]');
+            if (copyBodyBtn) {
+              const targetKey = copyBodyBtn.getAttribute('data-copy-skill-body') || '';
+              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+                ? dshSkillsData.skills.find(function (x) { return (x.scope + ':' + x.name) === targetKey; })
+                : null;
+              if (sk && sk.body) copyTextWithToast(sk.body, isZh ? '\u5DF2\u590D\u5236 SKILL.md \u6B63\u6587' : 'Copied SKILL.md');
+              return;
+            }
             const tplBtn = e.target.closest('button[data-skill-tpl]');
-            if (tplBtn) { void installSkillTemplate(tplBtn.getAttribute('data-skill-tpl')); return; }
+            if (tplBtn) {
+              e.stopPropagation();
+              void installSkillTemplate(tplBtn.getAttribute('data-skill-tpl'));
+              return;
+            }
+            const tplPrev = e.target.closest('[data-skill-tpl-preview]');
+            if (tplPrev) {
+              openSkillBentoPreview({ kind: 'template', name: tplPrev.getAttribute('data-skill-tpl-preview') });
+              return;
+            }
             const act = e.target.closest('button[data-skill-action]');
-            if (!act) return;
-            void runSkillAction(
-              act.getAttribute('data-skill-action'),
-              act.getAttribute('data-skill-name'),
-              act.getAttribute('data-skill-scope'),
-              act.getAttribute('data-skill-next')
-            );
+            if (act) {
+              e.stopPropagation();
+              void runSkillAction(
+                act.getAttribute('data-skill-action'),
+                act.getAttribute('data-skill-name'),
+                act.getAttribute('data-skill-scope'),
+                act.getAttribute('data-skill-next')
+              );
+              return;
+            }
+            const prevBtn = e.target.closest('button[data-skill-preview-btn]');
+            if (prevBtn) {
+              e.stopPropagation();
+              openSkillBentoPreview({
+                kind: 'skill',
+                scope: prevBtn.getAttribute('data-skill-scope'),
+                name: prevBtn.getAttribute('data-skill-name'),
+              });
+              return;
+            }
+            const bentoCard = e.target.closest('[data-skill-preview]');
+            if (bentoCard) {
+              openSkillBentoPreview({
+                kind: 'skill',
+                scope: bentoCard.getAttribute('data-skill-scope'),
+                name: bentoCard.getAttribute('data-skill-name'),
+              });
+              return;
+            }
+            const selRow = e.target.closest('[data-skill-select]');
+            if (selRow) {
+              const nextKey = selRow.getAttribute('data-skill-select');
+              if (nextKey && nextKey !== selectedSkillKey) {
+                selectedSkillKey = nextKey;
+                renderSkillsView();
+              }
+            }
+          });
+          viewSkillsEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+              const selRow = e.target.closest('[data-skill-select]');
+              if (selRow) {
+                e.preventDefault();
+                selectedSkillKey = selRow.getAttribute('data-skill-select');
+                renderSkillsView();
+              }
+            }
+          });
+        }
+        const skBentoPrevBd = document.getElementById('skillBentoPreviewBackdrop');
+        if (skBentoPrevBd) {
+          skBentoPrevBd.addEventListener('click', function (e) {
+            if (e.target === skBentoPrevBd || e.target.closest('[data-close-skill-preview]')) {
+              closeSkillBentoPreview();
+              return;
+            }
+            if (e.target.closest('button[data-skill-preview-copy-path]')) {
+              const pEl = document.getElementById('skillPreviewPathVal');
+              if (pEl && pEl.textContent) copyTextWithToast(pEl.textContent, isZh ? '\u5DF2\u590D\u5236\u6587\u4EF6\u8DEF\u5F84' : 'Copied file path');
+              return;
+            }
+            if (e.target.closest('button[data-skill-preview-edit]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
+              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+                ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
+                : null;
+              closeSkillBentoPreview();
+              if (sk) openSkillEditorModal(sk);
+              return;
+            }
+            if (e.target.closest('button[data-skill-preview-toggle]') && skillPreviewTarget && skillPreviewTarget.kind === 'skill') {
+              const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+                ? dshSkillsData.skills.find(function (x) { return x.name === skillPreviewTarget.name && x.scope === skillPreviewTarget.scope; })
+                : null;
+              if (sk) void runSkillAction('toggle', sk.name, sk.scope, sk.enabled ? '0' : '1');
+              return;
+            }
+            const instBtn = e.target.closest('button[data-skill-preview-install]');
+            if (instBtn) {
+              void installSkillTemplate(instBtn.getAttribute('data-skill-preview-install'));
+            }
           });
         }
         const skModalBd = document.getElementById('skillEditorBackdrop');
@@ -14484,11 +18112,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (mcpExpBtn) {
           mcpExpBtn.addEventListener('click', function () {
             const text = (mcpManagerData && mcpManagerData.exportJson) || JSON.stringify({ mcpServers: {} }, null, 2);
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(text).then(function () { toast(t('mcpMgrExportCopied')); }).catch(function () { toast(t('mcpMgrExportCopied')); });
-            } else {
-              toast(t('mcpMgrExportCopied'));
-            }
+            copyTextWithToast(text, t('mcpMgrExportCopied'));
           });
         }
         const mcpPillsEl = document.getElementById('mcpFilterPills');
@@ -14505,9 +18129,34 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           mcpListEl.addEventListener('click', function (e) {
             if (e.target.closest('button[data-mcp-empty-add]')) { openMcpEditorModal(null); return; }
             if (e.target.closest('button[data-mcp-empty-import]')) { mcpImportOpen = true; renderMcpImportModal(); return; }
+            if (e.target.closest('button[data-mcp-clear-filter]')) {
+              mcpFilter = 'all';
+              const sEl = document.getElementById('mcpSearchInput');
+              if (sEl) sEl.value = '';
+              renderMcpManager();
+              return;
+            }
+            const cp = e.target.closest('button[data-mcp-copy]');
+            if (cp) {
+              e.stopPropagation();
+              copyTextWithToast(cp.getAttribute('data-mcp-copy') || '', isZh ? '\u5DF2\u590D\u5236\u547D\u4EE4 / \u7AEF\u70B9' : 'Copied command / endpoint');
+              return;
+            }
             const act = e.target.closest('button[data-mcp-action]');
-            if (!act) return;
-            void runMcpManagerAction(act.getAttribute('data-mcp-action'), act.getAttribute('data-mcp-name'), act.getAttribute('data-mcp-next'));
+            if (act) {
+              e.stopPropagation();
+              void runMcpManagerAction(act.getAttribute('data-mcp-action'), act.getAttribute('data-mcp-name'), act.getAttribute('data-mcp-next'));
+              return;
+            }
+            const row = e.target.closest('[data-mcp-row]');
+            if (row) {
+              const name = row.getAttribute('data-mcp-row');
+              if (name) {
+                if (mcpExpandedNames.has(name)) mcpExpandedNames.delete(name);
+                else mcpExpandedNames.add(name);
+                renderMcpManager();
+              }
+            }
           });
         }
         const mcpEdBackdrop = document.getElementById('mcpEditorBackdrop');
@@ -14569,14 +18218,13 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       window.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
-          if (mcpStoreModalState) {
-            mcpStoreModalState = null;
-            renderMcpStoreInstallModal();
-            return;
-          }
           if (skillEditorState) {
             skillEditorState = null;
             renderSkillEditorModal();
+            return;
+          }
+          if (skillPreviewTarget) {
+            closeSkillBentoPreview();
             return;
           }
           if (mcpEditorState) {
@@ -14696,7 +18344,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 renderDoctorView();
                 if (IS_DSH_HOST) {
                   renderMcpManager();
-                  if (mcpSubtab === 'store') renderMcpStore();
                   if (mcpSubtab === 'migrate') renderMcpMigrate();
                   renderSkillsView();
                 }
@@ -14855,9 +18502,9 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   });
   server.requestTimeout = 0;
   server.headersTimeout = 0;
-  await new Promise((resolve6, reject) => {
+  await new Promise((resolve7, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve6());
+    server.listen(0, "127.0.0.1", () => resolve7());
   });
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
@@ -14868,7 +18515,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
     origin,
     url,
     token,
-    close: () => new Promise((resolve6, reject) => server.close((err) => err ? reject(err) : resolve6()))
+    close: () => new Promise((resolve7, reject) => server.close((err) => err ? reject(err) : resolve7()))
   };
 }
 function escapeHtmlAttr(value) {
@@ -15488,15 +19135,24 @@ var ConnectorMcpServer = class {
       },
       {
         name: "connector_env_fix",
-        title: "Apply Environment Mirror Fix",
-        description: "Free Environment Doctor helper: apply safe user-level China mirror configuration (npmmirror / Tsinghua PyPI / uv mirror).",
+        title: "Apply Environment Fix or Paid Auto-Provision",
+        description: "Environment Doctor helper: apply free China mirror / DSH conflict fixes, or (with an active commercial license) automatically install isolated Python 3.12, uv/uvx, or portable Node.js 22 LTS under ~/.engiaxis-connector/tools/.",
         inputSchema: {
           type: "object",
           required: ["action"],
           properties: {
             action: {
               type: "string",
-              enum: ["configure_npm_mirror", "configure_pip_mirror", "configure_uv_mirror", "clean_dsh_static_conflicts"]
+              enum: [
+                "configure_npm_mirror",
+                "configure_pip_mirror",
+                "configure_uv_mirror",
+                "clean_dsh_static_conflicts",
+                "install_managed_python",
+                "install_managed_uv",
+                "install_managed_node",
+                "install_managed_all"
+              ]
             }
           },
           additionalProperties: false
@@ -15601,29 +19257,6 @@ var ConnectorMcpServer = class {
             properties: {
               json: { type: "string", description: "Raw JSON string from mcp.json / claude_desktop_config.json / vscode mcp.json." },
               overwrite: { type: "boolean", description: "Whether to overwrite existing server names (default true)." }
-            },
-            additionalProperties: false
-          }
-        },
-        {
-          name: "dsh_mcp_store_catalog",
-          title: "List Curated Free MCP Store Catalog",
-          description: "Free DSH MCP Store: list curated 1-click installable third-party MCP servers with live installation status.",
-          inputSchema: { type: "object", properties: {}, additionalProperties: false },
-          annotations: readOnlyAnnotations
-        },
-        {
-          name: "dsh_mcp_store_install",
-          title: "Install Curated MCP Server from Store",
-          description: "Free DSH MCP Store: install a curated MCP server into DeepSeek Harness live with optional China mirror acceleration.",
-          inputSchema: {
-            type: "object",
-            required: ["store_id"],
-            properties: {
-              store_id: { type: "string" },
-              server_name: { type: "string" },
-              values: { type: "object", additionalProperties: { type: "string" } },
-              use_china_mirror: { type: "boolean" }
             },
             additionalProperties: false
           }
@@ -15997,18 +19630,12 @@ var ConnectorMcpServer = class {
       }
     }
     const connectedCount = servers.filter((s) => s.state === "connected").length;
-    const configuredNames = new Set(Object.keys(configs));
-    const storeCatalog = MCP_STORE_CATALOG.map((item) => ({
-      ...item,
-      installed: configuredNames.has(item.id)
-    }));
     return {
       ok: true,
       writable,
       totalCount: servers.length,
       connectedCount,
       servers,
-      storeCatalog,
       exportJson: JSON.stringify({ mcpServers: exportServers }, null, 2)
     };
   }
@@ -16107,7 +19734,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync14(record.command))
+        if (!allowed.has(record.id) || !existsSync15(record.command))
           continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
@@ -16125,11 +19752,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync14(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync14(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync14(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync15(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync15(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync15(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync14(record.command))
+      if (!allowed.has(record.id) || !existsSync15(record.command))
         continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
@@ -16193,7 +19820,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync14(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync15(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -16393,7 +20020,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync14(record.command)) {
+          if (!record || !existsSync15(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -16411,7 +20038,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync14(record.command)) {
+          if (!record || !existsSync15(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -16429,7 +20056,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync14(record.command)) {
+          if (!record || !existsSync15(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -16448,7 +20075,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync14(record.command)) {
+          if (!record || !existsSync15(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -16491,7 +20118,7 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync14(targetConfigPath)) {
+        if (existsSync15(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
@@ -16864,8 +20491,9 @@ var ConnectorMcpServer = class {
       });
     }
     if (name2 === "connector_env_doctor") {
+      const licenseActivated = Boolean(this.resolveLicenseState().activated);
       const [doctor, adapters] = await Promise.all([
-        runEnvironmentDoctor(),
+        runEnvironmentDoctor({ homeDir: this.config.homeDir, licenseActivated }),
         this.provisioner.listEditionAdapters()
       ]);
       const installedSoftware = adapters.filter((a) => a.appInstalled).map((a) => ({
@@ -16887,53 +20515,14 @@ var ConnectorMcpServer = class {
     }
     if (name2 === "connector_env_fix") {
       const action = typeof rawArgs.action === "string" ? rawArgs.action.trim() : "";
-      const fixResult = applyDoctorFix(action);
-      const doctor = await runEnvironmentDoctor();
+      const licenseActivated = Boolean(this.resolveLicenseState().activated);
+      const fixResult = await applyDoctorFix(action, { homeDir: this.config.homeDir, licenseActivated });
+      const doctor = await runEnvironmentDoctor({ homeDir: this.config.homeDir, licenseActivated });
       return jsonText({
         ok: fixResult.ok,
         fix: fixResult,
         ...doctor
       }, !fixResult.ok);
-    }
-    if (name2 === "dsh_mcp_store_catalog") {
-      if (!this.dshBridge) {
-        return jsonText({ ok: false, error: "Curated MCP Store is available inside DeepSeek Harness." }, true);
-      }
-      return jsonText(this.buildDshMcpManagerPayload());
-    }
-    if (name2 === "dsh_mcp_store_install") {
-      if (!this.dshBridge?.upsertCustomServer) {
-        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
-      }
-      const storeId = typeof rawArgs.store_id === "string" ? rawArgs.store_id.trim() : "";
-      const item = mcpStoreItemById(storeId);
-      if (!item) {
-        return jsonText({ ok: false, error: `Unknown MCP Store item "${storeId}".` }, true);
-      }
-      const serverName = typeof rawArgs.server_name === "string" && rawArgs.server_name.trim() ? rawArgs.server_name.trim() : item.id;
-      if (!DSH_SERVER_NAME_PATTERN.test(serverName)) {
-        return jsonText({ ok: false, error: `Invalid server name "${serverName}".` }, true);
-      }
-      const values = normalizeStringRecord(rawArgs.values);
-      const built = buildStoreServerConfig(item, {
-        values,
-        useChinaMirror: rawArgs.use_china_mirror !== false,
-        enabled: true
-      });
-      if (!built.ok) {
-        return jsonText({ ok: false, error: built.error }, true);
-      }
-      const res = await this.dshBridge.upsertCustomServer(serverName, built.config);
-      if (!res.ok) {
-        return jsonText({ ok: false, error: res.error ?? `Failed to install "${serverName}".` }, true);
-      }
-      await this.waitForDshNamedServerSettle(serverName, 3500);
-      return jsonText({
-        ok: true,
-        installedName: serverName,
-        storeId: item.id,
-        ...this.buildDshMcpManagerPayload()
-      });
     }
     if (name2 === "dsh_mcp_scan_external_hosts") {
       const existingConfigs = this.dshBridge?.listServerConfigs ? this.dshBridge.listServerConfigs() : {};
@@ -17272,8 +20861,8 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 
 // packages/dsh-host/src/skills.ts
-import { existsSync as existsSync15, readFileSync as readFileSync13 } from "node:fs";
-import { join as join14 } from "node:path";
+import { existsSync as existsSync16, readFileSync as readFileSync14 } from "node:fs";
+import { join as join15 } from "node:path";
 var PROVIDER = "engiaxis-connector";
 var BUNDLED_RANK = 100;
 var SKILLS = [
@@ -17347,10 +20936,10 @@ function stripYamlFrontmatter(markdown) {
 }
 function loadSkillMarkdown(pkgRoot, spec) {
   if (pkgRoot) {
-    const candidate = join14(pkgRoot, "skills", spec.dirName, "SKILL.md");
-    if (existsSync15(candidate)) {
+    const candidate = join15(pkgRoot, "skills", spec.dirName, "SKILL.md");
+    if (existsSync16(candidate)) {
       try {
-        const stripped = stripYamlFrontmatter(readFileSync13(candidate, "utf8"));
+        const stripped = stripYamlFrontmatter(readFileSync14(candidate, "utf8"));
         if (stripped) return stripped;
       } catch {
       }
@@ -17426,18 +21015,18 @@ async function readJsonBody2(req) {
 function resolvePackageRoot() {
   try {
     const currentFile = fileURLToPath3(import.meta.url);
-    const candidate = resolve5(dirname14(currentFile), "..");
-    if (existsSync16(join15(candidate, "package.json"))) return candidate;
+    const candidate = resolve6(dirname15(currentFile), "..");
+    if (existsSync17(join16(candidate, "package.json"))) return candidate;
   } catch {
   }
   return void 0;
 }
 function inferEditionFromPackageJson(pkgRoot) {
   if (!pkgRoot) return void 0;
-  const manifestPath = join15(pkgRoot, "package.json");
-  if (!existsSync16(manifestPath)) return void 0;
+  const manifestPath = join16(pkgRoot, "package.json");
+  if (!existsSync17(manifestPath)) return void 0;
   try {
-    const parsed = JSON.parse(readFileSync14(manifestPath, "utf8"));
+    const parsed = JSON.parse(readFileSync15(manifestPath, "utf8"));
     if (typeof parsed.name === "string") {
       const m = /^(?:@engiaxis\/dsh-connector-|engiaxis-connector-)(cad|cae|eda|suite)$/i.exec(parsed.name.trim());
       if (m?.[1]) return parseEditionId(m[1], "suite");
@@ -17447,9 +21036,9 @@ function inferEditionFromPackageJson(pkgRoot) {
   return void 0;
 }
 function readOptionalTextFile(filePath) {
-  if (!filePath || !existsSync16(filePath)) return void 0;
+  if (!filePath || !existsSync17(filePath)) return void 0;
   try {
-    const text = readFileSync14(filePath, "utf8").trim();
+    const text = readFileSync15(filePath, "utf8").trim();
     return text || void 0;
   } catch {
     return void 0;
@@ -17539,8 +21128,8 @@ function createDshBridge(ctx, probeTimeoutMs, customDshHome) {
       out.push(settings.documentPath.trim());
     }
     if (customDshHome) {
-      out.push(join15(customDshHome, "profiles", "desktop", "cordis.patch.yml"));
-      out.push(join15(customDshHome, "profiles", "web", "cordis.patch.yml"));
+      out.push(join16(customDshHome, "profiles", "desktop", "cordis.patch.yml"));
+      out.push(join16(customDshHome, "profiles", "web", "cordis.patch.yml"));
     } else {
       out.push(resolveDshProfilePatchPath("desktop"));
       out.push(resolveDshProfilePatchPath("web"));
@@ -17701,10 +21290,10 @@ function createDshBridge(ctx, probeTimeoutMs, customDshHome) {
 function apply(ctx, rawConfig = {}) {
   const pkgRoot = resolvePackageRoot();
   const edition = parseEditionId(rawConfig.edition ?? inferEditionFromPackageJson(pkgRoot), "suite");
-  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync16(join15(pkgRoot, "bundled-mcp")) ? join15(pkgRoot, "bundled-mcp") : void 0);
-  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join15(pkgRoot, "runtime", "public-key.pem") : void 0);
+  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync17(join16(pkgRoot, "bundled-mcp")) ? join16(pkgRoot, "bundled-mcp") : void 0);
+  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join16(pkgRoot, "runtime", "public-key.pem") : void 0);
   const publicKeyPem = readOptionalTextFile(publicKeyPath);
-  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join15(pkgRoot, "runtime", "activation-url.txt") : void 0);
+  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join16(pkgRoot, "runtime", "activation-url.txt") : void 0);
   const coreConfig = createDefaultConfig({
     edition,
     primaryHost: "dsh",
