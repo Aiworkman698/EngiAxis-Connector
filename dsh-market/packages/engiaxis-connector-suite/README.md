@@ -1,6 +1,6 @@
 # EngiAxis Connector — All-in-One Suite (CAD + CAE + EDA) — DeepSeek Harness Bundle
 
-EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA） · `engiaxis-connector-suite` · `v1.3.0` · SKU `EA-CONN-SUITE`
+EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA） · `engiaxis-connector-suite` · `v1.3.1` · SKU `EA-CONN-SUITE`
 
 ## Install into DeepSeek Harness / 安装方式
 

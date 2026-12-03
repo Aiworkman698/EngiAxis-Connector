@@ -4995,98 +4995,149 @@ function resolveDshProfilePatchPath(profile = "desktop") {
 function yamlQuote(value) {
   return JSON.stringify(value);
 }
-function renderDshMcpClientPatchEntry(server) {
-  const lines = [
-    `    - id: engiaxis-mcp-${server.name}`,
-    `      name: '@deepseek-ai/dsh-mcp-client'`,
-    `      config:`,
-    `        serverName: ${yamlQuote(server.name)}`,
-    `        transport: stdio`,
-    `        command: ${yamlQuote(server.command)}`,
-    `        args:`
-  ];
-  for (const arg of server.args) {
-    lines.push(`          - ${yamlQuote(arg)}`);
-  }
-  if (server.cwd) {
-    lines.push(`        cwd: ${yamlQuote(server.cwd)}`);
-  }
-  const envEntries = Object.entries(server.env ?? {});
-  if (envEntries.length > 0) {
-    lines.push(`        env:`);
-    for (const [k, v] of envEntries) {
-      lines.push(`          ${k}: ${yamlQuote(v)}`);
-    }
-  }
-  return lines.join("\n");
-}
 var BEGIN_MARKER = "# >>> engiaxis-connector managed block >>>";
 var END_MARKER = "# <<< engiaxis-connector managed block <<<";
-function upsertDshCordisPatchYml(existingContent, servers) {
-  const cleaned = removeDshStaticManagedBlock(existingContent).content.replace(/\r\n/g, "\n").trimEnd();
-  const renderedEntries = servers.map(renderDshMcpClientPatchEntry).join("\n\n");
-  const managedBlock = [
-    BEGIN_MARKER,
-    "- insert:",
-    renderedEntries,
-    END_MARKER
-  ].join("\n");
-  return cleaned ? `${cleaned}
-
-${managedBlock}
-` : `${managedBlock}
-`;
-}
-function removeDshStaticManagedBlock(existingContent) {
+function removeConflictingStaticDshMcpClients(existingContent, targetServerNames) {
   const normalized = existingContent.replace(/\r\n/g, "\n");
-  if (!normalized.includes(BEGIN_MARKER) && !normalized.includes("id: engiaxis-mcp-")) {
-    return { content: existingContent, removed: false };
+  const targets = targetServerNames ? new Set(targetServerNames.map((s) => s.trim()).filter(Boolean)) : null;
+  if (!normalized.includes(BEGIN_MARKER) && !normalized.includes("engiaxis-mcp-") && !(targets && targets.size > 0 && normalized.includes("dsh-mcp-client"))) {
+    return { content: existingContent, removed: false, removedNames: [] };
   }
-  const lines = normalized.split("\n");
-  const out = [];
-  let removed = false;
-  let skippingInsert = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  const rawLines = normalized.split("\n");
+  const blocks = [];
+  let current = { isItem: false, lines: [] };
+  for (const line of rawLines) {
     const trimmed = line.trim();
     if (trimmed === BEGIN_MARKER || trimmed === END_MARKER) {
-      removed = true;
-      skippingInsert = false;
       continue;
     }
-    if (skippingInsert) {
-      if (/^-\s+\S/.test(line)) {
-        skippingInsert = false;
-      } else {
-        continue;
+    if (/^-\s+\S/.test(line)) {
+      if (current.lines.length > 0)
+        blocks.push(current);
+      current = { isItem: true, lines: [line] };
+    } else {
+      current.lines.push(line);
+    }
+  }
+  if (current.lines.length > 0)
+    blocks.push(current);
+  let removed = normalized.includes(BEGIN_MARKER) || normalized.includes(END_MARKER);
+  const removedNames = /* @__PURE__ */ new Set();
+  const keptBlocks = [];
+  const extractServerName = (blockText) => {
+    const m = /^\s+serverName:\s*["']?([^"'\r\n#]+?)["']?\s*$/m.exec(blockText);
+    return m?.[1]?.trim();
+  };
+  const isConflictingEntry = (entryText) => {
+    if (/^\s*-\s+id:\s*["']?engiaxis-mcp-/.test(entryText)) {
+      const srv = extractServerName(entryText);
+      if (srv)
+        removedNames.add(srv);
+      return true;
+    }
+    if (targets && targets.size > 0 && /name:\s*["']?@deepseek-ai\/dsh-mcp-client["']?/.test(entryText)) {
+      const srv = extractServerName(entryText);
+      if (srv && targets.has(srv)) {
+        removedNames.add(srv);
+        return true;
       }
     }
-    if (trimmed === "- insert:") {
-      let j = i + 1;
-      let isEngiAxisStaticInsert = false;
-      while (j < lines.length) {
-        const nextLine = lines[j];
-        if (/^-\s+\S/.test(nextLine) || nextLine.trim() === END_MARKER)
-          break;
-        if (/^\s*-\s+id:\s*engiaxis-mcp-/.test(nextLine)) {
-          isEngiAxisStaticInsert = true;
+    return false;
+  };
+  for (const block of blocks) {
+    if (!block.isItem) {
+      const text = block.lines.join("\n").trimEnd();
+      if (text)
+        keptBlocks.push(text);
+      continue;
+    }
+    const firstTrimmed = block.lines[0].trim();
+    if (firstTrimmed === "- insert:") {
+      const bodyLines = block.lines.slice(1);
+      let childIndent = null;
+      for (const l of bodyLines) {
+        const m = /^(\s+)-\s+\S/.exec(l);
+        if (m) {
+          childIndent = m[1].length;
           break;
         }
-        j += 1;
       }
-      if (isEngiAxisStaticInsert) {
-        removed = true;
-        skippingInsert = true;
+      if (childIndent === null) {
+        keptBlocks.push(block.lines.join("\n").trimEnd());
         continue;
       }
+      const childHeaderRx = new RegExp(`^ {${childIndent}}-\\s+\\S`);
+      const children = [];
+      const leadComments = [];
+      for (const l of bodyLines) {
+        if (childHeaderRx.test(l)) {
+          children.push([l]);
+        } else if (children.length > 0) {
+          children[children.length - 1].push(l);
+        } else {
+          leadComments.push(l);
+        }
+      }
+      const keptChildren = [];
+      for (const childLines of children) {
+        const childText = childLines.join("\n");
+        if (isConflictingEntry(childText)) {
+          removed = true;
+        } else {
+          keptChildren.push(childText.trimEnd());
+        }
+      }
+      if (keptChildren.length > 0) {
+        const prefix = leadComments.filter((l) => l.trim().length > 0).join("\n");
+        keptBlocks.push([block.lines[0], ...prefix ? [prefix] : [], ...keptChildren].join("\n").trimEnd());
+      } else {
+        removed = true;
+      }
+      continue;
     }
-    out.push(line);
+    const fullText = block.lines.join("\n");
+    if (isConflictingEntry(fullText)) {
+      removed = true;
+      continue;
+    }
+    keptBlocks.push(fullText.trimEnd());
   }
   if (!removed)
-    return { content: existingContent, removed: false };
-  const cleaned = out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-  return { content: cleaned ? `${cleaned}
-` : "", removed: true };
+    return { content: existingContent, removed: false, removedNames: [] };
+  const cleaned = keptBlocks.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  return {
+    content: cleaned ? `${cleaned}
+` : "",
+    removed: true,
+    removedNames: [...removedNames]
+  };
+}
+function cleanupDshProfileStaticConflicts(patchPaths, targetServerNames) {
+  const cleanedFiles = [];
+  const removedNames = /* @__PURE__ */ new Set();
+  const visited = /* @__PURE__ */ new Set();
+  for (const rawPath of patchPaths) {
+    const patchPath = rawPath.trim();
+    if (!patchPath || visited.has(patchPath) || !existsSync8(patchPath))
+      continue;
+    visited.add(patchPath);
+    try {
+      const existing = readFileSync7(patchPath, "utf8");
+      const res = removeConflictingStaticDshMcpClients(existing, targetServerNames);
+      if (!res.removed)
+        continue;
+      const backupPath = `${patchPath}.bak-engiaxis-cleanup`;
+      if (!existsSync8(backupPath)) {
+        writeFileSync5(backupPath, existing, "utf8");
+      }
+      writeFileSync5(patchPath, res.content, "utf8");
+      cleanedFiles.push(patchPath);
+      for (const n of res.removedNames)
+        removedNames.add(n);
+    } catch {
+    }
+  }
+  return { cleanedFiles, removedNames: [...removedNames] };
 }
 function renderDshMcpManagerServerEntry(server) {
   const lines = [
@@ -5113,20 +5164,41 @@ function renderDshMcpManagerServerEntry(server) {
 }
 function syncDshProfileConfig(servers, profile = "desktop", patchPath = resolveDshProfilePatchPath(profile)) {
   const existing = existsSync8(patchPath) ? readFileSync7(patchPath, "utf8") : "";
-  const hasMcpManager = /^\s*-\s+id:\s*mcp-manager\b/m.test(existing);
+  const stripped = removeConflictingStaticDshMcpClients(existing, servers.map((s) => s.name)).content.trimEnd();
+  const hasMcpManager = /^\s*-\s+id:\s*mcp-manager\b/m.test(stripped);
   let next;
   if (hasMcpManager) {
-    const stripped = removeDshStaticManagedBlock(existing).content;
     const missing = servers.filter((s) => !new RegExp(`^\\s{6}${s.name.replace(/[.*+?^$()|[\]\\]/g, "\\$&")}:\\s*$`, "m").test(stripped));
     if (missing.length > 0 && /^\s{4}servers:\s*$/m.test(stripped)) {
       const additions = missing.map(renderDshMcpManagerServerEntry).join("\n");
-      next = stripped.replace(/(^\s{4}servers:\s*$)/m, `$1
-${additions}`);
+      next = `${stripped.replace(/(^\s{4}servers:\s*$)/m, `$1
+${additions}`)}
+`;
+    } else if (missing.length > 0 && /^\s{4}servers:\s*\{\s*\}\s*$/m.test(stripped)) {
+      const additions = missing.map(renderDshMcpManagerServerEntry).join("\n");
+      next = `${stripped.replace(/^\s{4}servers:\s*\{\s*\}\s*$/m, `    servers:
+${additions}`)}
+`;
     } else {
-      next = stripped;
+      next = stripped ? `${stripped}
+` : "";
     }
+  } else if (servers.length > 0) {
+    const renderedServers = servers.map(renderDshMcpManagerServerEntry).join("\n");
+    const managerBlock = [
+      "- id: mcp-manager",
+      '  name: "@deepseek-ai/dsh-mcp-manager"',
+      "  config:",
+      "    servers:",
+      renderedServers
+    ].join("\n");
+    next = stripped ? `${stripped}
+${managerBlock}
+` : `${managerBlock}
+`;
   } else {
-    next = upsertDshCordisPatchYml(existing, servers);
+    next = stripped ? `${stripped}
+` : "";
   }
   mkdirSync5(dirname9(patchPath), { recursive: true });
   writeFileSync5(patchPath, next, "utf8");
@@ -7272,7 +7344,7 @@ function buildStoreServerConfig(item, options = {}) {
 
 // packages/core/dist/env-doctor.js
 import { spawnSync } from "node:child_process";
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync5, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
 import { createConnection as createConnection3 } from "node:net";
 import { homedir as homedir7 } from "node:os";
 import { dirname as dirname13, join as join12 } from "node:path";
@@ -7371,6 +7443,16 @@ function resolveUvConfigPath() {
   }
   const xdg = process.env.XDG_CONFIG_HOME?.trim() || join12(homedir7(), ".config");
   return join12(xdg, "uv", "uv.toml");
+}
+function listDshProfilePatchFiles() {
+  const profilesDir = join12(resolveDshHomeDir(), "profiles");
+  if (!existsSync12(profilesDir))
+    return [];
+  try {
+    return readdirSync5(profilesDir).map((name2) => join12(profilesDir, name2, "cordis.patch.yml")).filter((p) => existsSync12(p));
+  } catch {
+    return [];
+  }
 }
 async function runEnvironmentDoctor() {
   const checks = [];
@@ -7487,6 +7569,38 @@ async function runEnvironmentDoctor() {
       detailEn: alive ? `Proxy ${activeProxy} is reachable` : `Proxy ${activeProxy} is configured but unreachable! Disable system proxy or restart your proxy app, then restart the host client.`
     });
   }
+  const dshPatches = listDshProfilePatchFiles();
+  if (dshPatches.length > 0) {
+    const conflictingNames = /* @__PURE__ */ new Set();
+    for (const p of dshPatches) {
+      try {
+        const text = readFileSync11(p, "utf8");
+        const check = removeConflictingStaticDshMcpClients(text);
+        if (check.removed) {
+          for (const n of check.removedNames)
+            conflictingNames.add(n);
+          if (check.removedNames.length === 0)
+            conflictingNames.add("legacy-block");
+        }
+      } catch {
+      }
+    }
+    checks.push({
+      id: "dsh-static-conflicts",
+      group: "proxy",
+      titleZh: "DeepSeek Harness MCP \u914D\u7F6E\u51B2\u7A81\u68C0\u6D4B",
+      titleEn: "DSH MCP Config Collision Check",
+      status: conflictingNames.size > 0 ? "error" : "ok",
+      value: conflictingNames.size > 0 ? `\u53D1\u73B0\u51B2\u7A81\u9759\u6001\u6761\u76EE (${[...conflictingNames].join(", ")})` : "\u65E0\u51B2\u7A81\uFF08\u7EAF mcp-manager \u6258\u7BA1\uFF09",
+      detailZh: conflictingNames.size > 0 ? "\u68C0\u6D4B\u5230\u65E7\u7248\u9759\u6001 dsh-mcp-client \u914D\u7F6E\u5757\uFF0C\u4F1A\u89E6\u53D1 serverName is already in use \u62A5\u9519\uFF1B\u70B9\u51FB\u53F3\u4FA7\u4E00\u952E\u6E05\u7406\u540E\u91CD\u542F DeepSeek Harness \u5373\u53EF\u6062\u590D\u3002" : "\u6240\u6709 DSH Profile \u5747\u672A\u53D1\u73B0\u51B2\u7A81\u7684\u65E7\u7248\u9759\u6001 dsh-mcp-client \u6761\u76EE",
+      detailEn: conflictingNames.size > 0 ? "Legacy static dsh-mcp-client block detected; click to clean and restart DeepSeek Harness." : "No colliding legacy static dsh-mcp-client entries found",
+      ...conflictingNames.size > 0 ? {
+        fixAction: "clean_dsh_static_conflicts",
+        fixLabelZh: "\u4E00\u952E\u6E05\u7406 DSH \u51B2\u7A81\u914D\u7F6E",
+        fixLabelEn: "Clean DSH Conflicts"
+      } : {}
+    });
+  }
   const [npmmirrorProbe, pypiProbe, npmjsProbe, githubProbe] = await Promise.all([
     probeHttpUrl("https://registry.npmmirror.com/engiaxis-connector-suite/latest"),
     probeHttpUrl("https://pypi.tuna.tsinghua.edu.cn/simple/"),
@@ -7570,11 +7684,18 @@ default = true
       return { ok: false, message: `\u5199\u5165 uv.toml \u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}` };
     }
   }
+  if (action === "clean_dsh_static_conflicts") {
+    const res = cleanupDshProfileStaticConflicts(listDshProfilePatchFiles());
+    return res.cleanedFiles.length > 0 ? {
+      ok: true,
+      message: `\u5DF2\u6E05\u7406 ${res.cleanedFiles.length} \u4E2A DSH \u914D\u7F6E\u6587\u4EF6\u4E2D\u7684\u51B2\u7A81\u6761\u76EE\uFF08${res.removedNames.join(", ") || "legacy block"}\uFF09\uFF0C\u8BF7\u91CD\u542F\u4E00\u6B21 DeepSeek Harness \u751F\u6548\uFF01`
+    } : { ok: true, message: "\u672A\u53D1\u73B0\u51B2\u7A81\u7684\u65E7\u7248\u9759\u6001 DSH MCP \u6761\u76EE\uFF0C\u914D\u7F6E\u5DF2\u5E72\u51C0\u3002" };
+  }
   return { ok: false, message: `\u672A\u77E5\u4FEE\u590D\u64CD\u4F5C\uFF1A${action}` };
 }
 
 // packages/core/dist/dsh-skills.js
-import { existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync5, readFileSync as readFileSync12, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "node:fs";
+import { existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync6, readFileSync as readFileSync12, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "node:fs";
 import { homedir as homedir8 } from "node:os";
 import { join as join13, resolve as resolve4 } from "node:path";
 var DSH_SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -7728,11 +7849,33 @@ function parseSkillMarkdown(raw, fallbackName) {
   const fmText = match[1] ?? "";
   const body = (match[2] ?? "").trim();
   const fields = {};
-  for (const line of fmText.split("\n")) {
-    const m = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
+  const fmLines = fmText.split("\n");
+  for (let i = 0; i < fmLines.length; i += 1) {
+    const rawLine = fmLines[i] ?? "";
+    if (!rawLine.trim() || /^\s+#/.test(rawLine))
+      continue;
+    const m = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(rawLine);
     if (!m)
       continue;
-    fields[m[1]] = unquoteYamlScalar(m[2] ?? "");
+    const key = m[1];
+    const rest = (m[2] ?? "").trim();
+    if (/^[|>][+-]?$/.test(rest)) {
+      const folded = rest.startsWith(">");
+      const blockLines = [];
+      while (i + 1 < fmLines.length) {
+        const nextLine = fmLines[i + 1] ?? "";
+        if (/^[ \t]+/.test(nextLine) || nextLine.trim() === "") {
+          blockLines.push(nextLine.trim());
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      const joined = folded ? blockLines.filter(Boolean).join(" ") : blockLines.join("\n").trim();
+      fields[key] = joined.trim();
+    } else {
+      fields[key] = unquoteYamlScalar(rest);
+    }
   }
   const name2 = fields.name || fallbackName;
   const description = fields.description || "";
@@ -7775,7 +7918,7 @@ function listUserSkills(options = {}) {
       continue;
     let entries;
     try {
-      entries = readdirSync5(root);
+      entries = readdirSync6(root);
     } catch {
       continue;
     }
@@ -7968,7 +8111,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.3.0";
+var CONNECTOR_VERSION = "1.3.1";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -8475,7 +8618,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
 
     /* Crisp pill toggle matching EngiAxis sidebar */
-    .toggle {
+    .toggle, .switch {
       position: relative;
       width: 32px;
       height: 18px;
@@ -8487,7 +8630,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       flex-shrink: 0;
       transition: background 0.16s ease;
     }
-    .toggle::after {
+    .toggle::after, .switch::after {
       content: "";
       position: absolute;
       top: 2px;
@@ -8498,14 +8641,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       background: var(--ea-toggle-off-thumb);
       transition: transform 0.16s ease, background 0.16s ease;
     }
-    .toggle.on {
+    .toggle.on, .switch.on {
       background: var(--ea-toggle-on);
     }
-    .toggle.on::after {
+    .toggle.on::after, .switch.on::after {
       transform: translateX(14px);
       background: var(--ea-toggle-on-thumb);
     }
-    .toggle:disabled { opacity: 0.42; cursor: not-allowed; }
+    .toggle:disabled, .switch:disabled { opacity: 0.42; cursor: not-allowed; }
     .sb-item.is-planned .sb-item-ico { filter: grayscale(1); opacity: 0.45; }
     .sb-item.is-planned .sb-item-name { color: var(--ea-muted); opacity: 0.62; }
     .sb-item.is-planned .sb-gear { opacity: 0.45; }
@@ -8915,6 +9058,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .btn.danger:hover { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.48); color: #dc2626; }
     html[data-theme="dark"] .btn.danger { color: #f87171; border-color: rgba(248, 113, 113, 0.3); }
     html[data-theme="dark"] .btn.danger:hover { background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.5); color: #fca5a5; }
+
+    /* Global visibility helper */
+    .hidden { display: none !important; }
 
     /* Settings & License View */
     .view.hidden { display: none; }
@@ -15285,7 +15431,7 @@ var ConnectorMcpServer = class {
           properties: {
             action: {
               type: "string",
-              enum: ["configure_npm_mirror", "configure_pip_mirror", "configure_uv_mirror"]
+              enum: ["configure_npm_mirror", "configure_pip_mirror", "configure_uv_mirror", "clean_dsh_static_conflicts"]
             }
           },
           additionalProperties: false
@@ -15655,6 +15801,34 @@ var ConnectorMcpServer = class {
       machineFingerprint: computeMachineFingerprint()
     };
   }
+  async recoverDshServerNameCollision(serverName, row) {
+    const rawErr = row?.status.lastError ?? row?.status.result?.cleanupError;
+    if (!rawErr || !/already in use by another mcp-client instance/i.test(rawErr)) {
+      return { row, ...rawErr ? { formattedError: rawErr } : {} };
+    }
+    const cleaned = this.dshBridge?.cleanupStaticConflicts?.([serverName]);
+    const autoCleaned = Boolean(cleaned && cleaned.cleanedFiles.length > 0);
+    if (autoCleaned && this.dshBridge?.restartAnyServer) {
+      await new Promise((r) => setTimeout(r, 900));
+      await this.dshBridge.restartAnyServer(serverName).catch(() => ({ ok: false }));
+      const retried = await this.waitForDshNamedServerSettle(serverName, 3e3);
+      if (retried && retried.status.state === "connected") {
+        return { row: retried };
+      }
+      const retriedErr = retried?.status.lastError ?? rawErr;
+      if (/already in use by another mcp-client instance/i.test(retriedErr)) {
+        return {
+          row: retried ?? row,
+          formattedError: `\u68C0\u6D4B\u5230\u65E7\u7248\u9759\u6001\u914D\u7F6E\u51B2\u7A81\uFF08serverName "${serverName}" \u91CD\u590D\uFF09\uFF0C\u5DF2\u81EA\u52A8\u6E05\u7406 cordis.patch.yml \u51B2\u7A81\u6761\u76EE\uFF1B\u8BF7\u5B8C\u5168\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u6B63\u5E38\u8FDE\u63A5\u3002`
+        };
+      }
+      return { row: retried ?? row, ...retriedErr ? { formattedError: retriedErr } : {} };
+    }
+    return {
+      row,
+      formattedError: `\u68C0\u6D4B\u5230\u91CD\u590D\u7684\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${serverName}" \u5DF2\u88AB\u65E7\u9759\u6001 mcp-client \u5360\u7528\uFF09\u3002${autoCleaned ? "\u5DF2\u81EA\u52A8\u6E05\u7406\u914D\u7F6E\u6587\u4EF6\uFF0C" : "\u8BF7\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u70B9\u51FB\u300C\u4E00\u952E\u6E05\u7406 DSH \u51B2\u7A81\u914D\u7F6E\u300D\u6216\u5220\u9664 cordis.patch.yml \u4E2D\u91CD\u590D\u7684 dsh-mcp-client \u6761\u76EE\u540E\uFF0C"}\u5B8C\u5168\u91CD\u542F\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u6B63\u5E38\u8FDE\u63A5\u3002`
+    };
+  }
   async waitForDshServerSettle(id, timeoutMs = 4500) {
     if (!this.dshBridge)
       return void 0;
@@ -15809,6 +15983,8 @@ var ConnectorMcpServer = class {
       const hostConfigured = Boolean(row?.configured);
       const hostEnabled = Boolean(row?.configured && row.status.state !== "disabled");
       const connected = Boolean(row?.configured && row.status.state === "connected" || !row?.configured && row?.status.state === "connected");
+      const rawMcpError = row?.status.lastError ?? row?.status.result?.cleanupError;
+      const mcpError = rawMcpError && /already in use by another mcp-client instance/i.test(rawMcpError) ? `\u68C0\u6D4B\u5230\u65E7\u7248\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${row?.name ?? adapter.id}" \u5DF2\u88AB\u91CD\u590D\u5360\u7528\uFF09\u3002\u63D2\u4EF6\u5DF2\u5C1D\u8BD5\u81EA\u52A8\u6E05\u7406 cordis.patch.yml\uFF1B\u8BF7\u5B8C\u5168\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u5DF2\u8FDE\u63A5\uFF08\u4E5F\u53EF\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u4E2D\u4E00\u952E\u68C0\u67E5\u6E05\u7406\uFF09\u3002` : rawMcpError;
       return {
         ...adapter,
         hostConfigured,
@@ -15816,7 +15992,7 @@ var ConnectorMcpServer = class {
         connected,
         mcpStatus: row?.status.state ?? "unregistered",
         ...row ? { hostServerName: row.name, hostTransport: "stdio" } : {},
-        ...row?.status.lastError ? { mcpError: row.status.lastError } : {},
+        ...mcpError ? { mcpError } : {},
         toolCount
       };
     }) : rawAdapters;
@@ -16098,12 +16274,15 @@ var ConnectorMcpServer = class {
       let hostSync;
       if (this.isDshPrimary() && this.dshBridge && (syncHost === "dsh" || syncHost === "detected" || syncHost === "all")) {
         const dshRes = await this.dshBridge.upsertServer(outcome.record);
-        const settledRow = dshRes.ok ? await this.waitForDshServerSettle(outcome.record.id) : void 0;
+        const initialRow = dshRes.ok ? await this.waitForDshServerSettle(outcome.record.id) : void 0;
+        const recovered = dshRes.ok ? await this.recoverDshServerNameCollision(outcome.record.id, initialRow) : { row: void 0, formattedError: dshRes.error };
+        const settledRow = recovered.row;
         hostSync = {
           synced: dshRes.ok,
           count: dshRes.ok ? 1 : 0,
           targets: { dsh: dshRes },
-          ...settledRow ? { dshState: settledRow.status.state, ...settledRow.status.lastError ? { dshError: settledRow.status.lastError } : {} } : {}
+          ...settledRow ? { dshState: settledRow.status.state } : {},
+          ...recovered.formattedError ? { dshError: recovered.formattedError } : {}
         };
       } else if (syncHost === "workbuddy" && this.config.workbuddyConfigPath) {
         const wbRes = syncWorkBuddyDesktopConfig([{
@@ -16144,6 +16323,9 @@ var ConnectorMcpServer = class {
           if (!toggled.ok) {
             return jsonText({ ok: false, error: toggled.error ?? `Failed to toggle "${id}" in DeepSeek Harness.` }, true);
           }
+          if (enabled && (existingRow.status.state === "failed" || existingRow.status.state === "error")) {
+            await this.dshBridge.restartAnyServer?.(id);
+          }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
           if (!record || !existsSync14(record.command)) {
@@ -16155,7 +16337,8 @@ var ConnectorMcpServer = class {
           }
         }
         if (enabled) {
-          await this.waitForDshServerSettle(id);
+          const settled = await this.waitForDshServerSettle(id);
+          await this.recoverDshServerNameCollision(id, settled);
         }
       } else if (this.isWorkBuddyPrimary()) {
         const wbPath = this.resolveTargetWorkBuddyConfigPath();
@@ -17283,7 +17466,31 @@ function normalizeServerConfigFromSettings(raw) {
     ...toolCallTimeoutMs !== void 0 ? { toolCallTimeoutMs } : {}
   };
 }
-function createDshBridge(ctx, probeTimeoutMs) {
+function createDshBridge(ctx, probeTimeoutMs, customDshHome) {
+  const resolveCandidatePatchPaths = () => {
+    const out = [];
+    const settings = ctx.get("settings");
+    if (settings && typeof settings.documentPath === "string" && settings.documentPath.trim()) {
+      out.push(settings.documentPath.trim());
+    }
+    if (customDshHome) {
+      out.push(join15(customDshHome, "profiles", "desktop", "cordis.patch.yml"));
+      out.push(join15(customDshHome, "profiles", "web", "cordis.patch.yml"));
+    } else {
+      out.push(resolveDshProfilePatchPath("desktop"));
+      out.push(resolveDshProfilePatchPath("web"));
+    }
+    return [...new Set(out)];
+  };
+  const cleanupStaticConflicts = (serverNames) => {
+    const res = cleanupDshProfileStaticConflicts(resolveCandidatePatchPaths(), serverNames);
+    if (res.cleanedFiles.length > 0) {
+      ctx.logger?.info(
+        `engiaxis-connector cleaned conflicting static dsh-mcp-client entries (${res.removedNames.join(", ") || "legacy block"}) from ${res.cleanedFiles.join(", ")}`
+      );
+    }
+    return res;
+  };
   const mutateMcpManager = async (ops) => {
     const settings = ctx.get("settings");
     if (!settings || !settings.writable) {
@@ -17344,24 +17551,32 @@ function createDshBridge(ctx, probeTimeoutMs) {
       }
       return out;
     },
-    upsertServer: async (record) => mutateMcpManager([{
-      op: "set",
-      path: ["servers", record.id],
-      value: {
-        transport: "stdio",
-        command: record.command,
-        args: [...record.args],
-        cwd: record.cwd,
-        env: { ...record.env },
-        enabled: true
-      }
-    }]),
-    upsertCustomServer: async (serverName, config) => mutateMcpManager([{
-      op: "set",
-      path: ["servers", serverName],
-      value: toDshMcpManagerEntry(config)
-    }]),
+    upsertServer: async (record) => {
+      cleanupStaticConflicts([record.id]);
+      return mutateMcpManager([{
+        op: "set",
+        path: ["servers", record.id],
+        value: {
+          transport: "stdio",
+          command: record.command,
+          args: [...record.args],
+          cwd: record.cwd,
+          env: { ...record.env },
+          enabled: true
+        }
+      }]);
+    },
+    upsertCustomServer: async (serverName, config) => {
+      cleanupStaticConflicts([serverName]);
+      return mutateMcpManager([{
+        op: "set",
+        path: ["servers", serverName],
+        value: toDshMcpManagerEntry(config)
+      }]);
+    },
     upsertCustomServersBatch: async (entries) => {
+      const names = Object.keys(entries);
+      if (names.length > 0) cleanupStaticConflicts(names);
       const ops = Object.entries(entries).map(([serverName, config]) => ({
         op: "set",
         path: ["servers", serverName],
@@ -17370,16 +17585,23 @@ function createDshBridge(ctx, probeTimeoutMs) {
       if (ops.length === 0) return { ok: true };
       return mutateMcpManager(ops);
     },
-    toggleServer: async (id, enabled) => mutateMcpManager([{
-      op: "set",
-      path: ["servers", id, "enabled"],
-      value: enabled
-    }]),
-    toggleAnyServer: async (serverName, enabled) => mutateMcpManager([{
-      op: "set",
-      path: ["servers", serverName, "enabled"],
-      value: enabled
-    }]),
+    toggleServer: async (id, enabled) => {
+      if (enabled) cleanupStaticConflicts([id]);
+      return mutateMcpManager([{
+        op: "set",
+        path: ["servers", id, "enabled"],
+        value: enabled
+      }]);
+    },
+    toggleAnyServer: async (serverName, enabled) => {
+      if (enabled) cleanupStaticConflicts([serverName]);
+      return mutateMcpManager([{
+        op: "set",
+        path: ["servers", serverName, "enabled"],
+        value: enabled
+      }]);
+    },
+    cleanupStaticConflicts,
     removeServer: async (id) => {
       const manager = ctx.get("mcpManager") ?? ctx.mcpManager;
       const existing = manager?.list().find((row) => row.name === id && row.configured);
@@ -17431,7 +17653,8 @@ function apply(ctx, rawConfig = {}) {
     codexConfigPath: null,
     antigravityConfigPath: null
   });
-  const dshBridge = createDshBridge(ctx, coreConfig.probeTimeoutMs);
+  const dshBridge = createDshBridge(ctx, coreConfig.probeTimeoutMs, rawConfig.dshHome);
+  dshBridge.cleanupStaticConflicts?.();
   const mcpServer = new ConnectorMcpServer(coreConfig, {
     dshBridge,
     ...rawConfig.dshHome ? { dshHome: rawConfig.dshHome } : {},
