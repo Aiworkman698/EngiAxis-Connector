@@ -1,6 +1,6 @@
 // packages/dsh-host/src/index.ts
-import { existsSync as existsSync19, readFileSync as readFileSync16 } from "node:fs";
-import { dirname as dirname19, join as join19, resolve as resolve8 } from "node:path";
+import { existsSync as existsSync20, readFileSync as readFileSync17 } from "node:fs";
+import { dirname as dirname20, join as join20, resolve as resolve8 } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // packages/core/dist/editions.js
@@ -10012,8 +10012,8 @@ async function applyPluginUpdate(options) {
 }
 
 // packages/mcp-server/dist/mcp-server.js
-import { existsSync as existsSync17 } from "node:fs";
-import { dirname as dirname17, join as join17 } from "node:path";
+import { existsSync as existsSync18 } from "node:fs";
+import { dirname as dirname18, join as join18 } from "node:path";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/dist/case-covers.js
@@ -10084,7 +10084,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.5.2";
+var CONNECTOR_VERSION = "1.5.3";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -14344,7 +14344,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <p class="page-subtitle" id="pageSubtitle">\u8FDE\u63A5\u5DE5\u7A0B\u8F6F\u4EF6\uFF0C\u4E0E Agent \u534F\u540C\u5DE5\u4F5C</p>
             </div>
             <div class="header-controls">
-              <button type="button" class="btn sm hidden" id="btnWorkBuddyDock" title="\u590D\u5236\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
+              <button type="button" class="btn sm hidden js-wb-dock" id="btnWorkBuddyDock" title="\u590D\u5236\u56FA\u5B9A\u505C\u9760\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
               <div class="search-box">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="searchInput" class="search-input" type="search" placeholder="\u641C\u7D22\u8FDE\u63A5" />
@@ -14551,7 +14551,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
               <p class="page-subtitle" id="casesPageSubtitle">\u7CBE\u9009\u771F\u5B9E\u5DE5\u7A0B\u6848\u4F8B\u4E0E\u590D\u73B0\u63D0\u793A\u8BCD\uFF0C\u6388\u6743\u540E\u4E00\u952E\u590D\u5236\u6216\u53D1\u9001\u5230\u5F53\u524D\u5BF9\u8BDD\u81EA\u52A8\u6267\u884C</p>
             </div>
             <div class="header-controls">
-              <button type="button" class="btn sm hidden" id="btnWorkBuddyDock" title="\u590D\u5236\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
+              <button type="button" class="btn sm hidden js-wb-dock" id="btnWorkBuddyDockCases" title="\u590D\u5236\u56FA\u5B9A\u505C\u9760\u5730\u5740\u4EE5\u505C\u9760\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875">\u2197 \u53F3\u4FA7\u505C\u9760</button>
               <div class="search-box">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input id="caseSearchInput" class="search-input" type="search" placeholder="\u641C\u7D22\u6848\u4F8B\u3001\u8F6F\u4EF6\u6216\u5173\u952E\u8BCD" autocomplete="off" />
@@ -15299,13 +15299,19 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         document.querySelectorAll('.sk-tab-tpl-lbl').forEach(function (el) { el.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Templates'; });
         document.querySelectorAll('.sk-tab-comm-lbl').forEach(function (el) { el.textContent = isZh ? '\u6388\u6743\u4E13\u5C5E' : 'Licensed'; });
 
-        const wbDockBtn = document.getElementById('btnWorkBuddyDock');
-        if (wbDockBtn) {
-          const showDockBtn = PRIMARY_HOST === 'workbuddy' && window.self !== window.top;
-          wbDockBtn.classList.toggle('hidden', !showDockBtn);
-          wbDockBtn.textContent = isZh ? '\u2197 \u53F3\u4FA7\u505C\u9760' : '\u2197 Dock Tab';
-          wbDockBtn.title = isZh ? '\u590D\u5236\u505C\u9760\u5730\u5740\uFF0C\u5728 WorkBuddy \u53F3\u4FA7\u70B9\u300C+ \u2192 \u6253\u5F00\u6D4F\u89C8\u5668\u300D\u5E38\u9A7B\u505C\u9760' : 'Copy local URL to dock in WorkBuddy right-hand browser tab';
-        }
+        const wbDockBtns = document.querySelectorAll('.js-wb-dock');
+        wbDockBtns.forEach(function (wbDockBtn) {
+          const isWb = PRIMARY_HOST === 'workbuddy';
+          const inFrame = window.self !== window.top;
+          wbDockBtn.classList.toggle('hidden', !isWb);
+          if (inFrame) {
+            wbDockBtn.textContent = isZh ? '\u2197 \u53F3\u4FA7\u505C\u9760' : '\u2197 Dock Tab';
+            wbDockBtn.title = isZh ? '\u590D\u5236\u672C\u673A\u56FA\u5B9A\u505C\u9760\u5730\u5740\uFF0C\u7C98\u8D34\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\uFF0C\u91CD\u542F\u540E\u53EF\u76F4\u63A5\u5237\u65B0\u590D\u7528' : 'Copy fixed local URL to dock in WorkBuddy right-hand browser tab (persists across restarts)';
+          } else {
+            wbDockBtn.textContent = isZh ? '\u590D\u5236\u56FA\u5B9A\u5730\u5740' : 'Copy Fixed URL';
+            wbDockBtn.title = isZh ? '\u672C\u5730\u5740\u4E3A\u672C\u673A\u6C38\u4E45\u56FA\u5B9A\u94FE\u63A5\uFF0C\u91CD\u542F\u7535\u8111\u6216\u91CD\u542F WorkBuddy \u540E\u53EF\u76F4\u63A5\u5237\u65B0\u6B64\u6807\u7B7E\u9875' : 'This local URL persists across restarts; refresh this tab anytime';
+          }
+        });
 
         const updTitle = document.getElementById('secUpdateTitle');
         const updDesc = document.getElementById('secUpdateDesc');
@@ -19522,15 +19528,21 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       if (btnCheckUpdEl) btnCheckUpdEl.addEventListener('click', function () { void checkForPluginUpdate(true, false); });
       const btnApplyUpdEl = document.getElementById('btnApplyUpdate');
       if (btnApplyUpdEl) btnApplyUpdEl.addEventListener('click', function () { void applyOnlinePluginUpdate(); });
-      const btnWbDockEl = document.getElementById('btnWorkBuddyDock');
-      if (btnWbDockEl) {
+      document.querySelectorAll('.js-wb-dock').forEach(function (btnWbDockEl) {
         btnWbDockEl.addEventListener('click', function () {
+          const inFrame = window.self !== window.top;
           copyTextWithToast(
             window.location.href,
-            isZh ? '\u5DF2\u590D\u5236\u505C\u9760\u5730\u5740\uFF01\u5728 WorkBuddy \u53F3\u4FA7\u70B9\u300C+ \u2192 \u6253\u5F00\u6D4F\u89C8\u5668\u300D\u7C98\u8D34\u5373\u53EF\u5E38\u9A7B\u505C\u9760' : 'Copied URL! Open a right-hand Browser tab in WorkBuddy and paste it',
+            isZh
+              ? (inFrame
+                ? '\u5DF2\u590D\u5236\u6C38\u4E45\u56FA\u5B9A\u505C\u9760\u5730\u5740\uFF01\u7C98\u8D34\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u5373\u53EF\u5E38\u9A7B\uFF0C\u91CD\u542F\u540E\u5730\u5740\u4E0D\u53D8'
+                : '\u5DF2\u590D\u5236\u6C38\u4E45\u56FA\u5B9A\u5730\u5740\uFF01\u91CD\u542F\u7535\u8111\u6216\u91CD\u542F WorkBuddy \u540E\u76F4\u63A5\u5237\u65B0\u8BE5\u5730\u5740\u5373\u53EF\u590D\u7528')
+              : (inFrame
+                ? 'Copied fixed URL! Paste into a WorkBuddy right-hand Browser tab (persists across restarts)'
+                : 'Copied fixed URL! Refresh this URL anytime after restarting WorkBuddy or your computer'),
           );
         });
-      }
+      });
 
       // Cross-Host 3-Tier Skills Event Bindings (enabled on ALL 4 AI Agent clients)
       const skRefBtn = document.getElementById('btnSkillsRefresh');
@@ -20116,9 +20128,90 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
 // packages/mcp-server/dist/workbuddy-ui.js
 import { randomBytes as randomBytes2, timingSafeEqual } from "node:crypto";
+import { existsSync as existsSync17, mkdirSync as mkdirSync14, readFileSync as readFileSync15, writeFileSync as writeFileSync13 } from "node:fs";
 import { createServer } from "node:http";
+import { dirname as dirname17, join as join17 } from "node:path";
 var MAX_BODY_BYTES = 128 * 1024;
 var DEFAULT_WORKBUDDY_UI_PORT = 48765;
+var WORKBUDDY_UI_TOKEN_FILENAME = "workbuddy-ui-token";
+var VALID_TOKEN_PATTERN = /^[A-Za-z0-9_-]{24,128}$/;
+function isValidToken(value) {
+  return VALID_TOKEN_PATTERN.test(value);
+}
+function resolveOrCreateWorkBuddyUiToken(options = {}) {
+  const explicit = options.token?.trim();
+  if (explicit && isValidToken(explicit)) {
+    return { token: explicit, persistent: false };
+  }
+  const fromEnv = process.env.ENGIAXIS_WORKBUDDY_UI_TOKEN?.trim();
+  if (fromEnv && isValidToken(fromEnv)) {
+    return { token: fromEnv, persistent: true };
+  }
+  const tokenFilePath = options.tokenFilePath ?? join17(options.homeDir ?? defaultConnectorHomeDir(), WORKBUDDY_UI_TOKEN_FILENAME);
+  const readExisting = () => {
+    if (!existsSync17(tokenFilePath))
+      return null;
+    try {
+      const content = readFileSync15(tokenFilePath, "utf8").trim();
+      return isValidToken(content) ? content : null;
+    } catch {
+      return null;
+    }
+  };
+  const existing = readExisting();
+  if (existing) {
+    return { token: existing, persistent: true, tokenFilePath };
+  }
+  const generated = randomBytes2(24).toString("hex");
+  try {
+    mkdirSync14(dirname17(tokenFilePath), { recursive: true, mode: 448 });
+    if (!existsSync17(tokenFilePath)) {
+      try {
+        writeFileSync13(tokenFilePath, `${generated}
+`, { encoding: "utf8", mode: 384, flag: "wx" });
+        return { token: generated, persistent: true, tokenFilePath };
+      } catch (err) {
+        if (err.code === "EEXIST") {
+          const raced = readExisting();
+          if (raced)
+            return { token: raced, persistent: true, tokenFilePath };
+        }
+        throw err;
+      }
+    }
+    writeFileSync13(tokenFilePath, `${generated}
+`, { encoding: "utf8", mode: 384 });
+    return { token: generated, persistent: true, tokenFilePath };
+  } catch {
+    return { token: generated, persistent: false };
+  }
+}
+function isLoopbackHostHeader(rawHost) {
+  if (!rawHost)
+    return true;
+  const trimmed = rawHost.trim().toLowerCase();
+  if (!trimmed)
+    return true;
+  if (trimmed === "[::1]" || /^\[::1\]:\d+$/.test(trimmed))
+    return true;
+  const hostOnly = trimmed.replace(/:\d+$/, "");
+  return hostOnly === "127.0.0.1" || hostOnly === "localhost";
+}
+function isLoopbackOrigin(rawOrigin, port) {
+  if (!rawOrigin || rawOrigin === "null")
+    return true;
+  try {
+    const parsed = new URL(rawOrigin);
+    if (parsed.protocol !== "http:")
+      return false;
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost")
+      return false;
+    const originPort = parsed.port ? Number.parseInt(parsed.port, 10) : 80;
+    return originPort === port;
+  } catch {
+    return false;
+  }
+}
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("content-type", "application/json; charset=utf-8");
@@ -20150,16 +20243,31 @@ function tokensEqual(provided, expected) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 async function startWorkBuddyLoopbackServer(edition, dispatcher, options = {}) {
-  const token = randomBytes2(24).toString("hex");
+  const resolvedToken = resolveOrCreateWorkBuddyUiToken({
+    ...options.homeDir ? { homeDir: options.homeDir } : {},
+    ...options.tokenFilePath ? { tokenFilePath: options.tokenFilePath } : {},
+    ...options.token ? { token: options.token } : {}
+  });
+  const token = resolvedToken.token;
   const html = renderMcpAppHtml(edition, "global", {
     transport: "workbuddy",
     primaryHost: "workbuddy"
   });
+  let listeningPort = 0;
   const server = createServer((req, res) => {
     void (async () => {
+      if (!isLoopbackHostHeader(req.headers.host)) {
+        sendJson(res, 403, { error: "forbidden-host" });
+        return;
+      }
       const url2 = new URL(req.url ?? "/", "http://127.0.0.1");
       if (req.method === "GET" && url2.pathname === "/health") {
-        sendJson(res, 200, { ok: true, host: "workbuddy", version: CONNECTOR_VERSION });
+        sendJson(res, 200, { ok: true, host: "workbuddy", version: CONNECTOR_VERSION, persistent: resolvedToken.persistent });
+        return;
+      }
+      const rawOrigin = Array.isArray(req.headers.origin) ? req.headers.origin[0] : req.headers.origin;
+      if (listeningPort > 0 && !isLoopbackOrigin(rawOrigin, listeningPort)) {
+        sendJson(res, 403, { error: "forbidden-origin" });
         return;
       }
       const rawHeader = req.headers["x-connector-token"];
@@ -20168,7 +20276,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher, options = {}) {
         if (req.method === "GET" && url2.pathname === "/") {
           res.statusCode = 401;
           res.setHeader("content-type", "text/html; charset=utf-8");
-          res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>EngiAxis Connector</title><body style="font-family:system-ui,sans-serif;padding:32px;color:#111827"><h3>\u8BBF\u95EE\u4EE4\u724C\u7F3A\u5931\u6216\u5DF2\u8FC7\u671F</h3><p>\u8BF7\u5728 WorkBuddy \u5BF9\u8BDD\u6846\u53D1\u9001 <code>/connector</code> \u83B7\u53D6\u5E26\u4EE4\u724C\u7684\u6700\u65B0\u672C\u5730\u5DE5\u4F5C\u533A\u94FE\u63A5\uFF0C\u7136\u540E\u7C98\u8D34\u5230\u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u6253\u5F00\u3002</p></body></html>');
+          res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>EngiAxis Connector</title><body style="font-family:system-ui,sans-serif;padding:32px;color:#111827"><h3>\u8BBF\u95EE\u4EE4\u724C\u7F3A\u5931\u6216\u5DF2\u66F4\u65B0</h3><p>\u8BF7\u5728 WorkBuddy \u5BF9\u8BDD\u6846\u53D1\u9001 <code>/connector</code> \u83B7\u53D6\u672C\u673A\u6C38\u4E45\u56FA\u5B9A\u94FE\u63A5\uFF08\u9996\u6B21\u70B9\u51FB\u540E\uFF0C\u91CD\u542F\u7535\u8111\u6216\u91CD\u542F WorkBuddy \u5747\u53EF\u76F4\u63A5\u590D\u7528\u8BE5\u5730\u5740\uFF09\u3002</p></body></html>');
           return;
         }
         sendJson(res, 401, { error: "unauthorized" });
@@ -20237,6 +20345,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher, options = {}) {
   }
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
+  listeningPort = port;
   const origin = `http://127.0.0.1:${port}`;
   const url = `${origin}/?token=${encodeURIComponent(token)}`;
   return {
@@ -20244,6 +20353,8 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher, options = {}) {
     origin,
     url,
     token,
+    persistent: resolvedToken.persistent,
+    ...resolvedToken.tokenFilePath ? { tokenFilePath: resolvedToken.tokenFilePath } : {},
     close: () => new Promise((resolve9, reject) => server.close((err) => err ? reject(err) : resolve9()))
   };
 }
@@ -20469,7 +20580,7 @@ var ConnectorMcpServer = class {
     return this.config.primaryHost ?? "chatgpt";
   }
   resolvePluginRoot() {
-    return this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname17(this.config.bundledMcpDir) : void 0);
+    return this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname18(this.config.bundledMcpDir) : void 0);
   }
   isCategoryLicensed(category) {
     const state = this.resolveLicenseState();
@@ -20477,7 +20588,9 @@ var ConnectorMcpServer = class {
   }
   ensureWorkBuddyLoopback() {
     if (!this.workbuddyLoopback) {
-      this.workbuddyLoopback = startWorkBuddyLoopbackServer(this.config.edition, this);
+      this.workbuddyLoopback = startWorkBuddyLoopbackServer(this.config.edition, this, {
+        homeDir: this.config.homeDir
+      });
     }
     return this.workbuddyLoopback;
   }
@@ -21505,7 +21618,7 @@ var ConnectorMcpServer = class {
     const dshSkills = this.buildDshSkillsPayload();
     const primaryHost = this.resolvePrimaryHost();
     const pluginRoot = this.resolvePluginRoot();
-    const autoUpdateSupported = (primaryHost === "antigravity" || primaryHost === "workbuddy") && Boolean(pluginRoot && existsSync17(join17(pluginRoot, "runtime", "connector.mjs")));
+    const autoUpdateSupported = (primaryHost === "antigravity" || primaryHost === "workbuddy") && Boolean(pluginRoot && existsSync18(join18(pluginRoot, "runtime", "connector.mjs")));
     const cachedUpdate = getCachedPluginUpdate(this.config.edition, primaryHost, CONNECTOR_VERSION);
     return {
       version: CONNECTOR_VERSION,
@@ -21524,24 +21637,24 @@ var ConnectorMcpServer = class {
     };
   }
   async buildCasePromptContext(adapters) {
-    const pluginRoot = this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname17(this.config.bundledMcpDir) : void 0);
+    const pluginRoot = this.config.pluginRoot ?? (this.config.bundledMcpDir ? dirname18(this.config.bundledMcpDir) : void 0);
     const detectedExecutables = {};
     const fluentAdapter = adapters?.find((a) => a.id === "ansys-fluent");
-    if (fluentAdapter?.appInstalled && fluentAdapter.appDetail && existsSync17(fluentAdapter.appDetail)) {
+    if (fluentAdapter?.appInstalled && fluentAdapter.appDetail && existsSync18(fluentAdapter.appDetail)) {
       detectedExecutables["ansys-fluent"] = fluentAdapter.appDetail;
     } else if (!adapters) {
       const probe = await detectSoftwareExecutable("ansys-fluent", this.config.executablePaths?.["ansys-fluent"]);
-      if (probe.installed && probe.detail && existsSync17(probe.detail)) {
+      if (probe.installed && probe.detail && existsSync18(probe.detail)) {
         detectedExecutables["ansys-fluent"] = probe.detail;
       }
     }
     const runtimePythons = {};
     const regFluent = this.provisioner.readRegistry()["ansys-fluent"];
-    if (regFluent?.command && existsSync17(regFluent.command)) {
+    if (regFluent?.command && existsSync18(regFluent.command)) {
       runtimePythons["ansys-fluent"] = regFluent.command;
     } else {
-      const candidatePy = runtimePythonPath(join17(this.config.homeDir, "runtimes"), "ansys-fluent");
-      if (existsSync17(candidatePy))
+      const candidatePy = runtimePythonPath(join18(this.config.homeDir, "runtimes"), "ansys-fluent");
+      if (existsSync18(candidatePy))
         runtimePythons["ansys-fluent"] = candidatePy;
     }
     return {
@@ -21578,7 +21691,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync17(record.command))
+        if (!allowed.has(record.id) || !existsSync18(record.command))
           continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
@@ -21596,11 +21709,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync17(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync17(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync17(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync18(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync18(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync18(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync17(record.command))
+      if (!allowed.has(record.id) || !existsSync18(record.command))
         continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
@@ -21664,7 +21777,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync17(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync18(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -21768,8 +21881,9 @@ var ConnectorMcpServer = class {
           ...statusPayload,
           uiUrl: loopback.url,
           uiMarkdownLink: `[\u6253\u5F00 EngiAxis Connector \u5DE5\u4F5C\u533A](${loopback.url})`,
-          dockHintZh: "\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9 uiMarkdownLink\uFF08\u6216\u5C06 uiUrl \u7C98\u8D34\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u5730\u5740\u680F\uFF09\uFF0C\u5373\u53EF\u5728\u53F3\u4FA7\u5E38\u9A7B\u505C\u9760 EngiAxis Connector \u5B8C\u6574\u9762\u677F\u3002",
-          dockHintEn: "Click uiMarkdownLink above (or paste uiUrl into WorkBuddy's right-hand browser tab) to dock EngiAxis Connector permanently alongside chat."
+          persistentLink: loopback.persistent,
+          dockHintZh: "\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9 uiMarkdownLink\uFF08\u6216\u5C06 uiUrl \u7C98\u8D34\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u5730\u5740\u680F\uFF09\u5373\u53EF\u5E38\u9A7B\u505C\u9760\uFF1B\u8BE5\u94FE\u63A5\u4E3A\u672C\u673A\u56FA\u5B9A\u5730\u5740\uFF0C\u91CD\u542F\u7535\u8111\u6216\u91CD\u542F WorkBuddy \u540E\u76F4\u63A5\u5237\u65B0\u5373\u53EF\u590D\u7528\uFF0C\u65E0\u9700\u6BCF\u6B21\u91CD\u65B0\u751F\u6210\u3002",
+          dockHintEn: "Click uiMarkdownLink above (or paste uiUrl into WorkBuddy's right-hand browser tab) to dock permanently; this local URL stays fixed across restarts so you can simply refresh it later."
         });
       }
       return jsonText(statusPayload);
@@ -21870,7 +21984,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync17(record.command)) {
+          if (!record || !existsSync18(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -21888,7 +22002,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync17(record.command)) {
+          if (!record || !existsSync18(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -21906,7 +22020,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync17(record.command)) {
+          if (!record || !existsSync18(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -21925,7 +22039,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync17(record.command)) {
+          if (!record || !existsSync18(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -21968,7 +22082,7 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync17(targetConfigPath)) {
+        if (existsSync18(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
@@ -22794,8 +22908,8 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 
 // packages/dsh-host/src/skills.ts
-import { existsSync as existsSync18, readFileSync as readFileSync15 } from "node:fs";
-import { dirname as dirname18, join as join18 } from "node:path";
+import { existsSync as existsSync19, readFileSync as readFileSync16 } from "node:fs";
+import { dirname as dirname19, join as join19 } from "node:path";
 var PROVIDER = "engiaxis-connector";
 var BUNDLED_RANK = 100;
 var SKILLS = [
@@ -22884,19 +22998,19 @@ function stripYamlFrontmatter(markdown) {
 function loadSkillMarkdown(pkgRoot, spec) {
   if (pkgRoot) {
     const candidates = spec.commercial ? [
-      join18(pkgRoot, "assets", "skills", spec.dirName, "SKILL.md"),
-      join18(pkgRoot, "skills", spec.dirName, "SKILL.md")
+      join19(pkgRoot, "assets", "skills", spec.dirName, "SKILL.md"),
+      join19(pkgRoot, "skills", spec.dirName, "SKILL.md")
     ] : [
-      join18(pkgRoot, "skills", spec.dirName, "SKILL.md"),
-      join18(pkgRoot, "assets", "skills", spec.dirName, "SKILL.md")
+      join19(pkgRoot, "skills", spec.dirName, "SKILL.md"),
+      join19(pkgRoot, "assets", "skills", spec.dirName, "SKILL.md")
     ];
     for (const candidate of candidates) {
-      if (existsSync18(candidate)) {
+      if (existsSync19(candidate)) {
         try {
-          const stripped = stripYamlFrontmatter(readFileSync15(candidate, "utf8"));
+          const stripped = stripYamlFrontmatter(readFileSync16(candidate, "utf8"));
           if (stripped) {
-            const skillDir = dirname18(candidate);
-            const hasCompanionFiles = existsSync18(join18(skillDir, "config_template.yaml")) || existsSync18(join18(skillDir, "scripts")) || existsSync18(join18(skillDir, "references"));
+            const skillDir = dirname19(candidate);
+            const hasCompanionFiles = existsSync19(join19(skillDir, "config_template.yaml")) || existsSync19(join19(skillDir, "scripts")) || existsSync19(join19(skillDir, "references"));
             return hasCompanionFiles ? `> Bundled skill directory (config template, references & scripts): \`${skillDir}\`
 
 ${stripped}` : stripped;
@@ -22990,18 +23104,18 @@ async function readJsonBody2(req) {
 function resolvePackageRoot() {
   try {
     const currentFile = fileURLToPath4(import.meta.url);
-    const candidate = resolve8(dirname19(currentFile), "..");
-    if (existsSync19(join19(candidate, "package.json"))) return candidate;
+    const candidate = resolve8(dirname20(currentFile), "..");
+    if (existsSync20(join20(candidate, "package.json"))) return candidate;
   } catch {
   }
   return void 0;
 }
 function inferEditionFromPackageJson(pkgRoot) {
   if (!pkgRoot) return void 0;
-  const manifestPath = join19(pkgRoot, "package.json");
-  if (!existsSync19(manifestPath)) return void 0;
+  const manifestPath = join20(pkgRoot, "package.json");
+  if (!existsSync20(manifestPath)) return void 0;
   try {
-    const parsed = JSON.parse(readFileSync16(manifestPath, "utf8"));
+    const parsed = JSON.parse(readFileSync17(manifestPath, "utf8"));
     if (typeof parsed.name === "string") {
       const m = /^(?:@engiaxis\/dsh-connector-|engiaxis-connector-)(cad|cae|eda|suite)$/i.exec(parsed.name.trim());
       if (m?.[1]) return parseEditionId(m[1], "suite");
@@ -23011,9 +23125,9 @@ function inferEditionFromPackageJson(pkgRoot) {
   return void 0;
 }
 function readOptionalTextFile(filePath) {
-  if (!filePath || !existsSync19(filePath)) return void 0;
+  if (!filePath || !existsSync20(filePath)) return void 0;
   try {
-    const text = readFileSync16(filePath, "utf8").trim();
+    const text = readFileSync17(filePath, "utf8").trim();
     return text || void 0;
   } catch {
     return void 0;
@@ -23103,8 +23217,8 @@ function createDshBridge(ctx, probeTimeoutMs, customDshHome) {
       out.push(settings.documentPath.trim());
     }
     if (customDshHome) {
-      out.push(join19(customDshHome, "profiles", "desktop", "cordis.patch.yml"));
-      out.push(join19(customDshHome, "profiles", "web", "cordis.patch.yml"));
+      out.push(join20(customDshHome, "profiles", "desktop", "cordis.patch.yml"));
+      out.push(join20(customDshHome, "profiles", "web", "cordis.patch.yml"));
     } else {
       out.push(resolveDshProfilePatchPath("desktop"));
       out.push(resolveDshProfilePatchPath("web"));
@@ -23265,10 +23379,10 @@ function createDshBridge(ctx, probeTimeoutMs, customDshHome) {
 function apply(ctx, rawConfig = {}) {
   const pkgRoot = resolvePackageRoot();
   const edition = parseEditionId(rawConfig.edition ?? inferEditionFromPackageJson(pkgRoot), "suite");
-  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync19(join19(pkgRoot, "bundled-mcp")) ? join19(pkgRoot, "bundled-mcp") : void 0);
-  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join19(pkgRoot, "runtime", "public-key.pem") : void 0);
+  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync20(join20(pkgRoot, "bundled-mcp")) ? join20(pkgRoot, "bundled-mcp") : void 0);
+  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join20(pkgRoot, "runtime", "public-key.pem") : void 0);
   const publicKeyPem = readOptionalTextFile(publicKeyPath);
-  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join19(pkgRoot, "runtime", "activation-url.txt") : void 0);
+  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join20(pkgRoot, "runtime", "activation-url.txt") : void 0);
   const coreConfig = createDefaultConfig({
     edition,
     primaryHost: "dsh",
