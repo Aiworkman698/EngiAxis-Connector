@@ -5689,20 +5689,49 @@ ${managerBlock}
 }
 
 // packages/core/dist/hosts/workbuddy.js
-import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync10, mkdirSync as mkdirSync7, readFileSync as readFileSync8, statSync as statSync4, writeFileSync as writeFileSync6 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { dirname as dirname11, isAbsolute as isAbsolute2, join as join10 } from "node:path";
+function latestWorkBuddyMtime(dir) {
+  let latest = 0;
+  for (const rel of ["mcp.json", join10("plugins", "installed_plugins.json"), "settings.json"]) {
+    const file = join10(dir, rel);
+    if (!existsSync10(file))
+      continue;
+    try {
+      const mtime = statSync4(file).mtimeMs;
+      if (mtime > latest)
+        latest = mtime;
+    } catch {
+    }
+  }
+  return latest;
+}
 function resolveWorkBuddyHomeDir() {
   const override = process.env.WORKBUDDY_HOME?.trim();
   if (override)
     return override;
-  const modernDir = join10(homedir4(), ".workbuddy-ai");
-  const legacyDir = join10(homedir4(), ".workbuddy");
-  if (existsSync10(modernDir))
-    return modernDir;
-  if (existsSync10(legacyDir))
-    return legacyDir;
-  return modernDir;
+  const cnDir = join10(homedir4(), ".workbuddy");
+  const intlDir = join10(homedir4(), ".workbuddy-ai");
+  const norm = (p) => p.replaceAll("\\", "/").toLowerCase();
+  const hints = [process.env.ENGIAXIS_PLUGIN_ROOT, process.cwd()].filter((v) => Boolean(v && v.trim()));
+  for (const hint of hints) {
+    const nh = norm(hint);
+    if (nh === norm(cnDir) || nh.startsWith(`${norm(cnDir)}/`))
+      return cnDir;
+    if (nh === norm(intlDir) || nh.startsWith(`${norm(intlDir)}/`))
+      return intlDir;
+  }
+  const cnExists = existsSync10(cnDir);
+  const intlExists = existsSync10(intlDir);
+  if (cnExists && intlExists) {
+    return latestWorkBuddyMtime(cnDir) >= latestWorkBuddyMtime(intlDir) ? cnDir : intlDir;
+  }
+  if (cnExists)
+    return cnDir;
+  if (intlExists)
+    return intlDir;
+  return cnDir;
 }
 function resolveWorkBuddyMcpJsonPath() {
   const override = process.env.WORKBUDDY_MCP_CONFIG?.trim();
@@ -6561,7 +6590,7 @@ function detectAgentHosts(allowedAdapters, options = {}) {
 }
 
 // packages/core/dist/hosts/doubao.js
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync4, writeFileSync as writeFileSync8 } from "node:fs";
+import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync5, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { dirname as dirname13, isAbsolute as isAbsolute4, join as join12, resolve as resolve5 } from "node:path";
 var DOUBAO_DEFAULT_UI_PORT = 48766;
@@ -6631,7 +6660,7 @@ function resolveDoubaoProfileDir(userDataDir = resolveDoubaoUserDataDir()) {
         const existsWs = existsSync12(ws);
         let mtime = 0;
         try {
-          mtime = statSync4(existsWs ? ws : dir).mtimeMs;
+          mtime = statSync5(existsWs ? ws : dir).mtimeMs;
         } catch {
           mtime = 0;
         }
@@ -9153,7 +9182,7 @@ default = true
 }
 
 // packages/core/dist/dsh-skills.js
-import { cpSync as cpSync2, existsSync as existsSync16, mkdirSync as mkdirSync13, readdirSync as readdirSync8, readFileSync as readFileSync14, renameSync, rmSync as rmSync3, statSync as statSync5, writeFileSync as writeFileSync12 } from "node:fs";
+import { cpSync as cpSync2, existsSync as existsSync16, mkdirSync as mkdirSync13, readdirSync as readdirSync8, readFileSync as readFileSync14, renameSync, rmSync as rmSync3, statSync as statSync6, writeFileSync as writeFileSync12 } from "node:fs";
 import { homedir as homedir10 } from "node:os";
 import { basename as basename2, join as join16, relative as relative2, resolve as resolve7 } from "node:path";
 var DSH_SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -9593,7 +9622,7 @@ function listRelativeFiles(rootDir, curDir = rootDir, out = []) {
     const full = join16(curDir, name);
     let st;
     try {
-      st = statSync5(full);
+      st = statSync6(full);
     } catch {
       continue;
     }
@@ -10367,7 +10396,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.6.0";
+var CONNECTOR_VERSION = "1.6.1";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -15123,7 +15152,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       function formatSkillScopeFull(scope) {
         if (scope === 'agents') return '~/.agents/skills';
         if (scope === 'antigravity') return '~/.gemini/config/skills';
-        if (scope === 'workbuddy') return '~/.workbuddy-ai/skills';
+        if (scope === 'workbuddy') return '~/.workbuddy/skills';
         if (scope === 'doubao') return 'Doubao .doubao/agent_mode/workspace/.user_skills';
         if (scope === 'codex') return '~/.codex/skills';
         return '~/.dsh/skills';

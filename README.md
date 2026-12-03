@@ -1,6 +1,6 @@
 # EngiAxis Connector (维界工程软件连接器)
 
-Version: **v1.6.0** | Unified 5-Platform Plugin Distribution Repository
+Version: **v1.6.1** | Unified 5-Platform Plugin Distribution Repository
 
 将 **CAD / CAE / EDA** 工业软件（SolidWorks、CATIA V5、UG / Siemens NX、Creo Parametric `v0.8.0`、EPLAN、Abaqus、Ansys Workbench / Fluent / AEDT、COMSOL、CST、ANSA、HyperWorks、Adams、CalculiX、Keysight ADS 等 25 款条目）一键接入五大主流 AI 桌面端（ChatGPT / DeepSeek Harness / Antigravity 2.0 / 腾讯 WorkBuddy / 豆包桌面端）与 10+ MCP 客户端，内置可视化**软件连接面板**、**三层技能管理**与**工程案例空间**。
 
@@ -56,7 +56,7 @@ dsh plugin --profile web add https://github.com/Cai-aa/EngiAxis-Connector
 
 ## 5. 豆包桌面端 (`Doubao Desktop`)
 
-- 从 [GitHub Releases](https://github.com/Cai-aa/EngiAxis-Connector/releases) 下载 `engiaxis-connector-suite-v1.6.0-doubao.zip`（或仓库目录 `plugins/doubao/engiaxis-connector-suite`），运行 `Install-Doubao.ps1`（macOS/Linux 运行 `bash ./install.sh`）。
+- 从 [GitHub Releases](https://github.com/Cai-aa/EngiAxis-Connector/releases) 下载 `engiaxis-connector-suite-v1.6.1-doubao.zip`（或仓库目录 `plugins/doubao/engiaxis-connector-suite`），运行 `Install-Doubao.ps1`（macOS/Linux 运行 `bash ./install.sh`）。
 - **单入口聚合模式**：将脚本生成并自动复制的 `doubao-mcp-config.json` 粘贴到豆包「技能·连接器 → 自定义连接器」**仅配置一次**；后续在可视化工作区点击 `+` 启用/关闭 25 款工程软件时，所有工具自动聚合热推送至豆包，无需手动逐个添加或重启豆包。
 - **双形态常驻 UI**：既可点击本机永久固定链接（`http://127.0.0.1:48766/?token=...`）在豆包右键「固定标签页」，也可在 `doubao://extensions` 加载随包附带的 `doubao-extension/` MV3 扩展，实现右上角图标一键滑出原生右侧边栏。
 
