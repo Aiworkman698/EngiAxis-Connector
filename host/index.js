@@ -1654,1049 +1654,17 @@ function projectCasesForLicense(edition, licensed, runtimeCtx) {
 
 // packages/core/dist/detect.js
 import { execFile } from "node:child_process";
-import { existsSync as existsSync2, readdirSync, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync3, readdirSync, statSync as statSync2 } from "node:fs";
 import { createConnection } from "node:net";
 import { win32 } from "node:path";
 import { promisify } from "node:util";
-var execFileAsync = promisify(execFile);
-var ENV_DISCOVERY_RULES = {
-  solidworks: {
-    directKeys: ["SOLIDWORKS_EXE"],
-    rootKeys: ["SOLIDWORKS_ROOT"],
-    rootPatterns: [],
-    relativePaths: ["SLDWORKS.exe", win32.join("SOLIDWORKS", "SLDWORKS.exe")]
-  },
-  catia: {
-    directKeys: ["CATIA_EXE"],
-    rootKeys: ["CATIA_ROOT"],
-    rootPatterns: [],
-    relativePaths: [win32.join("win_b64", "code", "bin", "CNEXT.exe")]
-  },
-  nx: {
-    directKeys: ["NX_EXE"],
-    rootKeys: ["UGII_BASE_DIR"],
-    rootPatterns: [],
-    relativePaths: [win32.join("NXBIN", "ugraf.exe"), win32.join("UGII", "ugraf.exe")]
-  },
-  creo: {
-    directKeys: ["CREO_EXE", "CREO_PARAMETRIC_EXE"],
-    rootKeys: ["CREO_ROOT", "PTC_CREO_ROOT", "PRO_DIRECTORY"],
-    rootPatterns: [],
-    relativePaths: [
-      win32.join("Parametric", "bin", "parametric.exe"),
-      win32.join("bin", "parametric.exe"),
-      "parametric.exe"
-    ]
-  },
-  eplan: {
-    directKeys: ["EPLAN_EXE"],
-    rootKeys: [],
-    rootPatterns: [],
-    relativePaths: []
-  },
-  abaqus: {
-    directKeys: ["ABAQUS_CMD", "ABAQUS_BAT"],
-    rootKeys: ["SIMULIA_ROOT", "ABAQUS_ROOT"],
-    rootPatterns: [],
-    relativePaths: [win32.join("Commands", "abaqus.bat"), "abaqus.bat"]
-  },
-  "ansys-workbench": {
-    directKeys: [],
-    rootKeys: ["ANSYS_ROOT"],
-    rootPatterns: [/^AWP_ROOT\d+$/i],
-    relativePaths: [win32.join("Framework", "bin", "Win64", "RunWB2.exe")]
-  },
-  "ansys-fluent": {
-    directKeys: [],
-    rootKeys: ["FLUENT_ROOT", "ANSYS_ROOT"],
-    rootPatterns: [/^AWP_ROOT\d+$/i],
-    relativePaths: [win32.join("fluent", "ntbin", "win64", "fluent.exe"), win32.join("ntbin", "win64", "fluent.exe")]
-  },
-  "ansys-aedt": {
-    directKeys: [],
-    rootKeys: ["AEDT_INSTALL_DIR"],
-    rootPatterns: [/^ANSYSEM_ROOT\d+$/i, /^AWP_ROOT\d+$/i],
-    relativePaths: ["ansysedt.exe", win32.join("AnsysEM", "ansysedt.exe")]
-  },
-  comsol: {
-    directKeys: [],
-    rootKeys: ["COMSOL_ROOT", "COMSOL_HOME", "COMSOL_INSTALL_DIR"],
-    rootPatterns: [],
-    relativePaths: [win32.join("bin", "win64", "comsol.exe"), win32.join("bin", "win64", "comsolmphserver.exe"), "comsol.exe"]
-  },
-  cst: {
-    directKeys: ["CST_DESIGN_ENVIRONMENT_EXE"],
-    rootKeys: ["CST_INSTALL_ROOT", "CST_ROOT", "CST_STUDIO_ROOT"],
-    rootPatterns: [],
-    relativePaths: [
-      win32.join("AMD64", "CST DESIGN ENVIRONMENT_AMD64.exe"),
-      win32.join("AMD64", "CST DESIGN ENVIRONMENT.exe"),
-      "CST DESIGN ENVIRONMENT_AMD64.exe",
-      "CST DESIGN ENVIRONMENT.exe"
-    ]
-  },
-  ansa: {
-    directKeys: ["ANSA_EXECUTABLE"],
-    rootKeys: ["ANSA_ROOT", "BETA_CAE_ROOT"],
-    rootPatterns: [],
-    relativePaths: ["ansa64.bat", "ansa64.exe", "ansa.bat"]
-  },
-  hyperworks: {
-    directKeys: ["HYPERWORKS_EXE"],
-    rootKeys: ["HYPERWORKS_HOME", "ALTAIR_HOME"],
-    rootPatterns: [],
-    relativePaths: [
-      win32.join("hwdesktop", "hwx", "bin", "win64", "runhwx.exe"),
-      win32.join("hwdesktop", "hm", "bin", "win64", "hmbatch.exe")
-    ]
-  },
-  adams: {
-    directKeys: ["ADAMS_LAUNCHER"],
-    rootKeys: ["ADAMS_ROOT"],
-    rootPatterns: [],
-    relativePaths: [win32.join("common", "mdi.bat"), "mdi.bat"]
-  },
-  calculix: {
-    directKeys: ["CCX_EXE"],
-    rootKeys: ["CALCULIX_ROOT"],
-    rootPatterns: [],
-    relativePaths: ["ccx.exe", win32.join("bin", "ccx.exe")]
-  },
-  kicad: {
-    directKeys: ["KICAD_EXE"],
-    rootKeys: ["KICAD_PATH", "KICAD_ROOT"],
-    rootPatterns: [],
-    relativePaths: [win32.join("bin", "kicad.exe"), "kicad.exe"]
-  },
-  "easyeda-pro": {
-    directKeys: ["EASYEDA_PRO_EXE", "EASYEDA_BIN"],
-    rootKeys: ["EASYEDA_PRO_ROOT"],
-    rootPatterns: [],
-    relativePaths: ["lceda-pro.exe", "easyeda.exe"]
-  },
-  ads: {
-    directKeys: ["ADS_EXE"],
-    rootKeys: ["ADS_INSTALL_ROOT", "HPEESOF_DIR"],
-    rootPatterns: [],
-    relativePaths: [win32.join("bin", "ads.exe"), win32.join("bin", "hpeesofde.exe"), "ads.exe"]
-  }
-};
-function isFile(filePath) {
-  try {
-    return statSync2(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-function subdirectories(root) {
-  if (!existsSync2(root))
-    return [];
-  try {
-    return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => win32.join(root, entry.name));
-  } catch {
-    return [];
-  }
-}
-function defaultWindowsDrives() {
-  return Array.from({ length: 24 }, (_, idx) => `${String.fromCharCode(67 + idx)}:\\`).filter(existsSync2);
-}
-function ansysVersionRoots(drive) {
-  const parents = [
-    win32.join(drive, "Program Files", "ANSYS Inc"),
-    win32.join(drive, "ANSYS Inc"),
-    ...subdirectories(drive).filter((dir) => /[\\/]ansys[^\\/]*$/i.test(dir)).map((dir) => win32.join(dir, "ANSYS Inc"))
-  ];
-  return parents.flatMap(subdirectories);
-}
-function environmentCandidates(id, env) {
-  const rule = ENV_DISCOVERY_RULES[id];
-  if (!rule)
-    return [];
-  const direct = rule.directKeys.flatMap((key) => env[key] ? [env[key]] : []);
-  const patternRoots = Object.entries(env).filter(([key]) => rule.rootPatterns.some((pattern) => pattern.test(key))).map(([, val]) => val);
-  const roots = [...rule.rootKeys.map((key) => env[key]), ...patternRoots];
-  const expanded = roots.flatMap((root) => root ? rule.relativePaths.map((rel) => win32.join(root, rel)) : []);
-  return [...direct, ...expanded];
-}
-function creoParametricCandidatesFromRoot(root) {
-  const clean = root.replace(/[\\/]+$/u, "");
-  if (!clean)
-    return [];
-  const base = win32.basename(clean).toLowerCase();
-  const out = [];
-  if (base === "parametric.exe") {
-    out.push(clean);
-    return out;
-  }
-  if (base === "xtop.exe") {
-    const creoRoot = win32.dirname(win32.dirname(win32.dirname(win32.dirname(clean))));
-    out.push(win32.join(creoRoot, "Parametric", "bin", "parametric.exe"));
-    const creoRootDatecode = win32.dirname(creoRoot);
-    out.push(win32.join(creoRootDatecode, "Parametric", "bin", "parametric.exe"));
-    return out;
-  }
-  if (base === "common files") {
-    out.push(win32.join(win32.dirname(clean), "Parametric", "bin", "parametric.exe"));
-    return out;
-  }
-  if (base === "parametric") {
-    out.push(win32.join(clean, "bin", "parametric.exe"));
-    return out;
-  }
-  if (base === "bin") {
-    out.push(win32.join(clean, "parametric.exe"));
-    return out;
-  }
-  out.push(win32.join(clean, "Parametric", "bin", "parametric.exe"), win32.join(clean, "bin", "parametric.exe"), win32.join(clean, "parametric.exe"));
-  return out;
-}
-function parsePtcRegistryOutput(raw) {
-  const parametricSet = /* @__PURE__ */ new Set();
-  const commonSet = /* @__PURE__ */ new Set();
-  const rawPaths = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const match = /^\s*(InstallLocation|InstallDir|CommonFilesLocation|[0-9a-f]{16,}|\(Default\))\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/i.exec(line);
-    if (!match)
-      continue;
-    const key = match[1].toLowerCase();
-    const val = match[2].trim().replace(/^"+|"+$/g, "").replace(/[\\/]+$/u, "");
-    if (!val || !/^[a-z]:\\/i.test(val))
-      continue;
-    if (/\\program files\\common files\\ptc\\creo\\/i.test(val))
-      continue;
-    rawPaths.push(`${key}|${val}`);
-  }
-  rawPaths.sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
-  for (const entry of rawPaths) {
-    const sep = entry.indexOf("|");
-    const key = entry.slice(0, sep);
-    const val = entry.slice(sep + 1);
-    if (key === "commonfileslocation" || /\\common files$/i.test(val)) {
-      commonSet.add(val);
-      for (const p of creoParametricCandidatesFromRoot(val))
-        parametricSet.add(p);
-    } else {
-      for (const p of creoParametricCandidatesFromRoot(val))
-        parametricSet.add(p);
-      commonSet.add(win32.join(val, "Common Files"));
-      if (/\\parametric$/i.test(val)) {
-        commonSet.add(win32.join(win32.dirname(val), "Common Files"));
-      }
-    }
-  }
-  return {
-    parametricCandidates: [...parametricSet],
-    commonFilesCandidates: [...commonSet]
-  };
-}
-async function detectCreoFromWindowsRegistry(timeoutMs = 3e3) {
-  if (process.platform !== "win32") {
-    return { parametricCandidates: [], commonFilesCandidates: [] };
-  }
-  try {
-    const { stdout } = await execFileAsync("reg.exe", ["query", "HKLM\\SOFTWARE\\PTC", "/s"], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: timeoutMs,
-      maxBuffer: 2 * 1024 * 1024
-    });
-    return parsePtcRegistryOutput(stdout);
-  } catch {
-    return { parametricCandidates: [], commonFilesCandidates: [] };
-  }
-}
-async function detectRunningCreoExecutables(timeoutMs = 3e3) {
-  if (process.platform !== "win32")
-    return [];
-  try {
-    const { stdout } = await execFileAsync("powershell.exe", [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "Get-Process -Name parametric,xtop -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} } | Where-Object { $_ } | Select-Object -Unique"
-    ], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: timeoutMs
-    });
-    const out = [];
-    for (const line of stdout.split(/\r?\n/)) {
-      const p = line.trim();
-      if (!p)
-        continue;
-      out.push(p);
-      for (const derived of creoParametricCandidatesFromRoot(p)) {
-        if (!out.includes(derived))
-          out.push(derived);
-      }
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-function standardWindowsCandidates(id, drives = defaultWindowsDrives()) {
-  return drives.flatMap((drive) => {
-    const programs = win32.join(drive, "Program Files");
-    switch (id) {
-      case "solidworks":
-        return ["SOLIDWORKS Corp", "SolidWorks Corp"].map((vendor) => win32.join(programs, vendor, "SOLIDWORKS", "SLDWORKS.exe"));
-      case "catia":
-        return subdirectories(win32.join(programs, "Dassault Systemes")).map((root) => win32.join(root, "win_b64", "code", "bin", "CNEXT.exe"));
-      case "nx":
-        return subdirectories(win32.join(programs, "Siemens")).map((root) => win32.join(root, "NXBIN", "ugraf.exe"));
-      case "creo": {
-        const ptcParents = [
-          win32.join(programs, "PTC"),
-          win32.join(drive, "PTC"),
-          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].map((folder) => win32.join(drive, folder, "PTC"))
-        ];
-        const directCreoRoots = [
-          ...subdirectories(drive).filter((dir) => /creo|ptc/i.test(win32.basename(dir))),
-          ...subdirectories(programs).filter((dir) => /creo/i.test(win32.basename(dir))),
-          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].flatMap((folder) => subdirectories(win32.join(drive, folder))).filter((dir) => /creo|ptc/i.test(win32.basename(dir)))
-        ];
-        const firstLevel = [...ptcParents.flatMap(subdirectories), ...directCreoRoots];
-        const secondLevel = firstLevel.flatMap((dir) => subdirectories(dir).filter((sub) => /creo/i.test(win32.basename(sub))));
-        const allRoots = [.../* @__PURE__ */ new Set([...firstLevel, ...secondLevel])].sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
-        return allRoots.flatMap((root) => [
-          win32.join(root, "Parametric", "bin", "parametric.exe"),
-          win32.join(root, "bin", "parametric.exe")
-        ]);
-      }
-      case "inventor":
-        return subdirectories(win32.join(programs, "Autodesk")).filter((dir) => /inventor/i.test(dir)).map((root) => win32.join(root, "Bin", "Inventor.exe"));
-      case "autocad":
-        return subdirectories(win32.join(programs, "Autodesk")).filter((dir) => /autocad/i.test(dir)).map((root) => win32.join(root, "acad.exe"));
-      case "fusion":
-        return subdirectories(win32.join(drive, "Users")).flatMap((userDir) => subdirectories(win32.join(userDir, "AppData", "Local", "Autodesk", "webdeploy", "production"))).map((prod) => win32.join(prod, "Fusion360.exe"));
-      case "eplan":
-        return subdirectories(win32.join(programs, "EPLAN", "Platform")).flatMap((ver) => [win32.join(ver, "Bin", "W3u.exe"), win32.join(ver, "Bin", "EPLAN.exe")]);
-      case "abaqus":
-        return [win32.join(drive, "SIMULIA", "Commands", "abaqus.bat")];
-      case "ansys-workbench":
-        return ansysVersionRoots(drive).map((root) => win32.join(root, "Framework", "bin", "Win64", "RunWB2.exe"));
-      case "ansys-fluent":
-        return ansysVersionRoots(drive).map((root) => win32.join(root, "fluent", "ntbin", "win64", "fluent.exe"));
-      case "ansys-aedt":
-        return ansysVersionRoots(drive).flatMap((root) => [
-          win32.join(root, "AnsysEM", "ansysedt.exe"),
-          win32.join(root, "Win64", "ansysedt.exe")
-        ]);
-      case "cst":
-        return [programs, win32.join(drive, "Program Files (x86)"), win32.join(programs, "Dassault Systemes")].flatMap(subdirectories).filter((dir) => /cst/i.test(dir)).flatMap((root) => [
-          win32.join(root, "AMD64", "CST DESIGN ENVIRONMENT_AMD64.exe"),
-          win32.join(root, "AMD64", "CST DESIGN ENVIRONMENT.exe")
-        ]);
-      case "comsol":
-        return [win32.join(programs, "COMSOL"), win32.join(drive, "COMSOL")].flatMap(subdirectories).flatMap((root) => [
-          win32.join(root, "Multiphysics", "bin", "win64", "comsol.exe"),
-          win32.join(root, "Multiphysics", "bin", "win64", "comsolmphserver.exe"),
-          win32.join(root, "bin", "win64", "comsol.exe")
-        ]);
-      case "ansa":
-        return [win32.join(programs, "BETA_CAE_Systems"), win32.join(drive, "BETA_CAE_Systems")].flatMap(subdirectories).flatMap((root) => [win32.join(root, "ansa64.bat"), win32.join(root, "ansa64.exe")]);
-      case "hyperworks":
-        return [
-          ...subdirectories(win32.join(programs, "Altair")),
-          ...subdirectories(drive).filter((dir) => /[\\/]altair[^\\/]*$/i.test(dir))
-        ].map((root) => win32.join(root, "hwdesktop", "hwx", "bin", "win64", "runhwx.exe"));
-      case "star-ccm":
-        return subdirectories(win32.join(programs, "Siemens")).flatMap(subdirectories).filter((dir) => /star-ccm/i.test(dir)).map((root) => win32.join(root, "star", "bin", "starccm+.exe"));
-      case "flotherm":
-        return [win32.join(programs, "Siemens"), win32.join(programs, "Mentor Graphics")].flatMap(subdirectories).filter((dir) => /flotherm/i.test(dir)).map((root) => win32.join(root, "flosuite", "bin", "flotherm.exe"));
-      case "adams":
-        return [win32.join(programs, "MSC.Software", "Adams"), win32.join(programs, "Hexagon", "Adams")].flatMap(subdirectories).map((ver) => win32.join(ver, "common", "mdi.bat"));
-      case "flac3d":
-        return subdirectories(win32.join(programs, "Itasca")).filter((dir) => /flac3d/i.test(dir)).flatMap((root) => [
-          win32.join(root, "exe64", "flac3d900_gui.exe"),
-          win32.join(root, "exe64", "flac3d800_gui.exe"),
-          win32.join(root, "exe64", "flac3d700_gui.exe")
-        ]);
-      case "calculix":
-        return [
-          win32.join(drive, "CalculiX", "ccx.exe"),
-          win32.join(programs, "CalculiX", "ccx.exe"),
-          win32.join(programs, "bConverged", "CalculiX", "ccx", "ccx.exe")
-        ];
-      case "kicad":
-        return subdirectories(win32.join(programs, "KiCad")).map((root) => win32.join(root, "bin", "kicad.exe"));
-      case "easyeda-pro":
-        return [
-          win32.join(programs, "lceda-pro", "lceda-pro.exe"),
-          win32.join(programs, "EasyEDA Pro", "lceda-pro.exe")
-        ];
-      case "altium-designer":
-        return subdirectories(win32.join(programs, "Altium")).map((root) => win32.join(root, "X2.EXE"));
-      case "ads":
-        return [win32.join(programs, "Keysight"), win32.join(drive, "Keysight")].flatMap(subdirectories).filter((dir) => /ads/i.test(dir)).flatMap((root) => [win32.join(root, "bin", "ads.exe"), win32.join(root, "bin", "hpeesofde.exe")]);
-    }
-  });
-}
-var PATH_COMMANDS = {
-  solidworks: "SLDWORKS.exe",
-  catia: "CNEXT.exe",
-  nx: "ugraf.exe",
-  creo: "parametric.exe",
-  inventor: "Inventor.exe",
-  autocad: "acad.exe",
-  fusion: "Fusion360.exe",
-  eplan: "W3u.exe",
-  abaqus: "abaqus",
-  "ansys-workbench": "RunWB2.exe",
-  "ansys-fluent": "fluent.exe",
-  "ansys-aedt": "ansysedt.exe",
-  comsol: "comsol.exe",
-  cst: "CST DESIGN ENVIRONMENT_AMD64.exe",
-  ansa: "ansa64.bat",
-  hyperworks: "runhwx.exe",
-  "star-ccm": "starccm+.exe",
-  flotherm: "flotherm.exe",
-  adams: "adams2024_1",
-  flac3d: "flac3d900_gui.exe",
-  calculix: "ccx",
-  kicad: "kicad.exe",
-  "easyeda-pro": "lceda-pro.exe",
-  "altium-designer": "X2.EXE",
-  ads: "ads.exe"
-};
-async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
-  if (explicitPath) {
-    const trimmed = explicitPath.trim().replace(/^"+|"+$/g, "");
-    if (isFile(trimmed)) {
-      return { installed: true, detail: trimmed };
-    }
-    if (id === "creo" && trimmed) {
-      const resolved = creoParametricCandidatesFromRoot(trimmed).find(isFile);
-      if (resolved)
-        return { installed: true, detail: resolved };
-      if (existsSync2(win32.join(trimmed, "x86e_win64", "obj", "pro_comm_msg.exe"))) {
-        return { installed: true, detail: trimmed };
-      }
-    }
-    return { installed: false, detail: trimmed };
-  }
-  const candidates = environmentCandidates(id, process.env);
-  const command = PATH_COMMANDS[id];
-  const locator = process.platform === "win32" ? "where.exe" : "which";
-  const posixCommand = command.replace(/\.(exe|bat)$/i, "");
-  try {
-    const { stdout } = await execFileAsync(locator, [process.platform === "win32" ? command : posixCommand], {
-      windowsHide: true,
-      timeout: timeoutMs
-    });
-    candidates.push(...stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
-  } catch {
-  }
-  if (process.platform === "win32") {
-    if (id === "creo") {
-      const [regInfo, running] = await Promise.all([
-        detectCreoFromWindowsRegistry(Math.min(timeoutMs, 3e3)),
-        detectRunningCreoExecutables(Math.min(timeoutMs, 3e3))
-      ]);
-      candidates.push(...running, ...regInfo.parametricCandidates);
-    }
-    candidates.push(...standardWindowsCandidates(id));
-  }
-  const matched = candidates.find(isFile);
-  return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
-}
-function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve9) => {
-    const socket = createConnection({ host, port });
-    const done = (ok) => {
-      socket.removeAllListeners();
-      socket.destroy();
-      resolve9(ok);
-    };
-    socket.setTimeout(timeoutMs);
-    socket.once("connect", () => done(true));
-    socket.once("timeout", () => done(false));
-    socket.once("error", () => done(false));
-  });
-}
-
-// packages/core/dist/archive.js
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname as dirname3, relative, resolve as resolve2 } from "node:path";
-import { createGunzip, inflateRawSync } from "node:zlib";
-var TAR_BLOCK_BYTES = 512;
-function readTarString(block, start, length) {
-  let end = start;
-  const limit = start + length;
-  while (end < limit && block[end] !== 0)
-    end += 1;
-  return Buffer.from(block.subarray(start, end)).toString("utf8");
-}
-function isZeroBlock(block) {
-  for (let i = 0; i < block.length; i += 1) {
-    if (block[i] !== 0)
-      return false;
-  }
-  return true;
-}
-function parsePaxPath(payload) {
-  const text = Buffer.from(payload).toString("utf8");
-  let cursor = 0;
-  while (cursor < text.length) {
-    const space = text.indexOf(" ", cursor);
-    if (space <= cursor)
-      break;
-    const length = Number.parseInt(text.slice(cursor, space), 10);
-    if (!Number.isFinite(length) || length <= space - cursor + 1 || cursor + length > text.length)
-      break;
-    const record = text.slice(space + 1, cursor + length - 1);
-    cursor += length;
-    if (record.startsWith("path="))
-      return record.slice(5);
-  }
-  return void 0;
-}
-function findUnquotedChar(text, target) {
-  let quote = null;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quote === null) {
-      if (ch === target)
-        return i;
-      if (ch === '"' || ch === "'")
-        quote = ch;
-    } else if (ch === "\\" && quote === '"') {
-      i += 1;
-    } else if (ch === quote) {
-      quote = null;
-    }
-  }
-  return -1;
-}
-function stripTomlComment(line) {
-  const hash = findUnquotedChar(line, "#");
-  return hash >= 0 ? line.slice(0, hash) : line;
-}
-function parseQuotedArrayItems(body) {
-  const items = [];
-  let index = 0;
-  while (index < body.length) {
-    const ch = body[index];
-    if (ch !== '"' && ch !== "'") {
-      index += 1;
-      continue;
-    }
-    const quote = ch;
-    index += 1;
-    let value = "";
-    while (index < body.length && body[index] !== quote) {
-      if (quote === '"' && body[index] === "\\" && index + 1 < body.length) {
-        index += 1;
-      }
-      value += body.charAt(index);
-      index += 1;
-    }
-    index += 1;
-    const trimmed = value.trim();
-    if (trimmed !== "")
-      items.push(trimmed);
-  }
-  return items;
-}
-function parsePyprojectVersion(tomlText) {
-  let inProject = false;
-  for (const rawLine of tomlText.split(/\r?\n/u)) {
-    const line = stripTomlComment(rawLine).trim();
-    if (line === "")
-      continue;
-    if (line.startsWith("[") && line.endsWith("]")) {
-      inProject = line.slice(1, -1).trim() === "project";
-      continue;
-    }
-    if (!inProject)
-      continue;
-    const match = /^version\s*=\s*["']([^"']+)["']$/u.exec(line);
-    if (match?.[1])
-      return match[1].trim();
-  }
-  return void 0;
-}
-function compareSemver(a, b) {
-  const parse = (value) => {
-    const core = value.trim().replace(/^v/iu, "").split(/[-+]/u)[0] ?? "";
-    return core.split(".").map((part) => {
-      const n = Number.parseInt(part, 10);
-      return Number.isFinite(n) ? n : 0;
-    });
-  };
-  const left = parse(a);
-  const right = parse(b);
-  const len = Math.max(left.length, right.length, 3);
-  for (let i = 0; i < len; i += 1) {
-    const l = left[i] ?? 0;
-    const r = right[i] ?? 0;
-    if (l !== r)
-      return l > r ? 1 : -1;
-  }
-  return 0;
-}
-function parsePyprojectDependencies(tomlText) {
-  let inProject = false;
-  let arrayChunk = "";
-  let collecting = false;
-  for (const rawLine of tomlText.split(/\r?\n/u)) {
-    const line = stripTomlComment(rawLine).trim();
-    if (line === "")
-      continue;
-    if (!collecting && line.startsWith("[") && line.endsWith("]")) {
-      inProject = line.slice(1, -1).trim() === "project";
-      continue;
-    }
-    if (!inProject)
-      continue;
-    if (!collecting) {
-      if (!/^dependencies\s*=\s*\[/u.test(line))
-        continue;
-      collecting = true;
-      arrayChunk = line.slice(line.indexOf("[") + 1);
-    } else {
-      arrayChunk += `
-${line}`;
-    }
-    const closeIndex = findUnquotedChar(arrayChunk, "]");
-    if (closeIndex >= 0) {
-      return parseQuotedArrayItems(arrayChunk.slice(0, closeIndex));
-    }
-  }
-  return [];
-}
-async function extractTarGzStreamSubpath(compressedStream, subpath, destinationDir, options) {
-  const normalizedSubpath = subpath.replace(/^\/+|\/+$/gu, "");
-  const destRoot = resolve2(destinationDir);
-  const rawReader = compressedStream.getReader();
-  const gunzip = createGunzip();
-  const decompressedQueue = [];
-  gunzip.on("data", (chunk) => {
-    decompressedQueue.push(chunk);
-  });
-  const pumpGunzip = (chunk) => new Promise((resolvePump, rejectPump) => {
-    const onError = (err) => {
-      rejectPump(err);
-    };
-    gunzip.once("error", onError);
-    const done = () => {
-      gunzip.off("error", onError);
-      resolvePump();
-    };
-    if (chunk === null)
-      gunzip.end(done);
-    else
-      gunzip.write(chunk, done);
-  });
-  let compressedBytes = 0;
-  let decompressedBytes = 0;
-  let buffer = Buffer.alloc(0);
-  let skipBytes = 0;
-  let nextPaxPath;
-  let pending;
-  let written = 0;
-  let finishedEarly = false;
-  const processDecompressedQueue = async () => {
-    while (!finishedEarly) {
-      const nextChunk = decompressedQueue.shift();
-      if (nextChunk === void 0)
-        break;
-      decompressedBytes += nextChunk.byteLength;
-      if (decompressedBytes > options.maxExtractedBytes) {
-        finishedEarly = true;
-        throw new Error(`Archive uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
-      }
-      let incoming = nextChunk;
-      if (skipBytes > 0) {
-        const drop = Math.min(skipBytes, incoming.byteLength);
-        skipBytes -= drop;
-        if (drop === incoming.byteLength)
-          continue;
-        incoming = incoming.subarray(drop);
-      }
-      buffer = buffer.length === 0 ? Buffer.from(incoming) : Buffer.concat([buffer, incoming]);
-      const skipPayload = (paddedSize) => {
-        const drop = Math.min(paddedSize, buffer.length);
-        buffer = buffer.subarray(drop);
-        skipBytes = paddedSize - drop;
-      };
-      for (; ; ) {
-        if (skipBytes > 0)
-          break;
-        if (pending !== void 0) {
-          if (buffer.length < pending.paddedSize)
-            break;
-          const payload = buffer.subarray(0, pending.size);
-          buffer = buffer.subarray(pending.paddedSize);
-          const current = pending;
-          pending = void 0;
-          if (current.kind === "pax") {
-            nextPaxPath = parsePaxPath(payload);
-          } else {
-            await mkdir(dirname3(current.targetPath), { recursive: true });
-            await writeFile(current.targetPath, payload);
-            written += 1;
-          }
-          continue;
-        }
-        if (buffer.length < TAR_BLOCK_BYTES)
-          break;
-        const header = buffer.subarray(0, TAR_BLOCK_BYTES);
-        buffer = buffer.subarray(TAR_BLOCK_BYTES);
-        if (isZeroBlock(header)) {
-          finishedEarly = true;
-          break;
-        }
-        const sizeText = readTarString(header, 124, 12).trim();
-        const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
-        if (!Number.isFinite(size) || size < 0) {
-          throw new Error("Archive entry size is invalid or truncated.");
-        }
-        const paddedSize = Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
-        const typeFlag = header.readUInt8(156);
-        if (typeFlag === 120) {
-          pending = { kind: "pax", size, paddedSize };
-          continue;
-        }
-        if (typeFlag === 103) {
-          skipPayload(paddedSize);
-          continue;
-        }
-        const prefix = readTarString(header, 345, 155);
-        const headerName = readTarString(header, 0, 100);
-        const rawEntryPath = nextPaxPath ?? (prefix === "" ? headerName : `${prefix}/${headerName}`);
-        nextPaxPath = void 0;
-        const slash = rawEntryPath.indexOf("/");
-        const repoRelative = slash > 0 ? rawEntryPath.slice(slash + 1).replace(/\/+$/gu, "") : "";
-        const inTargetSubtree = slash > 0 && (repoRelative === normalizedSubpath || repoRelative.startsWith(`${normalizedSubpath}/`));
-        if (!inTargetSubtree) {
-          if (written > 0) {
-            finishedEarly = true;
-            break;
-          }
-          skipPayload(paddedSize);
-          continue;
-        }
-        if (typeFlag === 49 || typeFlag === 50) {
-          throw new Error(`Archive link entry refused: ${repoRelative}`);
-        }
-        if (typeFlag !== 0 && typeFlag !== 48) {
-          skipPayload(paddedSize);
-          continue;
-        }
-        const innerRelative = repoRelative.slice(normalizedSubpath.length).replace(/^\/+/gu, "");
-        if (innerRelative === "" || innerRelative.includes("\\") || innerRelative.includes(":") || innerRelative.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
-          throw new Error(`Archive path escapes target directory: ${repoRelative}`);
-        }
-        pending = { kind: "file", targetPath: resolve2(destRoot, innerRelative), size, paddedSize };
-      }
-    }
-  };
-  let upstreamEnded = false;
-  try {
-    while (!finishedEarly) {
-      options.signal?.throwIfAborted();
-      const next = await rawReader.read();
-      if (next.done) {
-        upstreamEnded = true;
-        await pumpGunzip(null);
-        await processDecompressedQueue();
-        break;
-      }
-      compressedBytes += next.value.byteLength;
-      if (compressedBytes > options.maxCompressedBytes) {
-        throw new Error(`Archive download exceeded ${String(options.maxCompressedBytes)} bytes.`);
-      }
-      await pumpGunzip(next.value);
-      await processDecompressedQueue();
-    }
-    if (pending !== void 0 || skipBytes > 0) {
-      throw new Error("Archive entry size is invalid or truncated.");
-    }
-    return written;
-  } finally {
-    gunzip.destroy();
-    if (!upstreamEnded) {
-      await rawReader.cancel();
-    }
-    rawReader.releaseLock();
-  }
-}
-async function extractTarGzStream(compressedStream, destinationDir, options) {
-  const strip = Math.max(0, options.stripComponents ?? 0);
-  const destRoot = resolve2(destinationDir);
-  const rawReader = compressedStream.getReader();
-  const gunzip = createGunzip();
-  const decompressedQueue = [];
-  gunzip.on("data", (chunk) => {
-    decompressedQueue.push(chunk);
-  });
-  const pumpGunzip = (chunk) => new Promise((resolvePump, rejectPump) => {
-    const onError = (err) => {
-      rejectPump(err);
-    };
-    gunzip.once("error", onError);
-    const done = () => {
-      gunzip.off("error", onError);
-      resolvePump();
-    };
-    if (chunk === null)
-      gunzip.end(done);
-    else
-      gunzip.write(chunk, done);
-  });
-  let compressedBytes = 0;
-  let decompressedBytes = 0;
-  let buffer = Buffer.alloc(0);
-  let skipBytes = 0;
-  let nextPaxPath;
-  let nextGnuLongName;
-  let pending;
-  let written = 0;
-  let finishedEarly = false;
-  const processDecompressedQueue = async () => {
-    while (!finishedEarly) {
-      const nextChunk = decompressedQueue.shift();
-      if (nextChunk === void 0)
-        break;
-      decompressedBytes += nextChunk.byteLength;
-      if (decompressedBytes > options.maxExtractedBytes) {
-        finishedEarly = true;
-        throw new Error(`Archive uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
-      }
-      let incoming = nextChunk;
-      if (skipBytes > 0) {
-        const drop = Math.min(skipBytes, incoming.byteLength);
-        skipBytes -= drop;
-        if (drop === incoming.byteLength)
-          continue;
-        incoming = incoming.subarray(drop);
-      }
-      buffer = buffer.length === 0 ? Buffer.from(incoming) : Buffer.concat([buffer, incoming]);
-      const skipPayload = (paddedSize) => {
-        const drop = Math.min(paddedSize, buffer.length);
-        buffer = buffer.subarray(drop);
-        skipBytes = paddedSize - drop;
-      };
-      for (; ; ) {
-        if (skipBytes > 0)
-          break;
-        if (pending !== void 0) {
-          if (buffer.length < pending.paddedSize)
-            break;
-          const payload = buffer.subarray(0, pending.size);
-          buffer = buffer.subarray(pending.paddedSize);
-          const current = pending;
-          pending = void 0;
-          if (current.kind === "pax") {
-            nextPaxPath = parsePaxPath(payload);
-          } else if (current.kind === "gnu-longname") {
-            let end = payload.length;
-            while (end > 0 && payload[end - 1] === 0)
-              end -= 1;
-            nextGnuLongName = Buffer.from(payload.subarray(0, end)).toString("utf8");
-          } else {
-            await mkdir(dirname3(current.targetPath), { recursive: true });
-            await writeFile(current.targetPath, payload);
-            written += 1;
-          }
-          continue;
-        }
-        if (buffer.length < TAR_BLOCK_BYTES)
-          break;
-        const header = buffer.subarray(0, TAR_BLOCK_BYTES);
-        buffer = buffer.subarray(TAR_BLOCK_BYTES);
-        if (isZeroBlock(header)) {
-          finishedEarly = true;
-          break;
-        }
-        const sizeText = readTarString(header, 124, 12).trim();
-        const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
-        if (!Number.isFinite(size) || size < 0) {
-          throw new Error("Archive entry size is invalid or truncated.");
-        }
-        const paddedSize = Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
-        const typeFlag = header.readUInt8(156);
-        if (typeFlag === 120) {
-          pending = { kind: "pax", size, paddedSize };
-          continue;
-        }
-        if (typeFlag === 76) {
-          pending = { kind: "gnu-longname", size, paddedSize };
-          continue;
-        }
-        if (typeFlag === 103) {
-          skipPayload(paddedSize);
-          continue;
-        }
-        const prefix = readTarString(header, 345, 155);
-        const headerName = readTarString(header, 0, 100);
-        const rawEntryPath = (nextPaxPath ?? nextGnuLongName ?? (prefix === "" ? headerName : `${prefix}/${headerName}`)).replace(/\\/gu, "/").replace(/^\.\/+/u, "");
-        nextPaxPath = void 0;
-        nextGnuLongName = void 0;
-        if (typeFlag !== 0 && typeFlag !== 48) {
-          skipPayload(paddedSize);
-          continue;
-        }
-        const parts = rawEntryPath.split("/").filter(Boolean);
-        if (parts.length <= strip) {
-          skipPayload(paddedSize);
-          continue;
-        }
-        const innerParts = parts.slice(strip);
-        if (innerParts.some((segment) => segment === "." || segment === ".." || segment.includes(":"))) {
-          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
-        }
-        const targetPath = resolve2(destRoot, ...innerParts);
-        const rel = relative(destRoot, targetPath);
-        if (!rel || rel.startsWith("..") || rel.includes(":")) {
-          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
-        }
-        pending = { kind: "file", targetPath, size, paddedSize };
-      }
-    }
-  };
-  let upstreamEnded = false;
-  try {
-    while (!finishedEarly) {
-      options.signal?.throwIfAborted();
-      const next = await rawReader.read();
-      if (next.done) {
-        upstreamEnded = true;
-        await pumpGunzip(null);
-        await processDecompressedQueue();
-        break;
-      }
-      compressedBytes += next.value.byteLength;
-      if (compressedBytes > options.maxCompressedBytes) {
-        throw new Error(`Archive download exceeded ${String(options.maxCompressedBytes)} bytes.`);
-      }
-      await pumpGunzip(next.value);
-      await processDecompressedQueue();
-    }
-    if (pending !== void 0 || skipBytes > 0) {
-      throw new Error("Archive entry size is invalid or truncated.");
-    }
-    return written;
-  } finally {
-    gunzip.destroy();
-    if (!upstreamEnded) {
-      await rawReader.cancel();
-    }
-    rawReader.releaseLock();
-  }
-}
-async function extractZipBuffer(zipBuffer, destinationDir, options) {
-  const strip = Math.max(0, options.stripComponents ?? 0);
-  const destRoot = resolve2(destinationDir);
-  const minEocdOffset = Math.max(0, zipBuffer.length - 65557);
-  let eocdOffset = -1;
-  for (let i = zipBuffer.length - 22; i >= minEocdOffset; i -= 1) {
-    if (zipBuffer.readUInt32LE(i) === 101010256) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  if (eocdOffset < 0) {
-    throw new Error("Invalid ZIP archive: End of Central Directory record not found.");
-  }
-  const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
-  const cdSize = zipBuffer.readUInt32LE(eocdOffset + 12);
-  const cdOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
-  if (cdOffset + cdSize > zipBuffer.length) {
-    throw new Error("Invalid ZIP archive: Central Directory extends past end of file.");
-  }
-  let cursor = cdOffset;
-  let extractedBytes = 0;
-  let written = 0;
-  for (let i = 0; i < totalEntries; i += 1) {
-    if (cursor + 46 > zipBuffer.length || zipBuffer.readUInt32LE(cursor) !== 33639248) {
-      throw new Error("Invalid ZIP archive: corrupt Central Directory entry.");
-    }
-    const compressionMethod = zipBuffer.readUInt16LE(cursor + 10);
-    const compressedSize = zipBuffer.readUInt32LE(cursor + 20);
-    const uncompressedSize = zipBuffer.readUInt32LE(cursor + 24);
-    const fileNameLen = zipBuffer.readUInt16LE(cursor + 28);
-    const extraLen = zipBuffer.readUInt16LE(cursor + 30);
-    const commentLen = zipBuffer.readUInt16LE(cursor + 32);
-    const localHeaderOffset = zipBuffer.readUInt32LE(cursor + 42);
-    const rawName = zipBuffer.subarray(cursor + 46, cursor + 46 + fileNameLen).toString("utf8").replace(/\\/gu, "/");
-    cursor += 46 + fileNameLen + extraLen + commentLen;
-    if (rawName.endsWith("/"))
-      continue;
-    let mappedRelative;
-    if (options.mapEntryPath) {
-      mappedRelative = options.mapEntryPath(rawName);
-    } else {
-      const parts = rawName.split("/").filter(Boolean);
-      mappedRelative = parts.length > strip ? parts.slice(strip).join("/") : null;
-    }
-    if (!mappedRelative)
-      continue;
-    const cleanParts = mappedRelative.replace(/\\/gu, "/").split("/").filter(Boolean);
-    if (cleanParts.length === 0 || cleanParts.some((seg) => seg === "." || seg === ".." || seg.includes(":"))) {
-      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
-    }
-    const targetPath = resolve2(destRoot, ...cleanParts);
-    const rel = relative(destRoot, targetPath);
-    if (!rel || rel.startsWith("..") || rel.includes(":")) {
-      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
-    }
-    extractedBytes += uncompressedSize;
-    if (extractedBytes > options.maxExtractedBytes) {
-      throw new Error(`ZIP uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
-    }
-    if (localHeaderOffset + 30 > zipBuffer.length || zipBuffer.readUInt32LE(localHeaderOffset) !== 67324752) {
-      throw new Error(`Invalid ZIP local file header for ${rawName}.`);
-    }
-    const localNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26);
-    const localExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28);
-    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
-    const dataEnd = dataStart + compressedSize;
-    if (dataEnd > zipBuffer.length) {
-      throw new Error(`ZIP entry data truncated for ${rawName}.`);
-    }
-    const compressedData = zipBuffer.subarray(dataStart, dataEnd);
-    let fileBytes;
-    if (compressionMethod === 0) {
-      fileBytes = compressedData;
-    } else if (compressionMethod === 8) {
-      fileBytes = inflateRawSync(compressedData);
-    } else {
-      throw new Error(`Unsupported ZIP compression method ${String(compressionMethod)} for ${rawName}.`);
-    }
-    await mkdir(dirname3(targetPath), { recursive: true });
-    await writeFile(targetPath, fileBytes);
-    written += 1;
-  }
-  return written;
-}
-var FASTMCP_V1_IMPORT = /\bmcp\.server\.fastmcp\b/;
-var MCP_REQUIREMENT_PREFIX = /^mcp(?:\[[^\]]*\])?(?:$|[\s<>=!~])/i;
-var MCP_BOUNDED_OR_PINNED = /(?:==|~=|<)/;
-function constrainFastMcpDependencies(dependencies, pythonSources) {
-  if (!pythonSources.some((source) => FASTMCP_V1_IMPORT.test(source)))
-    return [...dependencies];
-  return dependencies.map((spec) => {
-    const trimmed = spec.trim();
-    const semi = trimmed.indexOf(";");
-    const req = (semi === -1 ? trimmed : trimmed.slice(0, semi)).trimEnd();
-    if (!MCP_REQUIREMENT_PREFIX.test(req))
-      return spec;
-    if (MCP_BOUNDED_OR_PINNED.test(req))
-      return spec;
-    const bounded = /[<>=!~]/.test(req) ? `${req},<2` : `${req}<2`;
-    return semi === -1 ? bounded : `${bounded}${trimmed.slice(semi)}`;
-  });
-}
 
 // packages/core/dist/license.js
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
-import { existsSync as existsSync3, mkdirSync as mkdirSync2, readFileSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync, writeFileSync } from "node:fs";
 import { cpus, hostname, networkInterfaces, platform, arch } from "node:os";
-import { dirname as dirname4, join as join3 } from "node:path";
+import { dirname as dirname3, join as join3 } from "node:path";
 var LICENSE_PREFIX = "EA1";
 var VIRTUAL_NIC_NAME_PATTERN = /(?:vethernet|wsl|hyper-v|vmware|vmnet|virtualbox|vbox|docker|tailscale|wireguard|zerotier|hamachi|radmin|clash|mihomo|sing-box|v2ray|tun\d*|tap\d*|utun|bluetooth|npcap|loopback|virtual|^br-|^veth|^wg\d*)/i;
 var VIRTUAL_MAC_PREFIXES = [
@@ -2735,24 +1703,32 @@ function isVirtualNetworkInterface(interfaceName, mac) {
   return false;
 }
 var cachedOsMachineId;
+function resolveWindowsRegExe() {
+  const sysRoot = process.env.SystemRoot || process.env.WINDIR || "C:\\Windows";
+  const candidate = join3(sysRoot, "System32", "reg.exe");
+  return existsSync2(candidate) ? candidate : "reg.exe";
+}
 function readWindowsMachineGuid() {
+  const regExe = resolveWindowsRegExe();
   const queries = [
     ["HKLM\\SOFTWARE\\Microsoft\\Cryptography", "MachineGuid"],
     ["HKLM\\SYSTEM\\CurrentControlSet\\Control\\IDConfigDB\\Hardware Profiles\\0001", "HwProfileGuid"]
   ];
   for (const [keyPath, valueName] of queries) {
-    try {
-      const out = execFileSync("reg.exe", ["query", keyPath, "/v", valueName], {
-        encoding: "utf8",
-        timeout: 3e3,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "ignore"]
-      });
-      const match = new RegExp(`${valueName}\\s+REG_\\w+\\s+([^\\r\\n]+)`, "i").exec(out);
-      const val = match?.[1]?.trim().replace(/^\{|\}$/g, "").toLowerCase();
-      if (val && val.length >= 8)
-        return `win-guid:${val}`;
-    } catch {
+    for (const extraArgs of [["/reg:64"], []]) {
+      try {
+        const out = execFileSync(regExe, ["query", keyPath, "/v", valueName, ...extraArgs], {
+          encoding: "utf8",
+          timeout: 3e3,
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "ignore"]
+        });
+        const match = new RegExp(`${valueName}\\s+REG_\\w+\\s+([^\\r\\n]+)`, "i").exec(out);
+        const val = match?.[1]?.trim().replace(/^\{|\}$/g, "").toLowerCase();
+        if (val && val.length >= 8)
+          return `win-guid:${val}`;
+      } catch {
+      }
     }
   }
   return null;
@@ -2774,7 +1750,7 @@ function readMacOsPlatformUuid() {
 }
 function readLinuxMachineId() {
   for (const filePath of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
-    if (!existsSync3(filePath))
+    if (!existsSync2(filePath))
       continue;
     try {
       const val = readFileSync(filePath, "utf8").trim().toLowerCase();
@@ -2995,7 +1971,7 @@ function resolveActiveLicenseKey(homeDir) {
   if (fromEnv)
     return fromEnv;
   const filePath = licenseFilePath(homeDir);
-  if (existsSync3(filePath)) {
+  if (existsSync2(filePath)) {
     const content = readFileSync(filePath, "utf8").trim();
     if (content)
       return content;
@@ -3004,10 +1980,1044 @@ function resolveActiveLicenseKey(homeDir) {
 }
 function saveStoredLicenseKey(homeDir, licenseKey) {
   const filePath = licenseFilePath(homeDir);
-  mkdirSync2(dirname4(filePath), { recursive: true });
+  mkdirSync2(dirname3(filePath), { recursive: true });
   writeFileSync(filePath, `${licenseKey.trim()}
 `, "utf8");
   return filePath;
+}
+
+// packages/core/dist/detect.js
+var execFileAsync = promisify(execFile);
+var ENV_DISCOVERY_RULES = {
+  solidworks: {
+    directKeys: ["SOLIDWORKS_EXE"],
+    rootKeys: ["SOLIDWORKS_ROOT"],
+    rootPatterns: [],
+    relativePaths: ["SLDWORKS.exe", win32.join("SOLIDWORKS", "SLDWORKS.exe")]
+  },
+  catia: {
+    directKeys: ["CATIA_EXE"],
+    rootKeys: ["CATIA_ROOT"],
+    rootPatterns: [],
+    relativePaths: [win32.join("win_b64", "code", "bin", "CNEXT.exe")]
+  },
+  nx: {
+    directKeys: ["NX_EXE"],
+    rootKeys: ["UGII_BASE_DIR"],
+    rootPatterns: [],
+    relativePaths: [win32.join("NXBIN", "ugraf.exe"), win32.join("UGII", "ugraf.exe")]
+  },
+  creo: {
+    directKeys: ["CREO_EXE", "CREO_PARAMETRIC_EXE"],
+    rootKeys: ["CREO_ROOT", "PTC_CREO_ROOT", "PRO_DIRECTORY"],
+    rootPatterns: [],
+    relativePaths: [
+      win32.join("Parametric", "bin", "parametric.exe"),
+      win32.join("bin", "parametric.exe"),
+      "parametric.exe"
+    ]
+  },
+  eplan: {
+    directKeys: ["EPLAN_EXE"],
+    rootKeys: [],
+    rootPatterns: [],
+    relativePaths: []
+  },
+  abaqus: {
+    directKeys: ["ABAQUS_CMD", "ABAQUS_BAT"],
+    rootKeys: ["SIMULIA_ROOT", "ABAQUS_ROOT"],
+    rootPatterns: [],
+    relativePaths: [win32.join("Commands", "abaqus.bat"), "abaqus.bat"]
+  },
+  "ansys-workbench": {
+    directKeys: [],
+    rootKeys: ["ANSYS_ROOT"],
+    rootPatterns: [/^AWP_ROOT\d+$/i],
+    relativePaths: [win32.join("Framework", "bin", "Win64", "RunWB2.exe")]
+  },
+  "ansys-fluent": {
+    directKeys: [],
+    rootKeys: ["FLUENT_ROOT", "ANSYS_ROOT"],
+    rootPatterns: [/^AWP_ROOT\d+$/i],
+    relativePaths: [win32.join("fluent", "ntbin", "win64", "fluent.exe"), win32.join("ntbin", "win64", "fluent.exe")]
+  },
+  "ansys-aedt": {
+    directKeys: [],
+    rootKeys: ["AEDT_INSTALL_DIR"],
+    rootPatterns: [/^ANSYSEM_ROOT\d+$/i, /^AWP_ROOT\d+$/i],
+    relativePaths: ["ansysedt.exe", win32.join("AnsysEM", "ansysedt.exe")]
+  },
+  comsol: {
+    directKeys: [],
+    rootKeys: ["COMSOL_ROOT", "COMSOL_HOME", "COMSOL_INSTALL_DIR"],
+    rootPatterns: [],
+    relativePaths: [win32.join("bin", "win64", "comsol.exe"), win32.join("bin", "win64", "comsolmphserver.exe"), "comsol.exe"]
+  },
+  cst: {
+    directKeys: ["CST_DESIGN_ENVIRONMENT_EXE"],
+    rootKeys: ["CST_INSTALL_ROOT", "CST_ROOT", "CST_STUDIO_ROOT"],
+    rootPatterns: [],
+    relativePaths: [
+      win32.join("AMD64", "CST DESIGN ENVIRONMENT_AMD64.exe"),
+      win32.join("AMD64", "CST DESIGN ENVIRONMENT.exe"),
+      "CST DESIGN ENVIRONMENT_AMD64.exe",
+      "CST DESIGN ENVIRONMENT.exe"
+    ]
+  },
+  ansa: {
+    directKeys: ["ANSA_EXECUTABLE"],
+    rootKeys: ["ANSA_ROOT", "BETA_CAE_ROOT"],
+    rootPatterns: [],
+    relativePaths: ["ansa64.bat", "ansa64.exe", "ansa.bat"]
+  },
+  hyperworks: {
+    directKeys: ["HYPERWORKS_EXE"],
+    rootKeys: ["HYPERWORKS_HOME", "ALTAIR_HOME"],
+    rootPatterns: [],
+    relativePaths: [
+      win32.join("hwdesktop", "hwx", "bin", "win64", "runhwx.exe"),
+      win32.join("hwdesktop", "hm", "bin", "win64", "hmbatch.exe")
+    ]
+  },
+  adams: {
+    directKeys: ["ADAMS_LAUNCHER"],
+    rootKeys: ["ADAMS_ROOT"],
+    rootPatterns: [],
+    relativePaths: [win32.join("common", "mdi.bat"), "mdi.bat"]
+  },
+  calculix: {
+    directKeys: ["CCX_EXE"],
+    rootKeys: ["CALCULIX_ROOT"],
+    rootPatterns: [],
+    relativePaths: ["ccx.exe", win32.join("bin", "ccx.exe")]
+  },
+  kicad: {
+    directKeys: ["KICAD_EXE"],
+    rootKeys: ["KICAD_PATH", "KICAD_ROOT"],
+    rootPatterns: [],
+    relativePaths: [win32.join("bin", "kicad.exe"), "kicad.exe"]
+  },
+  "easyeda-pro": {
+    directKeys: ["EASYEDA_PRO_EXE", "EASYEDA_BIN"],
+    rootKeys: ["EASYEDA_PRO_ROOT"],
+    rootPatterns: [],
+    relativePaths: ["lceda-pro.exe", "easyeda.exe"]
+  },
+  ads: {
+    directKeys: ["ADS_EXE"],
+    rootKeys: ["ADS_INSTALL_ROOT", "HPEESOF_DIR"],
+    rootPatterns: [],
+    relativePaths: [win32.join("bin", "ads.exe"), win32.join("bin", "hpeesofde.exe"), "ads.exe"]
+  }
+};
+function isFile(filePath) {
+  try {
+    return statSync2(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+function subdirectories(root) {
+  if (!existsSync3(root))
+    return [];
+  try {
+    return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => win32.join(root, entry.name));
+  } catch {
+    return [];
+  }
+}
+function defaultWindowsDrives() {
+  return Array.from({ length: 24 }, (_, idx) => `${String.fromCharCode(67 + idx)}:\\`).filter(existsSync3);
+}
+function ansysVersionRoots(drive) {
+  const parents = [
+    win32.join(drive, "Program Files", "ANSYS Inc"),
+    win32.join(drive, "ANSYS Inc"),
+    ...subdirectories(drive).filter((dir) => /[\\/]ansys[^\\/]*$/i.test(dir)).map((dir) => win32.join(dir, "ANSYS Inc"))
+  ];
+  return parents.flatMap(subdirectories);
+}
+function environmentCandidates(id, env) {
+  const rule = ENV_DISCOVERY_RULES[id];
+  if (!rule)
+    return [];
+  const direct = rule.directKeys.flatMap((key) => env[key] ? [env[key]] : []);
+  const patternRoots = Object.entries(env).filter(([key]) => rule.rootPatterns.some((pattern) => pattern.test(key))).map(([, val]) => val);
+  const roots = [...rule.rootKeys.map((key) => env[key]), ...patternRoots];
+  const expanded = roots.flatMap((root) => root ? rule.relativePaths.map((rel) => win32.join(root, rel)) : []);
+  return [...direct, ...expanded];
+}
+function creoParametricCandidatesFromRoot(root) {
+  const clean = root.replace(/[\\/]+$/u, "");
+  if (!clean)
+    return [];
+  const base = win32.basename(clean).toLowerCase();
+  const out = [];
+  if (base === "parametric.exe") {
+    out.push(clean);
+    return out;
+  }
+  if (base === "xtop.exe") {
+    const creoRoot = win32.dirname(win32.dirname(win32.dirname(win32.dirname(clean))));
+    out.push(win32.join(creoRoot, "Parametric", "bin", "parametric.exe"));
+    const creoRootDatecode = win32.dirname(creoRoot);
+    out.push(win32.join(creoRootDatecode, "Parametric", "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "common files") {
+    out.push(win32.join(win32.dirname(clean), "Parametric", "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "parametric") {
+    out.push(win32.join(clean, "bin", "parametric.exe"));
+    return out;
+  }
+  if (base === "bin") {
+    out.push(win32.join(clean, "parametric.exe"));
+    return out;
+  }
+  out.push(win32.join(clean, "Parametric", "bin", "parametric.exe"), win32.join(clean, "bin", "parametric.exe"), win32.join(clean, "parametric.exe"));
+  return out;
+}
+function parsePtcRegistryOutput(raw) {
+  const parametricSet = /* @__PURE__ */ new Set();
+  const commonSet = /* @__PURE__ */ new Set();
+  const rawPaths = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const match = /^\s*(InstallLocation|InstallDir|CommonFilesLocation|[0-9a-f]{16,}|\(Default\))\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/i.exec(line);
+    if (!match)
+      continue;
+    const key = match[1].toLowerCase();
+    const val = match[2].trim().replace(/^"+|"+$/g, "").replace(/[\\/]+$/u, "");
+    if (!val || !/^[a-z]:\\/i.test(val))
+      continue;
+    if (/\\program files\\common files\\ptc\\creo\\/i.test(val))
+      continue;
+    rawPaths.push(`${key}|${val}`);
+  }
+  rawPaths.sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
+  for (const entry of rawPaths) {
+    const sep = entry.indexOf("|");
+    const key = entry.slice(0, sep);
+    const val = entry.slice(sep + 1);
+    if (key === "commonfileslocation" || /\\common files$/i.test(val)) {
+      commonSet.add(val);
+      for (const p of creoParametricCandidatesFromRoot(val))
+        parametricSet.add(p);
+    } else {
+      for (const p of creoParametricCandidatesFromRoot(val))
+        parametricSet.add(p);
+      commonSet.add(win32.join(val, "Common Files"));
+      if (/\\parametric$/i.test(val)) {
+        commonSet.add(win32.join(win32.dirname(val), "Common Files"));
+      }
+    }
+  }
+  return {
+    parametricCandidates: [...parametricSet],
+    commonFilesCandidates: [...commonSet]
+  };
+}
+async function detectCreoFromWindowsRegistry(timeoutMs = 3e3) {
+  if (process.platform !== "win32") {
+    return { parametricCandidates: [], commonFilesCandidates: [] };
+  }
+  try {
+    const { stdout } = await execFileAsync(resolveWindowsRegExe(), ["query", "HKLM\\SOFTWARE\\PTC", "/s"], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: timeoutMs,
+      maxBuffer: 2 * 1024 * 1024
+    });
+    return parsePtcRegistryOutput(stdout);
+  } catch {
+    return { parametricCandidates: [], commonFilesCandidates: [] };
+  }
+}
+async function detectRunningCreoExecutables(timeoutMs = 3e3) {
+  if (process.platform !== "win32")
+    return [];
+  try {
+    const { stdout } = await execFileAsync("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "Get-Process -Name parametric,xtop -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Path } catch {} } | Where-Object { $_ } | Select-Object -Unique"
+    ], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: timeoutMs
+    });
+    const out = [];
+    for (const line of stdout.split(/\r?\n/)) {
+      const p = line.trim();
+      if (!p)
+        continue;
+      out.push(p);
+      for (const derived of creoParametricCandidatesFromRoot(p)) {
+        if (!out.includes(derived))
+          out.push(derived);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+function standardWindowsCandidates(id, drives = defaultWindowsDrives()) {
+  return drives.flatMap((drive) => {
+    const programs = win32.join(drive, "Program Files");
+    switch (id) {
+      case "solidworks":
+        return ["SOLIDWORKS Corp", "SolidWorks Corp"].map((vendor) => win32.join(programs, vendor, "SOLIDWORKS", "SLDWORKS.exe"));
+      case "catia":
+        return subdirectories(win32.join(programs, "Dassault Systemes")).map((root) => win32.join(root, "win_b64", "code", "bin", "CNEXT.exe"));
+      case "nx":
+        return subdirectories(win32.join(programs, "Siemens")).map((root) => win32.join(root, "NXBIN", "ugraf.exe"));
+      case "creo": {
+        const ptcParents = [
+          win32.join(programs, "PTC"),
+          win32.join(drive, "PTC"),
+          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].map((folder) => win32.join(drive, folder, "PTC"))
+        ];
+        const directCreoRoots = [
+          ...subdirectories(drive).filter((dir) => /creo|ptc/i.test(win32.basename(dir))),
+          ...subdirectories(programs).filter((dir) => /creo/i.test(win32.basename(dir))),
+          ...["Software", "Soft", "CAD", "Tools", "App", "Apps"].flatMap((folder) => subdirectories(win32.join(drive, folder))).filter((dir) => /creo|ptc/i.test(win32.basename(dir)))
+        ];
+        const firstLevel = [...ptcParents.flatMap(subdirectories), ...directCreoRoots];
+        const secondLevel = firstLevel.flatMap((dir) => subdirectories(dir).filter((sub) => /creo/i.test(win32.basename(sub))));
+        const allRoots = [.../* @__PURE__ */ new Set([...firstLevel, ...secondLevel])].sort((a, b) => b.localeCompare(a, void 0, { numeric: true }));
+        return allRoots.flatMap((root) => [
+          win32.join(root, "Parametric", "bin", "parametric.exe"),
+          win32.join(root, "bin", "parametric.exe")
+        ]);
+      }
+      case "inventor":
+        return subdirectories(win32.join(programs, "Autodesk")).filter((dir) => /inventor/i.test(dir)).map((root) => win32.join(root, "Bin", "Inventor.exe"));
+      case "autocad":
+        return subdirectories(win32.join(programs, "Autodesk")).filter((dir) => /autocad/i.test(dir)).map((root) => win32.join(root, "acad.exe"));
+      case "fusion":
+        return subdirectories(win32.join(drive, "Users")).flatMap((userDir) => subdirectories(win32.join(userDir, "AppData", "Local", "Autodesk", "webdeploy", "production"))).map((prod) => win32.join(prod, "Fusion360.exe"));
+      case "eplan":
+        return subdirectories(win32.join(programs, "EPLAN", "Platform")).flatMap((ver) => [win32.join(ver, "Bin", "W3u.exe"), win32.join(ver, "Bin", "EPLAN.exe")]);
+      case "abaqus":
+        return [win32.join(drive, "SIMULIA", "Commands", "abaqus.bat")];
+      case "ansys-workbench":
+        return ansysVersionRoots(drive).map((root) => win32.join(root, "Framework", "bin", "Win64", "RunWB2.exe"));
+      case "ansys-fluent":
+        return ansysVersionRoots(drive).map((root) => win32.join(root, "fluent", "ntbin", "win64", "fluent.exe"));
+      case "ansys-aedt":
+        return ansysVersionRoots(drive).flatMap((root) => [
+          win32.join(root, "AnsysEM", "ansysedt.exe"),
+          win32.join(root, "Win64", "ansysedt.exe")
+        ]);
+      case "cst":
+        return [programs, win32.join(drive, "Program Files (x86)"), win32.join(programs, "Dassault Systemes")].flatMap(subdirectories).filter((dir) => /cst/i.test(dir)).flatMap((root) => [
+          win32.join(root, "AMD64", "CST DESIGN ENVIRONMENT_AMD64.exe"),
+          win32.join(root, "AMD64", "CST DESIGN ENVIRONMENT.exe")
+        ]);
+      case "comsol":
+        return [win32.join(programs, "COMSOL"), win32.join(drive, "COMSOL")].flatMap(subdirectories).flatMap((root) => [
+          win32.join(root, "Multiphysics", "bin", "win64", "comsol.exe"),
+          win32.join(root, "Multiphysics", "bin", "win64", "comsolmphserver.exe"),
+          win32.join(root, "bin", "win64", "comsol.exe")
+        ]);
+      case "ansa":
+        return [win32.join(programs, "BETA_CAE_Systems"), win32.join(drive, "BETA_CAE_Systems")].flatMap(subdirectories).flatMap((root) => [win32.join(root, "ansa64.bat"), win32.join(root, "ansa64.exe")]);
+      case "hyperworks":
+        return [
+          ...subdirectories(win32.join(programs, "Altair")),
+          ...subdirectories(drive).filter((dir) => /[\\/]altair[^\\/]*$/i.test(dir))
+        ].map((root) => win32.join(root, "hwdesktop", "hwx", "bin", "win64", "runhwx.exe"));
+      case "star-ccm":
+        return subdirectories(win32.join(programs, "Siemens")).flatMap(subdirectories).filter((dir) => /star-ccm/i.test(dir)).map((root) => win32.join(root, "star", "bin", "starccm+.exe"));
+      case "flotherm":
+        return [win32.join(programs, "Siemens"), win32.join(programs, "Mentor Graphics")].flatMap(subdirectories).filter((dir) => /flotherm/i.test(dir)).map((root) => win32.join(root, "flosuite", "bin", "flotherm.exe"));
+      case "adams":
+        return [win32.join(programs, "MSC.Software", "Adams"), win32.join(programs, "Hexagon", "Adams")].flatMap(subdirectories).map((ver) => win32.join(ver, "common", "mdi.bat"));
+      case "flac3d":
+        return subdirectories(win32.join(programs, "Itasca")).filter((dir) => /flac3d/i.test(dir)).flatMap((root) => [
+          win32.join(root, "exe64", "flac3d900_gui.exe"),
+          win32.join(root, "exe64", "flac3d800_gui.exe"),
+          win32.join(root, "exe64", "flac3d700_gui.exe")
+        ]);
+      case "calculix":
+        return [
+          win32.join(drive, "CalculiX", "ccx.exe"),
+          win32.join(programs, "CalculiX", "ccx.exe"),
+          win32.join(programs, "bConverged", "CalculiX", "ccx", "ccx.exe")
+        ];
+      case "kicad":
+        return subdirectories(win32.join(programs, "KiCad")).map((root) => win32.join(root, "bin", "kicad.exe"));
+      case "easyeda-pro":
+        return [
+          win32.join(programs, "lceda-pro", "lceda-pro.exe"),
+          win32.join(programs, "EasyEDA Pro", "lceda-pro.exe")
+        ];
+      case "altium-designer":
+        return subdirectories(win32.join(programs, "Altium")).map((root) => win32.join(root, "X2.EXE"));
+      case "ads":
+        return [win32.join(programs, "Keysight"), win32.join(drive, "Keysight")].flatMap(subdirectories).filter((dir) => /ads/i.test(dir)).flatMap((root) => [win32.join(root, "bin", "ads.exe"), win32.join(root, "bin", "hpeesofde.exe")]);
+    }
+  });
+}
+var PATH_COMMANDS = {
+  solidworks: "SLDWORKS.exe",
+  catia: "CNEXT.exe",
+  nx: "ugraf.exe",
+  creo: "parametric.exe",
+  inventor: "Inventor.exe",
+  autocad: "acad.exe",
+  fusion: "Fusion360.exe",
+  eplan: "W3u.exe",
+  abaqus: "abaqus",
+  "ansys-workbench": "RunWB2.exe",
+  "ansys-fluent": "fluent.exe",
+  "ansys-aedt": "ansysedt.exe",
+  comsol: "comsol.exe",
+  cst: "CST DESIGN ENVIRONMENT_AMD64.exe",
+  ansa: "ansa64.bat",
+  hyperworks: "runhwx.exe",
+  "star-ccm": "starccm+.exe",
+  flotherm: "flotherm.exe",
+  adams: "adams2024_1",
+  flac3d: "flac3d900_gui.exe",
+  calculix: "ccx",
+  kicad: "kicad.exe",
+  "easyeda-pro": "lceda-pro.exe",
+  "altium-designer": "X2.EXE",
+  ads: "ads.exe"
+};
+async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
+  if (explicitPath) {
+    const trimmed = explicitPath.trim().replace(/^"+|"+$/g, "");
+    if (isFile(trimmed)) {
+      return { installed: true, detail: trimmed };
+    }
+    if (id === "creo" && trimmed) {
+      const resolved = creoParametricCandidatesFromRoot(trimmed).find(isFile);
+      if (resolved)
+        return { installed: true, detail: resolved };
+      if (existsSync3(win32.join(trimmed, "x86e_win64", "obj", "pro_comm_msg.exe"))) {
+        return { installed: true, detail: trimmed };
+      }
+    }
+    return { installed: false, detail: trimmed };
+  }
+  const candidates = environmentCandidates(id, process.env);
+  const command = PATH_COMMANDS[id];
+  const locator = process.platform === "win32" ? "where.exe" : "which";
+  const posixCommand = command.replace(/\.(exe|bat)$/i, "");
+  try {
+    const { stdout } = await execFileAsync(locator, [process.platform === "win32" ? command : posixCommand], {
+      windowsHide: true,
+      timeout: timeoutMs
+    });
+    candidates.push(...stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+  } catch {
+  }
+  if (process.platform === "win32") {
+    if (id === "creo") {
+      const [regInfo, running] = await Promise.all([
+        detectCreoFromWindowsRegistry(Math.min(timeoutMs, 3e3)),
+        detectRunningCreoExecutables(Math.min(timeoutMs, 3e3))
+      ]);
+      candidates.push(...running, ...regInfo.parametricCandidates);
+    }
+    candidates.push(...standardWindowsCandidates(id));
+  }
+  const matched = candidates.find(isFile);
+  return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
+}
+function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
+  return new Promise((resolve9) => {
+    const socket = createConnection({ host, port });
+    const done = (ok) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve9(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => done(true));
+    socket.once("timeout", () => done(false));
+    socket.once("error", () => done(false));
+  });
+}
+
+// packages/core/dist/archive.js
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname as dirname4, relative, resolve as resolve2 } from "node:path";
+import { createGunzip, inflateRawSync } from "node:zlib";
+var TAR_BLOCK_BYTES = 512;
+function readTarString(block, start, length) {
+  let end = start;
+  const limit = start + length;
+  while (end < limit && block[end] !== 0)
+    end += 1;
+  return Buffer.from(block.subarray(start, end)).toString("utf8");
+}
+function isZeroBlock(block) {
+  for (let i = 0; i < block.length; i += 1) {
+    if (block[i] !== 0)
+      return false;
+  }
+  return true;
+}
+function parsePaxPath(payload) {
+  const text = Buffer.from(payload).toString("utf8");
+  let cursor = 0;
+  while (cursor < text.length) {
+    const space = text.indexOf(" ", cursor);
+    if (space <= cursor)
+      break;
+    const length = Number.parseInt(text.slice(cursor, space), 10);
+    if (!Number.isFinite(length) || length <= space - cursor + 1 || cursor + length > text.length)
+      break;
+    const record = text.slice(space + 1, cursor + length - 1);
+    cursor += length;
+    if (record.startsWith("path="))
+      return record.slice(5);
+  }
+  return void 0;
+}
+function findUnquotedChar(text, target) {
+  let quote = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote === null) {
+      if (ch === target)
+        return i;
+      if (ch === '"' || ch === "'")
+        quote = ch;
+    } else if (ch === "\\" && quote === '"') {
+      i += 1;
+    } else if (ch === quote) {
+      quote = null;
+    }
+  }
+  return -1;
+}
+function stripTomlComment(line) {
+  const hash = findUnquotedChar(line, "#");
+  return hash >= 0 ? line.slice(0, hash) : line;
+}
+function parseQuotedArrayItems(body) {
+  const items = [];
+  let index = 0;
+  while (index < body.length) {
+    const ch = body[index];
+    if (ch !== '"' && ch !== "'") {
+      index += 1;
+      continue;
+    }
+    const quote = ch;
+    index += 1;
+    let value = "";
+    while (index < body.length && body[index] !== quote) {
+      if (quote === '"' && body[index] === "\\" && index + 1 < body.length) {
+        index += 1;
+      }
+      value += body.charAt(index);
+      index += 1;
+    }
+    index += 1;
+    const trimmed = value.trim();
+    if (trimmed !== "")
+      items.push(trimmed);
+  }
+  return items;
+}
+function parsePyprojectVersion(tomlText) {
+  let inProject = false;
+  for (const rawLine of tomlText.split(/\r?\n/u)) {
+    const line = stripTomlComment(rawLine).trim();
+    if (line === "")
+      continue;
+    if (line.startsWith("[") && line.endsWith("]")) {
+      inProject = line.slice(1, -1).trim() === "project";
+      continue;
+    }
+    if (!inProject)
+      continue;
+    const match = /^version\s*=\s*["']([^"']+)["']$/u.exec(line);
+    if (match?.[1])
+      return match[1].trim();
+  }
+  return void 0;
+}
+function compareSemver(a, b) {
+  const parse = (value) => {
+    const core = value.trim().replace(/^v/iu, "").split(/[-+]/u)[0] ?? "";
+    return core.split(".").map((part) => {
+      const n = Number.parseInt(part, 10);
+      return Number.isFinite(n) ? n : 0;
+    });
+  };
+  const left = parse(a);
+  const right = parse(b);
+  const len = Math.max(left.length, right.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const l = left[i] ?? 0;
+    const r = right[i] ?? 0;
+    if (l !== r)
+      return l > r ? 1 : -1;
+  }
+  return 0;
+}
+function parsePyprojectDependencies(tomlText) {
+  let inProject = false;
+  let arrayChunk = "";
+  let collecting = false;
+  for (const rawLine of tomlText.split(/\r?\n/u)) {
+    const line = stripTomlComment(rawLine).trim();
+    if (line === "")
+      continue;
+    if (!collecting && line.startsWith("[") && line.endsWith("]")) {
+      inProject = line.slice(1, -1).trim() === "project";
+      continue;
+    }
+    if (!inProject)
+      continue;
+    if (!collecting) {
+      if (!/^dependencies\s*=\s*\[/u.test(line))
+        continue;
+      collecting = true;
+      arrayChunk = line.slice(line.indexOf("[") + 1);
+    } else {
+      arrayChunk += `
+${line}`;
+    }
+    const closeIndex = findUnquotedChar(arrayChunk, "]");
+    if (closeIndex >= 0) {
+      return parseQuotedArrayItems(arrayChunk.slice(0, closeIndex));
+    }
+  }
+  return [];
+}
+async function extractTarGzStreamSubpath(compressedStream, subpath, destinationDir, options) {
+  const normalizedSubpath = subpath.replace(/^\/+|\/+$/gu, "");
+  const destRoot = resolve2(destinationDir);
+  const rawReader = compressedStream.getReader();
+  const gunzip = createGunzip();
+  const decompressedQueue = [];
+  gunzip.on("data", (chunk) => {
+    decompressedQueue.push(chunk);
+  });
+  const pumpGunzip = (chunk) => new Promise((resolvePump, rejectPump) => {
+    const onError = (err) => {
+      rejectPump(err);
+    };
+    gunzip.once("error", onError);
+    const done = () => {
+      gunzip.off("error", onError);
+      resolvePump();
+    };
+    if (chunk === null)
+      gunzip.end(done);
+    else
+      gunzip.write(chunk, done);
+  });
+  let compressedBytes = 0;
+  let decompressedBytes = 0;
+  let buffer = Buffer.alloc(0);
+  let skipBytes = 0;
+  let nextPaxPath;
+  let pending;
+  let written = 0;
+  let finishedEarly = false;
+  const processDecompressedQueue = async () => {
+    while (!finishedEarly) {
+      const nextChunk = decompressedQueue.shift();
+      if (nextChunk === void 0)
+        break;
+      decompressedBytes += nextChunk.byteLength;
+      if (decompressedBytes > options.maxExtractedBytes) {
+        finishedEarly = true;
+        throw new Error(`Archive uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
+      }
+      let incoming = nextChunk;
+      if (skipBytes > 0) {
+        const drop = Math.min(skipBytes, incoming.byteLength);
+        skipBytes -= drop;
+        if (drop === incoming.byteLength)
+          continue;
+        incoming = incoming.subarray(drop);
+      }
+      buffer = buffer.length === 0 ? Buffer.from(incoming) : Buffer.concat([buffer, incoming]);
+      const skipPayload = (paddedSize) => {
+        const drop = Math.min(paddedSize, buffer.length);
+        buffer = buffer.subarray(drop);
+        skipBytes = paddedSize - drop;
+      };
+      for (; ; ) {
+        if (skipBytes > 0)
+          break;
+        if (pending !== void 0) {
+          if (buffer.length < pending.paddedSize)
+            break;
+          const payload = buffer.subarray(0, pending.size);
+          buffer = buffer.subarray(pending.paddedSize);
+          const current = pending;
+          pending = void 0;
+          if (current.kind === "pax") {
+            nextPaxPath = parsePaxPath(payload);
+          } else {
+            await mkdir(dirname4(current.targetPath), { recursive: true });
+            await writeFile(current.targetPath, payload);
+            written += 1;
+          }
+          continue;
+        }
+        if (buffer.length < TAR_BLOCK_BYTES)
+          break;
+        const header = buffer.subarray(0, TAR_BLOCK_BYTES);
+        buffer = buffer.subarray(TAR_BLOCK_BYTES);
+        if (isZeroBlock(header)) {
+          finishedEarly = true;
+          break;
+        }
+        const sizeText = readTarString(header, 124, 12).trim();
+        const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
+        if (!Number.isFinite(size) || size < 0) {
+          throw new Error("Archive entry size is invalid or truncated.");
+        }
+        const paddedSize = Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
+        const typeFlag = header.readUInt8(156);
+        if (typeFlag === 120) {
+          pending = { kind: "pax", size, paddedSize };
+          continue;
+        }
+        if (typeFlag === 103) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const prefix = readTarString(header, 345, 155);
+        const headerName = readTarString(header, 0, 100);
+        const rawEntryPath = nextPaxPath ?? (prefix === "" ? headerName : `${prefix}/${headerName}`);
+        nextPaxPath = void 0;
+        const slash = rawEntryPath.indexOf("/");
+        const repoRelative = slash > 0 ? rawEntryPath.slice(slash + 1).replace(/\/+$/gu, "") : "";
+        const inTargetSubtree = slash > 0 && (repoRelative === normalizedSubpath || repoRelative.startsWith(`${normalizedSubpath}/`));
+        if (!inTargetSubtree) {
+          if (written > 0) {
+            finishedEarly = true;
+            break;
+          }
+          skipPayload(paddedSize);
+          continue;
+        }
+        if (typeFlag === 49 || typeFlag === 50) {
+          throw new Error(`Archive link entry refused: ${repoRelative}`);
+        }
+        if (typeFlag !== 0 && typeFlag !== 48) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const innerRelative = repoRelative.slice(normalizedSubpath.length).replace(/^\/+/gu, "");
+        if (innerRelative === "" || innerRelative.includes("\\") || innerRelative.includes(":") || innerRelative.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
+          throw new Error(`Archive path escapes target directory: ${repoRelative}`);
+        }
+        pending = { kind: "file", targetPath: resolve2(destRoot, innerRelative), size, paddedSize };
+      }
+    }
+  };
+  let upstreamEnded = false;
+  try {
+    while (!finishedEarly) {
+      options.signal?.throwIfAborted();
+      const next = await rawReader.read();
+      if (next.done) {
+        upstreamEnded = true;
+        await pumpGunzip(null);
+        await processDecompressedQueue();
+        break;
+      }
+      compressedBytes += next.value.byteLength;
+      if (compressedBytes > options.maxCompressedBytes) {
+        throw new Error(`Archive download exceeded ${String(options.maxCompressedBytes)} bytes.`);
+      }
+      await pumpGunzip(next.value);
+      await processDecompressedQueue();
+    }
+    if (pending !== void 0 || skipBytes > 0) {
+      throw new Error("Archive entry size is invalid or truncated.");
+    }
+    return written;
+  } finally {
+    gunzip.destroy();
+    if (!upstreamEnded) {
+      await rawReader.cancel();
+    }
+    rawReader.releaseLock();
+  }
+}
+async function extractTarGzStream(compressedStream, destinationDir, options) {
+  const strip = Math.max(0, options.stripComponents ?? 0);
+  const destRoot = resolve2(destinationDir);
+  const rawReader = compressedStream.getReader();
+  const gunzip = createGunzip();
+  const decompressedQueue = [];
+  gunzip.on("data", (chunk) => {
+    decompressedQueue.push(chunk);
+  });
+  const pumpGunzip = (chunk) => new Promise((resolvePump, rejectPump) => {
+    const onError = (err) => {
+      rejectPump(err);
+    };
+    gunzip.once("error", onError);
+    const done = () => {
+      gunzip.off("error", onError);
+      resolvePump();
+    };
+    if (chunk === null)
+      gunzip.end(done);
+    else
+      gunzip.write(chunk, done);
+  });
+  let compressedBytes = 0;
+  let decompressedBytes = 0;
+  let buffer = Buffer.alloc(0);
+  let skipBytes = 0;
+  let nextPaxPath;
+  let nextGnuLongName;
+  let pending;
+  let written = 0;
+  let finishedEarly = false;
+  const processDecompressedQueue = async () => {
+    while (!finishedEarly) {
+      const nextChunk = decompressedQueue.shift();
+      if (nextChunk === void 0)
+        break;
+      decompressedBytes += nextChunk.byteLength;
+      if (decompressedBytes > options.maxExtractedBytes) {
+        finishedEarly = true;
+        throw new Error(`Archive uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
+      }
+      let incoming = nextChunk;
+      if (skipBytes > 0) {
+        const drop = Math.min(skipBytes, incoming.byteLength);
+        skipBytes -= drop;
+        if (drop === incoming.byteLength)
+          continue;
+        incoming = incoming.subarray(drop);
+      }
+      buffer = buffer.length === 0 ? Buffer.from(incoming) : Buffer.concat([buffer, incoming]);
+      const skipPayload = (paddedSize) => {
+        const drop = Math.min(paddedSize, buffer.length);
+        buffer = buffer.subarray(drop);
+        skipBytes = paddedSize - drop;
+      };
+      for (; ; ) {
+        if (skipBytes > 0)
+          break;
+        if (pending !== void 0) {
+          if (buffer.length < pending.paddedSize)
+            break;
+          const payload = buffer.subarray(0, pending.size);
+          buffer = buffer.subarray(pending.paddedSize);
+          const current = pending;
+          pending = void 0;
+          if (current.kind === "pax") {
+            nextPaxPath = parsePaxPath(payload);
+          } else if (current.kind === "gnu-longname") {
+            let end = payload.length;
+            while (end > 0 && payload[end - 1] === 0)
+              end -= 1;
+            nextGnuLongName = Buffer.from(payload.subarray(0, end)).toString("utf8");
+          } else {
+            await mkdir(dirname4(current.targetPath), { recursive: true });
+            await writeFile(current.targetPath, payload);
+            written += 1;
+          }
+          continue;
+        }
+        if (buffer.length < TAR_BLOCK_BYTES)
+          break;
+        const header = buffer.subarray(0, TAR_BLOCK_BYTES);
+        buffer = buffer.subarray(TAR_BLOCK_BYTES);
+        if (isZeroBlock(header)) {
+          finishedEarly = true;
+          break;
+        }
+        const sizeText = readTarString(header, 124, 12).trim();
+        const size = sizeText === "" ? 0 : Number.parseInt(sizeText, 8);
+        if (!Number.isFinite(size) || size < 0) {
+          throw new Error("Archive entry size is invalid or truncated.");
+        }
+        const paddedSize = Math.ceil(size / TAR_BLOCK_BYTES) * TAR_BLOCK_BYTES;
+        const typeFlag = header.readUInt8(156);
+        if (typeFlag === 120) {
+          pending = { kind: "pax", size, paddedSize };
+          continue;
+        }
+        if (typeFlag === 76) {
+          pending = { kind: "gnu-longname", size, paddedSize };
+          continue;
+        }
+        if (typeFlag === 103) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const prefix = readTarString(header, 345, 155);
+        const headerName = readTarString(header, 0, 100);
+        const rawEntryPath = (nextPaxPath ?? nextGnuLongName ?? (prefix === "" ? headerName : `${prefix}/${headerName}`)).replace(/\\/gu, "/").replace(/^\.\/+/u, "");
+        nextPaxPath = void 0;
+        nextGnuLongName = void 0;
+        if (typeFlag !== 0 && typeFlag !== 48) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const parts = rawEntryPath.split("/").filter(Boolean);
+        if (parts.length <= strip) {
+          skipPayload(paddedSize);
+          continue;
+        }
+        const innerParts = parts.slice(strip);
+        if (innerParts.some((segment) => segment === "." || segment === ".." || segment.includes(":"))) {
+          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
+        }
+        const targetPath = resolve2(destRoot, ...innerParts);
+        const rel = relative(destRoot, targetPath);
+        if (!rel || rel.startsWith("..") || rel.includes(":")) {
+          throw new Error(`Archive path escapes target directory: ${rawEntryPath}`);
+        }
+        pending = { kind: "file", targetPath, size, paddedSize };
+      }
+    }
+  };
+  let upstreamEnded = false;
+  try {
+    while (!finishedEarly) {
+      options.signal?.throwIfAborted();
+      const next = await rawReader.read();
+      if (next.done) {
+        upstreamEnded = true;
+        await pumpGunzip(null);
+        await processDecompressedQueue();
+        break;
+      }
+      compressedBytes += next.value.byteLength;
+      if (compressedBytes > options.maxCompressedBytes) {
+        throw new Error(`Archive download exceeded ${String(options.maxCompressedBytes)} bytes.`);
+      }
+      await pumpGunzip(next.value);
+      await processDecompressedQueue();
+    }
+    if (pending !== void 0 || skipBytes > 0) {
+      throw new Error("Archive entry size is invalid or truncated.");
+    }
+    return written;
+  } finally {
+    gunzip.destroy();
+    if (!upstreamEnded) {
+      await rawReader.cancel();
+    }
+    rawReader.releaseLock();
+  }
+}
+async function extractZipBuffer(zipBuffer, destinationDir, options) {
+  const strip = Math.max(0, options.stripComponents ?? 0);
+  const destRoot = resolve2(destinationDir);
+  const minEocdOffset = Math.max(0, zipBuffer.length - 65557);
+  let eocdOffset = -1;
+  for (let i = zipBuffer.length - 22; i >= minEocdOffset; i -= 1) {
+    if (zipBuffer.readUInt32LE(i) === 101010256) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error("Invalid ZIP archive: End of Central Directory record not found.");
+  }
+  const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+  const cdSize = zipBuffer.readUInt32LE(eocdOffset + 12);
+  const cdOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+  if (cdOffset + cdSize > zipBuffer.length) {
+    throw new Error("Invalid ZIP archive: Central Directory extends past end of file.");
+  }
+  let cursor = cdOffset;
+  let extractedBytes = 0;
+  let written = 0;
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (cursor + 46 > zipBuffer.length || zipBuffer.readUInt32LE(cursor) !== 33639248) {
+      throw new Error("Invalid ZIP archive: corrupt Central Directory entry.");
+    }
+    const compressionMethod = zipBuffer.readUInt16LE(cursor + 10);
+    const compressedSize = zipBuffer.readUInt32LE(cursor + 20);
+    const uncompressedSize = zipBuffer.readUInt32LE(cursor + 24);
+    const fileNameLen = zipBuffer.readUInt16LE(cursor + 28);
+    const extraLen = zipBuffer.readUInt16LE(cursor + 30);
+    const commentLen = zipBuffer.readUInt16LE(cursor + 32);
+    const localHeaderOffset = zipBuffer.readUInt32LE(cursor + 42);
+    const rawName = zipBuffer.subarray(cursor + 46, cursor + 46 + fileNameLen).toString("utf8").replace(/\\/gu, "/");
+    cursor += 46 + fileNameLen + extraLen + commentLen;
+    if (rawName.endsWith("/"))
+      continue;
+    let mappedRelative;
+    if (options.mapEntryPath) {
+      mappedRelative = options.mapEntryPath(rawName);
+    } else {
+      const parts = rawName.split("/").filter(Boolean);
+      mappedRelative = parts.length > strip ? parts.slice(strip).join("/") : null;
+    }
+    if (!mappedRelative)
+      continue;
+    const cleanParts = mappedRelative.replace(/\\/gu, "/").split("/").filter(Boolean);
+    if (cleanParts.length === 0 || cleanParts.some((seg) => seg === "." || seg === ".." || seg.includes(":"))) {
+      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
+    }
+    const targetPath = resolve2(destRoot, ...cleanParts);
+    const rel = relative(destRoot, targetPath);
+    if (!rel || rel.startsWith("..") || rel.includes(":")) {
+      throw new Error(`ZIP entry escapes target directory: ${rawName}`);
+    }
+    extractedBytes += uncompressedSize;
+    if (extractedBytes > options.maxExtractedBytes) {
+      throw new Error(`ZIP uncompressed size exceeded ${String(options.maxExtractedBytes)} bytes.`);
+    }
+    if (localHeaderOffset + 30 > zipBuffer.length || zipBuffer.readUInt32LE(localHeaderOffset) !== 67324752) {
+      throw new Error(`Invalid ZIP local file header for ${rawName}.`);
+    }
+    const localNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zipBuffer.length) {
+      throw new Error(`ZIP entry data truncated for ${rawName}.`);
+    }
+    const compressedData = zipBuffer.subarray(dataStart, dataEnd);
+    let fileBytes;
+    if (compressionMethod === 0) {
+      fileBytes = compressedData;
+    } else if (compressionMethod === 8) {
+      fileBytes = inflateRawSync(compressedData);
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${String(compressionMethod)} for ${rawName}.`);
+    }
+    await mkdir(dirname4(targetPath), { recursive: true });
+    await writeFile(targetPath, fileBytes);
+    written += 1;
+  }
+  return written;
+}
+var FASTMCP_V1_IMPORT = /\bmcp\.server\.fastmcp\b/;
+var MCP_REQUIREMENT_PREFIX = /^mcp(?:\[[^\]]*\])?(?:$|[\s<>=!~])/i;
+var MCP_BOUNDED_OR_PINNED = /(?:==|~=|<)/;
+function constrainFastMcpDependencies(dependencies, pythonSources) {
+  if (!pythonSources.some((source) => FASTMCP_V1_IMPORT.test(source)))
+    return [...dependencies];
+  return dependencies.map((spec) => {
+    const trimmed = spec.trim();
+    const semi = trimmed.indexOf(";");
+    const req = (semi === -1 ? trimmed : trimmed.slice(0, semi)).trimEnd();
+    if (!MCP_REQUIREMENT_PREFIX.test(req))
+      return spec;
+    if (MCP_BOUNDED_OR_PINNED.test(req))
+      return spec;
+    const bounded = /[<>=!~]/.test(req) ? `${req},<2` : `${req}<2`;
+    return semi === -1 ? bounded : `${bounded}${trimmed.slice(semi)}`;
+  });
 }
 
 // packages/core/dist/http-proxy.js
@@ -3081,7 +3091,7 @@ function readWindowsProxySettings() {
   if (process.platform !== "win32")
     return void 0;
   try {
-    const out = execFileSync2("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], {
+    const out = execFileSync2(resolveWindowsRegExe(), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], {
       encoding: "utf8",
       timeout: 2500,
       windowsHide: true,
@@ -6655,7 +6665,7 @@ function collectWindowsNonPathPythonCandidates() {
   };
   for (const rootKey of ["HKCU\\Software\\Python\\PythonCore", "HKLM\\Software\\Python\\PythonCore"]) {
     try {
-      const reg = spawnSync("reg.exe", ["query", rootKey, "/s", "/v", "ExecutablePath"], {
+      const reg = spawnSync(resolveWindowsRegExe(), ["query", rootKey, "/s", "/v", "ExecutablePath"], {
         encoding: "utf8",
         timeout: 2500,
         windowsHide: true
@@ -6667,7 +6677,7 @@ function collectWindowsNonPathPythonCandidates() {
             addIfExists(m[1]);
         }
       }
-      const regDir = spawnSync("reg.exe", ["query", rootKey, "/s", "/ve"], {
+      const regDir = spawnSync(resolveWindowsRegExe(), ["query", rootKey, "/s", "/ve"], {
         encoding: "utf8",
         timeout: 2500,
         windowsHide: true
@@ -6945,7 +6955,7 @@ function readWinInetProxyServer() {
   if (process.platform !== "win32")
     return null;
   try {
-    const res = spawnSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2e3, windowsHide: true });
+    const res = spawnSync(resolveWindowsRegExe(), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2e3, windowsHide: true });
     if (res.status !== 0 || !res.stdout)
       return null;
     const enMatch = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/iu.exec(res.stdout);
@@ -8506,7 +8516,7 @@ function readWindowsWinInetProxy() {
   if (process.platform !== "win32")
     return null;
   try {
-    const res = spawnSync2("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2500, windowsHide: true });
+    const res = spawnSync2(resolveWindowsRegExe(), ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2500, windowsHide: true });
     if (res.status !== 0)
       return null;
     const text = res.stdout ?? "";
@@ -9759,7 +9769,14 @@ function collectFilesWithSha256(rootDir, curDir = rootDir, out = []) {
 function replaceSubtree(srcDir, dstDir) {
   if (!existsSync16(srcDir))
     return;
-  rmSync4(dstDir, { recursive: true, force: true });
+  try {
+    rmSync4(dstDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 80 });
+  } catch (err) {
+    const code = err?.code;
+    if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") {
+      throw err;
+    }
+  }
   mkdirSync13(dirname16(dstDir), { recursive: true });
   cpSync3(srcDir, dstDir, { recursive: true, force: true });
 }
@@ -10067,7 +10084,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.5.1";
+var CONNECTOR_VERSION = "1.5.2";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -14280,6 +14297,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <button type="button" class="sb-nav-btn" id="navSettings" data-nav="settings">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span id="navSettingsLabel">\u6388\u6743\u4E0E\u8BBE\u7F6E</span>
+          <span class="badge warn hidden" id="sbUpdateBadge" style="font-size:10px;padding:1px 6px;margin-left:auto">\u65B0\u7248</span>
           <span class="sb-nav-dot" id="sbLicenseDot"></span>
         </button>
       </nav>
@@ -16567,6 +16585,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           ? Boolean(info.autoUpdateSupported)
           : Boolean(state && state.autoUpdateSupported);
         const hasUpdate = Boolean(info && info.ok && info.updateAvailable && info.latestVersion);
+        const sbUpdBadge = document.getElementById('sbUpdateBadge');
+        if (sbUpdBadge) {
+          sbUpdBadge.classList.toggle('hidden', !hasUpdate);
+          sbUpdBadge.textContent = hasUpdate ? (isZh ? ('v' + info.latestVersion) : ('v' + info.latestVersion)) : '';
+        }
 
         if (updateApplying) {
           badge.className = 'badge warn';
@@ -21744,8 +21767,9 @@ var ConnectorMcpServer = class {
         return jsonText({
           ...statusPayload,
           uiUrl: loopback.url,
-          dockHintZh: "\u53EF\u5728 WorkBuddy \u53F3\u4FA7\u5DE5\u4F5C\u533A\u70B9\u51FB\u300C+\u300D\u65B0\u5EFA\u6807\u7B7E\u9875 \u2192\u300C\u6253\u5F00\u6D4F\u89C8\u5668\u300D\u2192 \u7C98\u8D34\u4E0A\u65B9 uiUrl\uFF0C\u5373\u53EF\u5C06 EngiAxis Connector \u5E38\u9A7B\u505C\u9760\u5728\u53F3\u4FA7\u6807\u7B7E\u9875\u4E0E\u5BF9\u8BDD\u5E76\u6392\u534F\u540C\u3002",
-          dockHintEn: `Click "+" in WorkBuddy's right-hand tab bar -> Open Browser -> paste uiUrl to dock EngiAxis Connector permanently alongside chat.`
+          uiMarkdownLink: `[\u6253\u5F00 EngiAxis Connector \u5DE5\u4F5C\u533A](${loopback.url})`,
+          dockHintZh: "\u76F4\u63A5\u70B9\u51FB\u4E0A\u65B9 uiMarkdownLink\uFF08\u6216\u5C06 uiUrl \u7C98\u8D34\u5230 WorkBuddy \u53F3\u4FA7\u6D4F\u89C8\u5668\u6807\u7B7E\u9875\u5730\u5740\u680F\uFF09\uFF0C\u5373\u53EF\u5728\u53F3\u4FA7\u5E38\u9A7B\u505C\u9760 EngiAxis Connector \u5B8C\u6574\u9762\u677F\u3002",
+          dockHintEn: "Click uiMarkdownLink above (or paste uiUrl into WorkBuddy's right-hand browser tab) to dock EngiAxis Connector permanently alongside chat."
         });
       }
       return jsonText(statusPayload);

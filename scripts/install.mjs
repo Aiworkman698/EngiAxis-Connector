@@ -9,7 +9,7 @@ const PLUGIN_ID = "engiaxis-connector-suite";
 const EDITION = "suite";
 const EDITION_SKU = "EA-CONN-SUITE";
 const EDITION_NAME_ZH = "EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA）";
-const EXPECTED_VERSION = "1.5.1";
+const EXPECTED_VERSION = "1.5.2";
 const PACKAGE_ITEMS = ['assets', 'bundled-mcp', 'docs', 'rules', 'runtime', 'scripts', 'sidecars', 'skills', 'package.json', 'plugin.json', 'mcp_config.json', 'README.md', 'install.ps1', 'uninstall.ps1', 'install.sh', 'uninstall.sh'];
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -245,18 +245,31 @@ async function main() {
     atomicWriteJson(join(stageDir, '.agy-install.json'), receipt);
 
     mkdirSync(dirname(paths.installed), { recursive: true });
+    let inPlaceUpgrade = false;
     if (existsSync(paths.installed)) {
       mkdirSync(dirname(backupDir), { recursive: true });
       try {
         await moveDirWithRetry(paths.installed, backupDir);
       } catch {
         cpSync(paths.installed, backupDir, { recursive: true, force: true });
-        rmSync(paths.installed, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
+        try {
+          rmSync(paths.installed, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
+        } catch (rmErr) {
+          if (!['EPERM', 'EACCES', 'EBUSY'].includes(rmErr?.code)) throw rmErr;
+          // Live Antigravity holds the plugin root cwd handle on Windows; overwrite files in-place safely.
+          inPlaceUpgrade = true;
+        }
       }
       backedUp = true;
     }
 
-    await moveDirWithRetry(stageDir, paths.installed);
+    if (inPlaceUpgrade) {
+      const staleCommercial = join(paths.installed, 'skills', 'fluent-aircraft-cfd');
+      try { if (existsSync(staleCommercial)) rmSync(staleCommercial, { recursive: true, force: true }); } catch {}
+      cpSync(stageDir, paths.installed, { recursive: true, force: true });
+    } else {
+      await moveDirWithRetry(stageDir, paths.installed);
+    }
     promoted = true;
 
     // Verify SHA-256 of every installed file after atomic swap.
