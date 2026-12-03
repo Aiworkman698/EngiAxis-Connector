@@ -4078,7 +4078,7 @@ function renderCreoMcpLauncherPy(bridgeConfigPath, defaultPort = CREOSON_DEFAULT
 
 // packages/core/dist/bridges/in-app-plugins.js
 import { execFile as execFile4 } from "node:child_process";
-import { cpSync, existsSync as existsSync6, mkdirSync as mkdirSync3, readdirSync as readdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { chmodSync, cpSync, existsSync as existsSync6, mkdirSync as mkdirSync3, readdirSync as readdirSync3, readFileSync as readFileSync5, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname as dirname7, join as join6, resolve as resolve3 } from "node:path";
 import { promisify as promisify3 } from "node:util";
@@ -4171,15 +4171,42 @@ function installAbaqusPlugin(ctx) {
     installedPaths.push(dstLoaderDir);
   }
   const envFile = join6(userHome, "abaqus_v6.env");
-  const existingEnv = existsSync6(envFile) ? readFileSync5(envFile, "utf8") : "";
-  writeFileSync3(envFile, upsertAbaqusEnvBlock(existingEnv, dstMain), "utf8");
-  installedPaths.push(envFile);
+  let envHookWritten = false;
+  let envHookWarning;
+  try {
+    const existingEnv = existsSync6(envFile) ? readFileSync5(envFile, "utf8") : "";
+    const nextEnv = upsertAbaqusEnvBlock(existingEnv, dstMain);
+    if (nextEnv === existingEnv) {
+      envHookWritten = true;
+      installedPaths.push(envFile);
+    } else {
+      try {
+        writeFileSync3(envFile, nextEnv, "utf8");
+      } catch (firstErr) {
+        const code = firstErr?.code;
+        if ((code === "EPERM" || code === "EACCES") && existsSync6(envFile)) {
+          try {
+            chmodSync(envFile, 438);
+          } catch {
+          }
+          writeFileSync3(envFile, nextEnv, "utf8");
+        } else {
+          throw firstErr;
+        }
+      }
+      envHookWritten = true;
+      installedPaths.push(envFile);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    envHookWarning = `\u672A\u4FEE\u6539\u53EA\u8BFB/\u53D7\u9650\u7684 ${envFile}\uFF08${msg}\uFF09\uFF0C\u4F46\u4E0D\u5F71\u54CD\u4F7F\u7528\uFF1A\u53EF\u5728 Abaqus \u9876\u90E8\u83DC\u5355 Plug-ins \u2192 Abaqus MCP \u2192 Start Socket Bridge \u542F\u52A8\u6865\u63A5`;
+  }
   return {
     ok: true,
     id: "abaqus",
     installedPaths,
     restartRequired: true,
-    message: `\u5DF2\u81EA\u52A8\u5B89\u88C5 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u5230 ${dotHome} \u4E0E ~/abaqus_plugins/mcp_control \u5E76\u5199\u5165 ~/abaqus_v6.env\u3002\u91CD\u542F Abaqus/CAE \u540E\u5728 Plug-ins \u83DC\u5355\u5373\u53EF\u542F\u7528\u7AEF\u53E3 48152\u3002`
+    message: envHookWritten ? `\u5DF2\u81EA\u52A8\u5B89\u88C5 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u5230 ${dotHome} \u4E0E ~/abaqus_plugins/mcp_control \u5E76\u5199\u5165 ~/abaqus_v6.env\u3002\u91CD\u542F Abaqus/CAE \u540E\u5728 Plug-ins \u83DC\u5355\u5373\u53EF\u542F\u7528\u7AEF\u53E3 48152\u3002` : `\u5DF2\u81EA\u52A8\u5B89\u88C5 Abaqus/CAE \u8F6F\u4EF6\u5185\u63D2\u4EF6\u5230 ${dotHome} \u4E0E ~/abaqus_plugins/mcp_control\u3002${envHookWarning}`
   };
 }
 function uninstallAbaqusPlugin(ctx) {
@@ -4197,10 +4224,21 @@ function uninstallAbaqusPlugin(ctx) {
   }
   const envFile = join6(userHome, "abaqus_v6.env");
   if (existsSync6(envFile)) {
-    const res = removeAbaqusEnvBlock(readFileSync5(envFile, "utf8"));
-    if (res.changed) {
-      writeFileSync3(envFile, res.content, "utf8");
-      removed.push(envFile);
+    try {
+      const res = removeAbaqusEnvBlock(readFileSync5(envFile, "utf8"));
+      if (res.changed) {
+        try {
+          writeFileSync3(envFile, res.content, "utf8");
+        } catch {
+          try {
+            chmodSync(envFile, 438);
+          } catch {
+          }
+          writeFileSync3(envFile, res.content, "utf8");
+        }
+        removed.push(envFile);
+      }
+    } catch {
     }
   }
   return {
@@ -4216,7 +4254,14 @@ function inspectAbaqusPlugin(ctx) {
   const dstMain = join6(userHome, ".abaqus-mcp", "abaqus_mcp_plugin.py");
   const dstLoader = join6(userHome, "abaqus_plugins", "mcp_control", "mcp_control_plugin.py");
   const envFile = join6(userHome, "abaqus_v6.env");
-  const hasEnvHook = existsSync6(envFile) && readFileSync5(envFile, "utf8").includes(ABAQUS_ENV_BEGIN);
+  let hasEnvHook = false;
+  if (existsSync6(envFile)) {
+    try {
+      hasEnvHook = readFileSync5(envFile, "utf8").includes(ABAQUS_ENV_BEGIN);
+    } catch {
+      hasEnvHook = false;
+    }
+  }
   const paths = [dstMain, dstLoader].filter(existsSync6);
   if (hasEnvHook)
     paths.push(envFile);
@@ -4566,43 +4611,63 @@ function inspectInAppPlugin(id, ctx = {}) {
   }
 }
 async function installInAppPlugin(id, ctx) {
-  switch (id) {
-    case "abaqus":
-      return installAbaqusPlugin(ctx);
-    case "ansys-workbench":
-      return installAnsysWorkbenchPlugin(ctx);
-    case "ads":
-      return installAdsPlugin(ctx);
-    case "nx":
-      return installNxPlugin(ctx);
-    default:
-      return {
-        ok: false,
-        id,
-        installedPaths: [],
-        restartRequired: false,
-        message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u5355\u72EC\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
-      };
+  try {
+    switch (id) {
+      case "abaqus":
+        return installAbaqusPlugin(ctx);
+      case "ansys-workbench":
+        return installAnsysWorkbenchPlugin(ctx);
+      case "ads":
+        return installAdsPlugin(ctx);
+      case "nx":
+        return await installNxPlugin(ctx);
+      default:
+        return {
+          ok: false,
+          id,
+          installedPaths: [],
+          restartRequired: false,
+          message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u5355\u72EC\u5B89\u88C5\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
+        };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      id,
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u8F6F\u4EF6\u5185\u63D2\u4EF6\u81EA\u52A8\u90E8\u7F72\u8DF3\u8FC7\uFF08\u6743\u9650\u6216\u6587\u4EF6\u5360\u7528\u53D7\u9650\uFF0C\u4E0D\u5F71\u54CD MCP \u670D\u52A1\u63A5\u5165\uFF09\uFF1A${err instanceof Error ? err.message : String(err)}`
+    };
   }
 }
 async function uninstallInAppPlugin(id, ctx = {}) {
-  switch (id) {
-    case "abaqus":
-      return uninstallAbaqusPlugin(ctx);
-    case "ansys-workbench":
-      return uninstallAnsysWorkbenchPlugin(ctx);
-    case "ads":
-      return uninstallAdsPlugin(ctx);
-    case "nx":
-      return uninstallNxPlugin(ctx);
-    default:
-      return {
-        ok: true,
-        id,
-        installedPaths: [],
-        restartRequired: false,
-        message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u6E05\u7406\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
-      };
+  try {
+    switch (id) {
+      case "abaqus":
+        return uninstallAbaqusPlugin(ctx);
+      case "ansys-workbench":
+        return uninstallAnsysWorkbenchPlugin(ctx);
+      case "ads":
+        return uninstallAdsPlugin(ctx);
+      case "nx":
+        return await uninstallNxPlugin(ctx);
+      default:
+        return {
+          ok: true,
+          id,
+          installedPaths: [],
+          restartRequired: false,
+          message: `\u8F6F\u4EF6 ${id} \u65E0\u9700\u6E05\u7406\u8F6F\u4EF6\u5185\u63D2\u4EF6\u3002`
+        };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      id,
+      installedPaths: [],
+      restartRequired: false,
+      message: `\u8F6F\u4EF6\u5185\u63D2\u4EF6\u6E05\u7406\u8DF3\u8FC7\uFF1A${err instanceof Error ? err.message : String(err)}`
+    };
   }
 }
 
@@ -8107,7 +8172,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.3.1";
+var CONNECTOR_VERSION = "1.3.2";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
