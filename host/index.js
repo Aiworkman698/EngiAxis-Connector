@@ -7223,7 +7223,7 @@ function installManagedUv(homeDir, options = {}) {
     return {
       ok: false,
       target: "uv",
-      message: `\u81EA\u52A8\u5B89\u88C5\u6258\u7BA1 uv \u5931\u8D25\uFF08\u5DF2\u5C1D\u8BD5\u56FD\u5185\u955C\u50CF\u4E0E\u5B98\u65B9\u6E90\uFF09\uFF1A${errors[0] ?? "\u7F51\u7EDC\u8FDE\u63A5\u5F02\u5E38"}`
+      message: `\u81EA\u52A8\u5B89\u88C5\u6258\u7BA1 uv \u5931\u8D25\uFF08\u5DF2\u5C1D\u8BD5\u955C\u50CF\u6E90\u4E0E\u5B98\u65B9\u6E90\uFF09\uFF1A${errors[0] ?? "\u7F51\u7EDC\u8FDE\u63A5\u5F02\u5E38"}`
     };
   });
 }
@@ -8607,8 +8607,8 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "Python 3.10+ Runtime",
       status: hasChinaPip ? "ok" : "warn",
       value: `Python ${pyFound.version} (${sourceLabel})${pipMirror ? ` \xB7 ${pipMirror}` : ""}`,
-      detailZh: hasChinaPip ? `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185 PyPI \u955C\u50CF\uFF0C\u5DE5\u7A0B MCP \u4F9D\u8D56\u5B89\u88C5\u9AD8\u901F\u7A33\u5B9A\u3002` : `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u955C\u50CF\u52A0\u901F\u5DE5\u7A0B\u8F6F\u4EF6\u4F9D\u8D56\u4E0B\u8F7D\u3002`,
-      detailEn: hasChinaPip ? `Python ready (${pyFound.executable}) with China PyPI mirror.` : `Python ready (${pyFound.executable}); optional Tsinghua PyPI mirror speeds up mainland installs.`,
+      detailZh: hasChinaPip ? `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\u4E14\u5DF2\u914D\u7F6E\u9AD8\u901F PyPI \u955C\u50CF\uFF0C\u5DE5\u7A0B MCP \u4F9D\u8D56\u5B89\u88C5\u9AD8\u901F\u7A33\u5B9A\u3002` : `Python \u53EF\u7528\uFF08${pyFound.executable}\uFF09\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u955C\u50CF\u52A0\u901F\u5DE5\u7A0B\u8F6F\u4EF6\u4F9D\u8D56\u4E0B\u8F7D\u3002`,
+      detailEn: hasChinaPip ? `Python ready (${pyFound.executable}) with accelerated PyPI mirror.` : `Python ready (${pyFound.executable}); optional Tsinghua PyPI mirror speeds up package downloads.`,
       ...!hasChinaPip ? {
         fixAction: "configure_pip_mirror",
         fixLabelZh: "\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u6E90",
@@ -8645,8 +8645,8 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "uv / uvx Fast Python Engine",
       status: "ok",
       value: `${uvFound.version}${uvSourceTag}`,
-      detailZh: hasUvMirror ? "uv / uvx \u5DF2\u5C31\u7EEA\u5E76\u914D\u7F6E\u56FD\u5185\u6E05\u534E\u955C\u50CF\u52A0\u901F\uFF0C\u5EFA\u73AF\u5883\u4E0E\u88C5\u4F9D\u8D56\u5747\u4E3A\u6781\u901F\u6A21\u5F0F\u3002" : "uv / uvx \u5DF2\u5C31\u7EEA\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F\u4E0B\u8F7D\u3002",
-      detailEn: hasUvMirror ? "uv/uvx ready with China mirror" : "uv/uvx ready",
+      detailZh: hasUvMirror ? "uv / uvx \u5DF2\u5C31\u7EEA\u5E76\u5DF2\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F\uFF0C\u5EFA\u73AF\u5883\u4E0E\u88C5\u4F9D\u8D56\u5747\u4E3A\u6781\u901F\u6A21\u5F0F\u3002" : "uv / uvx \u5DF2\u5C31\u7EEA\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F\u4E0B\u8F7D\u3002",
+      detailEn: hasUvMirror ? "uv/uvx ready with PyPI mirror" : "uv/uvx ready",
       ...!hasUvMirror ? {
         fixAction: "configure_uv_mirror",
         fixLabelZh: "\u914D\u7F6E uv \u6E05\u534E\u6E90",
@@ -8684,7 +8684,7 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "Node.js / npm / npx Runtime",
       status: "ok",
       value: `${nodeFound.version}\uFF08\u8FDE\u63A5\u5668\u72EC\u7ACB\u6258\u7BA1 \xB7 npmmirror\uFF09`,
-      detailZh: `\u5DF2\u90E8\u7F72\u4FBF\u643A\u7248 Node.js 22 LTS\uFF08${nodeFound.command}\uFF09\uFF0C\u5185\u7F6E npm / npx \u5E76\u5DF2\u9ED8\u8BA4\u914D\u7F6E\u963F\u91CC\u4E91\u56FD\u5185\u955C\u50CF\u3002`,
+      detailZh: `\u5DF2\u90E8\u7F72\u4FBF\u643A\u7248 Node.js 22 LTS\uFF08${nodeFound.command}\uFF09\uFF0C\u5185\u7F6E npm / npx \u5E76\u5DF2\u9ED8\u8BA4\u914D\u7F6E\u963F\u91CC\u4E91 npmmirror \u955C\u50CF\u3002`,
       detailEn: `Managed portable Node.js ready at ${nodeFound.command}.`
     });
   } else {
@@ -8699,8 +8699,8 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "Node.js / npm / npx Runtime",
       status: isChinaNpmMirror ? "ok" : "warn",
       value: `${nodeFound.version} \xB7 npm v${firstLine2(npmVerRes.stdout) || "?"} \xB7 ${npmReg || "default"}`,
-      detailZh: isChinaNpmMirror ? "Node.js 20+ \u4E0E npm/npx \u5747\u5DF2\u5C31\u7EEA\uFF0C\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185\u963F\u91CC\u4E91\u955C\u50CF\u6E90\u3002" : "Node.js 20+ \u53EF\u7528\uFF1B\u5F53\u524D npm \u4F7F\u7528\u5B98\u65B9\u6E90\uFF0C\u56FD\u5185\u514D VPN \u5EFA\u8BAE\u4E00\u952E\u5207\u6362\u4E3A\u963F\u91CC\u4E91 npmmirror \u955C\u50CF\u3002",
-      detailEn: isChinaNpmMirror ? "Node.js 20+ and npm/npx ready with China mirror." : "Node.js 20+ ready; switch npm registry to npmmirror for faster mainland China installs.",
+      detailZh: isChinaNpmMirror ? "Node.js 20+ \u4E0E npm/npx \u5747\u5DF2\u5C31\u7EEA\uFF0C\u4E14\u5DF2\u914D\u7F6E\u963F\u91CC\u4E91 npmmirror \u955C\u50CF\u6E90\u3002" : "Node.js 20+ \u53EF\u7528\uFF1B\u5F53\u524D npm \u4F7F\u7528\u5B98\u65B9\u6E90\uFF0C\u5EFA\u8BAE\u4E00\u952E\u5207\u6362\u4E3A\u963F\u91CC\u4E91 npmmirror \u955C\u50CF\u4EE5\u52A0\u901F\u4E0B\u8F7D\u3002",
+      detailEn: isChinaNpmMirror ? "Node.js 20+ and npm/npx ready with npmmirror registry." : "Node.js 20+ ready; switch npm registry to npmmirror for faster installs.",
       ...!isChinaNpmMirror ? {
         fixAction: "configure_npm_mirror",
         fixLabelZh: "\u4E00\u952E\u5207\u6362\u963F\u91CC\u4E91\u955C\u50CF",
@@ -8730,7 +8730,7 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "Proxy & Stale Port Check",
       status: "ok",
       value: "\u76F4\u8FDE\u6A21\u5F0F\uFF08\u65E0\u4EE3\u7406\u6B8B\u7559\uFF09",
-      detailZh: "\u5F53\u524D\u672A\u542F\u7528\u624B\u52A8\u4EE3\u7406\uFF0C\u8BBF\u95EE\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u4E0D\u4F1A\u51FA\u73B0\u6B7B\u7AEF\u53E3\u62A5\u9519",
+      detailZh: "\u5F53\u524D\u672A\u542F\u7528\u624B\u52A8\u4EE3\u7406\uFF0C\u8BBF\u95EE\u955C\u50CF\u6E90\u4E0D\u4F1A\u51FA\u73B0\u6B7B\u7AEF\u53E3\u62A5\u9519",
       detailEn: "Direct connection active; no stale proxy port detected"
     });
   } else {
@@ -8743,7 +8743,7 @@ async function runEnvironmentDoctor(options = {}) {
       titleEn: "Proxy & Stale Port Check",
       status: alive ? "ok" : "error",
       value: alive ? `\u4EE3\u7406\u5728\u7EBF (${activeProxy})` : `\u6B7B\u4EE3\u7406\u6B8B\u7559 (${activeProxy})`,
-      detailZh: alive ? `\u5F53\u524D\u4EE3\u7406\u7AEF\u53E3 ${activeProxy} \u8FDE\u901A\u6B63\u5E38\uFF08\u6CE8\u610F\uFF1A\u82E5\u4E2D\u9014\u5173\u95ED VPN\uFF0C\u8BF7\u91CD\u542F\u684C\u9762\u7AEF\u4EE5\u907F\u514D\u65E7\u8FDB\u7A0B\u7EE7\u7EED\u8D70\u8BE5\u7AEF\u53E3\uFF09` : `\u68C0\u6D4B\u5230\u4EE3\u7406 ${activeProxy} \u5DF2\u914D\u7F6E\u4F46\u7AEF\u53E3\u672A\u76D1\u542C\uFF01\u70B9 + \u88C5\u4F9D\u8D56\u65F6\u63D2\u4EF6\u4F1A\u81EA\u52A8\u4E34\u65F6\u7ED5\u8FC7\u8BE5\u6B7B\u4EE3\u7406\uFF0C\u4F46\u5EFA\u8BAE\u5173\u95ED Windows \u7CFB\u7EDF\u4EE3\u7406\u540E\u91CD\u542F\u5BA2\u6237\u7AEF\u4EE5\u5F7B\u5E95\u6062\u590D\u5168\u5C40\u7F51\u7EDC\u3002`,
+      detailZh: alive ? `\u5F53\u524D\u4EE3\u7406\u7AEF\u53E3 ${activeProxy} \u8FDE\u901A\u6B63\u5E38\uFF08\u6CE8\u610F\uFF1A\u82E5\u4E2D\u9014\u5173\u95ED\u4EE3\u7406\u5DE5\u5177\uFF0C\u8BF7\u91CD\u542F\u684C\u9762\u7AEF\u4EE5\u907F\u514D\u65E7\u8FDB\u7A0B\u7EE7\u7EED\u8D70\u8BE5\u7AEF\u53E3\uFF09` : `\u68C0\u6D4B\u5230\u4EE3\u7406 ${activeProxy} \u5DF2\u914D\u7F6E\u4F46\u7AEF\u53E3\u672A\u76D1\u542C\uFF01\u70B9 + \u88C5\u4F9D\u8D56\u65F6\u63D2\u4EF6\u4F1A\u81EA\u52A8\u4E34\u65F6\u7ED5\u8FC7\u8BE5\u6B7B\u4EE3\u7406\uFF0C\u4F46\u5EFA\u8BAE\u5173\u95ED Windows \u7CFB\u7EDF\u4EE3\u7406\u540E\u91CD\u542F\u5BA2\u6237\u7AEF\u4EE5\u5F7B\u5E95\u6062\u590D\u5168\u5C40\u7F51\u7EDC\u3002`,
       detailEn: alive ? `Proxy ${activeProxy} is reachable` : `Proxy ${activeProxy} is configured but unreachable! Disable system proxy or restart your proxy app.`
     });
   }
@@ -8788,11 +8788,11 @@ async function runEnvironmentDoctor(options = {}) {
   checks.push({
     id: "net-npmmirror",
     group: "network",
-    titleZh: "\u4E2D\u56FD\u5927\u9646\u4E8C\u8FDB\u5236\u4E0E npm \u955C\u50CF (npmmirror)",
-    titleEn: "China Binary & npm Mirror (npmmirror)",
+    titleZh: "\u9AD8\u901F\u4E8C\u8FDB\u5236\u4E0E npm \u955C\u50CF (npmmirror)",
+    titleEn: "Binary & npm Mirror (npmmirror)",
     status: npmmirrorProbe.ok ? "ok" : "error",
     value: npmmirrorProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${npmmirrorProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
-    detailZh: npmmirrorProbe.ok ? "\u514D VPN \u76F4\u88C5\u63D2\u4EF6\u3001\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB Python 3.12 / Node 22 \u4E0E npx \u670D\u52A1\u5B8C\u5168\u7545\u901A" : `\u65E0\u6CD5\u8BBF\u95EE registry.npmmirror.com\uFF08${npmmirrorProbe.error ?? "timeout"}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u4E0A\u65B9\u4EE3\u7406\u6B8B\u7559\u72B6\u6001`,
+    detailZh: npmmirrorProbe.ok ? "\u76F4\u88C5\u63D2\u4EF6\u3001\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB Python 3.12 / Node 22 \u4E0E npx \u670D\u52A1\u5B8C\u5168\u7545\u901A" : `\u65E0\u6CD5\u8BBF\u95EE registry.npmmirror.com\uFF08${npmmirrorProbe.error ?? "timeout"}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u4E0A\u65B9\u4EE3\u7406\u6B8B\u7559\u72B6\u6001`,
     detailEn: npmmirrorProbe.ok ? `Reachable (${npmmirrorProbe.latencyMs}ms)` : `Unreachable (${npmmirrorProbe.error ?? "timeout"})`
   });
   checks.push({
@@ -8802,7 +8802,7 @@ async function runEnvironmentDoctor(options = {}) {
     titleEn: "Tsinghua PyPI Mirror",
     status: pypiProbe.ok ? "ok" : "warn",
     value: pypiProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${pypiProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
-    detailZh: pypiProbe.ok ? "\u5DE5\u7A0B\u8F6F\u4EF6 Python \u4F9D\u8D56\u4E0E\u72EC\u7ACB uv \u81EA\u52A8\u5B89\u88C5\u56FD\u5185\u9AD8\u901F\u7545\u901A" : `\u8BBF\u95EE\u5931\u8D25\uFF08${pypiProbe.error ?? "timeout"}\uFF09`,
+    detailZh: pypiProbe.ok ? "\u5DE5\u7A0B\u8F6F\u4EF6 Python \u4F9D\u8D56\u4E0E\u72EC\u7ACB uv \u81EA\u52A8\u5B89\u88C5\u9AD8\u901F\u7545\u901A" : `\u8BBF\u95EE\u5931\u8D25\uFF08${pypiProbe.error ?? "timeout"}\uFF09`,
     detailEn: pypiProbe.ok ? `Reachable (${pypiProbe.latencyMs}ms)` : `Unreachable (${pypiProbe.error ?? "timeout"})`
   });
   checks.push({
@@ -8812,8 +8812,8 @@ async function runEnvironmentDoctor(options = {}) {
     titleEn: "Official npm Registry",
     status: npmjsProbe.ok ? "ok" : "warn",
     value: npmjsProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${npmjsProbe.latencyMs}ms` : "\u8FDE\u63A5\u8F83\u6162/\u4E0D\u53EF\u8FBE",
-    detailZh: npmjsProbe.ok ? "\u53EF\u76F4\u8FDE\u5B98\u65B9 npm \u6E90" : "\u5B98\u65B9\u6E90\u4E0D\u53EF\u8FBE\u65F6\uFF0C\u76F4\u63A5\u4F7F\u7528\u300C\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u300D\u5373\u53EF\u6B63\u5E38\u5B89\u88C5",
-    detailEn: npmjsProbe.ok ? `Reachable (${npmjsProbe.latencyMs}ms)` : "Unavailable; use China mirror instead"
+    detailZh: npmjsProbe.ok ? "\u53EF\u76F4\u8FDE\u5B98\u65B9 npm \u6E90" : "\u5B98\u65B9\u6E90\u4E0D\u53EF\u8FBE\u65F6\uFF0C\u76F4\u63A5\u4F7F\u7528 npmmirror \u955C\u50CF\u6E90\u5373\u53EF\u6B63\u5E38\u5B89\u88C5",
+    detailEn: npmjsProbe.ok ? `Reachable (${npmjsProbe.latencyMs}ms)` : "Unavailable; use npmmirror instead"
   });
   checks.push({
     id: "net-github",
@@ -8821,9 +8821,9 @@ async function runEnvironmentDoctor(options = {}) {
     titleZh: "GitHub \u8FDE\u901A\u6027",
     titleEn: "GitHub Reachability",
     status: githubProbe.ok ? "ok" : "warn",
-    value: githubProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${githubProbe.latencyMs}ms` : "\u672A\u8FDE\u901A\uFF08\u56FD\u5185\u76F4\u8FDE\u5C5E\u6B63\u5E38\uFF09",
-    detailZh: githubProbe.ok ? "\u53EF\u76F4\u63A5\u901A\u8FC7 GitHub \u5730\u5740\u5B89\u88C5\u63D2\u4EF6\u548C\u4E0B\u8F7D\u9002\u914D\u5668\u6E90\u7801" : "\u65E0 VPN \u65F6\u4F7F\u7528\u963F\u91CC\u4E91/\u6E05\u534E\u56FD\u5185\u955C\u50CF\u4E0E\u6258\u7BA1\u8FD0\u884C\u65F6\u5373\u53EF\u6B63\u5E38\u4F7F\u7528",
-    detailEn: githubProbe.ok ? `Reachable (${githubProbe.latencyMs}ms)` : "Not reachable; China mirrors still work"
+    value: githubProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${githubProbe.latencyMs}ms` : "\u672A\u8FDE\u901A\uFF08\u76F4\u8FDE\u73AF\u5883\u5E38\u89C1\uFF09",
+    detailZh: githubProbe.ok ? "\u53EF\u76F4\u63A5\u901A\u8FC7 GitHub \u5730\u5740\u5B89\u88C5\u63D2\u4EF6\u548C\u4E0B\u8F7D\u9002\u914D\u5668\u6E90\u7801" : "\u76F4\u8FDE\u73AF\u5883\u4E0B\u4F7F\u7528\u963F\u91CC\u4E91 / \u6E05\u534E\u955C\u50CF\u4E0E\u6258\u7BA1\u8FD0\u884C\u65F6\u5373\u53EF\u6B63\u5E38\u4F7F\u7528",
+    detailEn: githubProbe.ok ? `Reachable (${githubProbe.latencyMs}ms)` : "Not reachable; mirror registries still work"
   });
   const okCount = checks.filter((c) => c.status === "ok").length;
   const warnCount = checks.filter((c) => c.status === "warn").length;
@@ -8985,7 +8985,7 @@ var FREE_SKILL_TEMPLATES = [
     titleZh: "\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u64B0\u5199\u52A9\u624B",
     titleEn: "Patent Disclosure Drafter",
     category: "office",
-    description: "\u5C06\u5DE5\u7A0B\u5E08\u7684\u521B\u65B0\u70B9\u3001\u7ED3\u6784\u8349\u56FE\u6216\u7B97\u6CD5\u601D\u8DEF\u5FEB\u901F\u6574\u7406\u4E3A\u89C4\u8303\u7684\u4E2D\u56FD\u53D1\u660E/\u5B9E\u7528\u65B0\u578B\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u3002",
+    description: "\u5C06\u5DE5\u7A0B\u5E08\u7684\u521B\u65B0\u70B9\u3001\u7ED3\u6784\u8349\u56FE\u6216\u7B97\u6CD5\u601D\u8DEF\u5FEB\u901F\u6574\u7406\u4E3A\u89C4\u8303\u7684\u53D1\u660E/\u5B9E\u7528\u65B0\u578B\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u3002",
     whenToUse: "\u5F53\u7528\u6237\u9700\u8981\u6574\u7406\u7814\u53D1\u521B\u65B0\u70B9\u3001\u7F16\u5199\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u6216\u63D0\u70BC\u6743\u5229\u8981\u6C42\u8981\u70B9\u65F6\u4F7F\u7528\u3002",
     body: `# \u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u64B0\u5199\u89C4\u8303
 
@@ -9318,7 +9318,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.4.2";
+var CONNECTOR_VERSION = "1.4.3";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -13708,7 +13708,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 <h1 class="page-title" id="doctorPageTitle">\u8FD0\u884C\u73AF\u5883\u4F53\u68C0</h1>
                 <span class="free-pill" id="doctorFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39</span>
               </div>
-              <p class="page-subtitle" id="doctorPageSubtitle">\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u56FD\u5185\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001</p>
+              <p class="page-subtitle" id="doctorPageSubtitle">\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001</p>
             </div>
             <div class="header-controls">
               <button type="button" class="btn primary sm" id="btnRunDoctor">\u91CD\u65B0\u4F53\u68C0</button>
@@ -14018,8 +14018,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           all: '\u5168\u90E8',
           connectedOnly: '\u5DF2\u8FDE\u63A5',
           pendingOnly: '\u5F85\u63A5\u5165',
-          mcpConnected: 'MCP \u5DF2\u8FDE\u63A5',
-          mcpDisabled: 'MCP \u5DF2\u505C\u7528',
+          mcpConnected: '\u5DF2\u8FDE\u63A5',
+          mcpDisabled: '\u5DF2\u505C\u7528',
           installedLocal: '\u672C\u673A\u5DF2\u5B89\u88C5',
           notConnected: '\u5F85\u63A5\u5165',
           plannedSoon: '\u5373\u5C06\u652F\u6301',
@@ -14176,8 +14176,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           all: 'All',
           connectedOnly: 'Connected',
           pendingOnly: 'Pending',
-          mcpConnected: 'MCP Connected',
-          mcpDisabled: 'MCP Disabled',
+          mcpConnected: 'Connected',
+          mcpDisabled: 'Disabled',
           installedLocal: 'Installed locally',
           notConnected: 'Not connected',
           plannedSoon: 'Coming soon',
@@ -14341,7 +14341,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const docBtn = document.getElementById('btnRunDoctor');
         if (docTitle) docTitle.textContent = isZh ? '\u8FD0\u884C\u73AF\u5883\u4F53\u68C0' : 'Environment Doctor';
         if (docFree) docFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39' : 'Free \xB7 No License';
-        if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u56FD\u5185\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, and local engineering software readiness';
+        if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, and local engineering software readiness';
         if (docBtn) docBtn.textContent = isZh ? '\u91CD\u65B0\u4F53\u68C0' : 'Run Check';
         if (IS_DSH_HOST) {
           const skTitle = document.getElementById('skillsPageTitle');
@@ -14918,9 +14918,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 statusHtml += '<span class="st-sub">\xB7 ' + esc(toolCount) + ' ' + esc(t('toolsUnit')) + '</span>';
               }
             } else if (isConnecting) {
-              statusHtml = '<span class="st-warn">' + esc(isZh ? 'MCP \u8FDE\u63A5\u4E2D...' : 'MCP connecting...') + '</span>';
+              statusHtml = '<span class="st-warn">' + esc(isZh ? '\u8FDE\u63A5\u4E2D...' : 'Connecting...') + '</span>';
             } else if (hasMcpError) {
-              statusHtml = '<span class="st-warn">' + esc(isZh ? 'MCP \u8FDE\u63A5\u5F02\u5E38' : 'MCP error') + '</span>';
+              statusHtml = '<span class="st-warn">' + esc(isZh ? '\u8FDE\u63A5\u5F02\u5E38' : 'Connection error') + '</span>';
             } else if (disabledHost) {
               statusHtml = '<span class="st-warn">' + esc(t('mcpDisabled')) + '</span>';
               if (a.appInstalled) {
@@ -17780,7 +17780,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const container = document.getElementById('doctorContainer');
         if (!container) return;
         if (doctorLoading && !doctorData) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Python / uv / Node / Git / \u4EE3\u7406\u6B8B\u7559 / \u56FD\u5185\u955C\u50CF\u6E90\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6...' : 'Running Environment Doctor...') + '</div>';
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Python / uv / Node / Git / \u4EE3\u7406\u6B8B\u7559 / \u955C\u50CF\u6E90\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6...' : 'Running Environment Doctor...') + '</div>';
           return;
         }
         if (!doctorData || !Array.isArray(doctorData.checks)) {
@@ -17805,7 +17805,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           + '<div class="doc-pro-left">'
           + '<div class="doc-pro-title-row">'
           + '<h3 class="doc-pro-title">' + esc(isZh ? '\u96F6\u73AF\u5883\u72EC\u7ACB\u8FD0\u884C\u65F6\u5F15\u64CE' : 'Zero-Config Managed Runtime Engine') + '</h3>'
-          + '<span class="doc-pro-tag' + (licensed ? ' ok' : '') + '">' + esc(licensed ? (isZh ? '\u4ED8\u8D39\u5C0A\u4EAB \xB7 \u5DF2\u542F\u7528' : 'Pro Active') : (isZh ? '\u4ED8\u8D39\u7248\u4E13\u5C5E' : 'Pro Feature')) + '</span>'
+          + '<span class="doc-pro-tag' + (licensed ? ' ok' : '') + '">' + esc(licensed ? (isZh ? '\u6388\u6743\u7248 \xB7 \u5DF2\u542F\u7528' : 'Licensed \xB7 Active') : (isZh ? '\u6388\u6743\u7248\u53EF\u7528' : 'Licensed Feature')) + '</span>'
           + '</div>'
           + '<p class="doc-pro-desc">' + esc(isZh
             ? '\u5BA2\u6237\u7535\u8111\u65E0 Python / uv / Node \u73AF\u5883\u65F6\uFF0C\u514D\u7BA1\u7406\u5458\u6743\u9650\u3001\u514D\u6539\u7CFB\u7EDF PATH\u3001\u76F4\u8FDE\u963F\u91CC\u4E91\u4E0E\u6E05\u534E\u9AD8\u901F\u955C\u50CF\u81EA\u52A8\u843D\u76D8\u5230 ~/.engiaxis-connector/tools/\uFF1B\u5DF2\u6FC0\u6D3B\u7528\u6237\u5728\u300C\u8FDE\u63A5\u300D\u9875\u70B9 + \u4E5F\u4F1A\u5168\u81EA\u52A8\u8865\u9F50\u3002'
@@ -17840,7 +17840,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const groups = [
           { key: 'runtime', title: isZh ? '\u672C\u5730\u8FD0\u884C\u65F6\u4E0E\u72EC\u7ACB\u6258\u7BA1\u5F15\u64CE' : 'Local & Managed Runtimes' },
           { key: 'proxy', title: isZh ? '\u4EE3\u7406\u4E0E\u6B7B\u7AEF\u53E3\u68C0\u6D4B\uFF08\u6392\u67E5\u955C\u50CF\u6E90\u65E0\u6CD5\u8FDE\u63A5\uFF09' : 'Proxy & Stale Port Check' },
-          { key: 'network', title: isZh ? '\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u4E0E\u7F51\u7EDC\u8FDE\u901A\u6027' : 'China Mirrors & Network Reachability' },
+          { key: 'network', title: isZh ? '\u955C\u50CF\u6E90\u4E0E\u7F51\u7EDC\u8FDE\u901A\u6027' : 'Mirrors & Network Reachability' },
         ];
 
         const swHtml = sw
@@ -19391,7 +19391,7 @@ var ConnectorMcpServer = class {
       {
         name: "connector_env_doctor",
         title: "Run Environment Doctor",
-        description: "Free Environment Doctor: check Node.js, npm/npx, Python, pip, uv/uvx, Git, stale proxy ports, China mirror reachability (npmmirror / Tsinghua PyPI), and local CAD/CAE/EDA readiness.",
+        description: "Free Environment Doctor: check Node.js, npm/npx, Python, pip, uv/uvx, Git, stale proxy ports, mirror reachability (npmmirror / Tsinghua PyPI), and local CAD/CAE/EDA readiness.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -19402,7 +19402,7 @@ var ConnectorMcpServer = class {
       {
         name: "connector_env_fix",
         title: "Apply Environment Fix or Paid Auto-Provision",
-        description: "Environment Doctor helper: apply free China mirror / DSH conflict fixes, or (with an active commercial license) automatically install isolated Python 3.12, uv/uvx, or portable Node.js 22 LTS under ~/.engiaxis-connector/tools/.",
+        description: "Environment Doctor helper: apply free mirror / DSH conflict fixes, or (with an active commercial license) automatically install isolated Python 3.12, uv/uvx, or portable Node.js 22 LTS under ~/.engiaxis-connector/tools/.",
         inputSchema: {
           type: "object",
           required: ["action"],
