@@ -8423,7 +8423,7 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
         }
       }
       if (!created) {
-        const detail = autoProvisionError ? `\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u73AF\u5883\uFF0C\u63D2\u4EF6\u5C1D\u8BD5\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 Python 3.12 \u5931\u8D25\uFF1A${autoProvisionError}\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u5148\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u4E2D\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u4E5F\u53EF\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002` : errors.length === 0 ? "\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u8FD0\u884C\u73AF\u5883\uFF08\u8BF7\u52FF\u4F7F\u7528\u5FAE\u8F6F\u5546\u5E97\u7A7A\u58F3 python.exe\uFF09\u3002\u8BF7\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u6216\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002" : `\u521B\u5EFA Python \u9694\u79BB\u8FD0\u884C\u73AF\u5883\u5931\u8D25\uFF1A${errors.join("\uFF1B")}\u3002\u53EF\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\u81EA\u52A8\u4FEE\u590D\u3002`;
+        const detail = autoProvisionError ? `\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u73AF\u5883\uFF0C\u63D2\u4EF6\u5C1D\u8BD5\u81EA\u52A8\u5B89\u88C5\u72EC\u7ACB\u6258\u7BA1 Python 3.12 \u5931\u8D25\uFF1A${autoProvisionError}\u3002\u8BF7\u68C0\u67E5\u7F51\u7EDC\u6216\u5148\u5728\u300C\u8FD0\u884C\u73AF\u5883\u300D\u4E2D\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u4E5F\u53EF\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002` : errors.length === 0 ? "\u672C\u673A\u672A\u68C0\u6D4B\u5230\u53EF\u7528\u7684 Python 3.10+ \u8FD0\u884C\u73AF\u5883\uFF08\u8BF7\u52FF\u4F7F\u7528\u5FAE\u8F6F\u5546\u5E97\u7A7A\u58F3 python.exe\uFF09\u3002\u8BF7\u5728\u300C\u8FD0\u884C\u73AF\u5883\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\uFF0C\u6216\u624B\u52A8\u5B89\u88C5 Python 3.11/3.12 \u5E76\u52FE\u9009 Add python.exe to PATH\u3002" : `\u521B\u5EFA Python \u9694\u79BB\u8FD0\u884C\u73AF\u5883\u5931\u8D25\uFF1A${errors.join("\uFF1B")}\u3002\u53EF\u5728\u300C\u8FD0\u884C\u73AF\u5883\u300D\u9875\u70B9\u51FB\u300C\u4E00\u952E\u81EA\u52A8\u8865\u9F50\u7F3A\u5931\u73AF\u5883\u300D\u81EA\u52A8\u4FEE\u590D\u3002`;
         return {
           ok: false,
           code: errors.length === 0 ? "python-missing" : "venv-failed",
@@ -8451,12 +8451,6 @@ import { existsSync as existsSync14, mkdirSync as mkdirSync11, readdirSync as re
 import { createConnection as createConnection4 } from "node:net";
 import { homedir as homedir8 } from "node:os";
 import { dirname as dirname15, join as join14 } from "node:path";
-var PAID_ONLY_FIX_ACTIONS = /* @__PURE__ */ new Set([
-  "install_managed_python",
-  "install_managed_uv",
-  "install_managed_node",
-  "install_managed_all"
-]);
 function runQuickCommand(cmd, args, timeoutMs = 3500) {
   const isWin = process.platform === "win32";
   try {
@@ -8840,11 +8834,11 @@ async function runEnvironmentDoctor(options = {}) {
 }
 async function applyDoctorFix(action, options = {}) {
   const homeDir = options.homeDir ?? defaultConnectorHomeDir();
-  if (PAID_ONLY_FIX_ACTIONS.has(action) && !options.licenseActivated) {
+  if (!options.licenseActivated) {
     return {
       ok: false,
       requiresLicense: true,
-      message: "\u300C\u96F6\u73AF\u5883\u4E00\u952E\u81EA\u52A8\u5B89\u88C5\uFF08\u72EC\u7ACB Python 3.12 / uv / Node.js 22\uFF09\u300D\u4E3A\u4ED8\u8D39\u6388\u6743\u4E13\u5C5E\u6743\u76CA\u3002\u8BF7\u5148\u524D\u5F80\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u5546\u4E1A\u5151\u6362\u7801\u6216\u6388\u6743\u5BC6\u94A5\uFF1B\u60A8\u4E5F\u53EF\u4EE5\u6309\u7167\u4F53\u68C0\u8BF4\u660E\u514D\u8D39\u624B\u52A8\u5B89\u88C5\u5BF9\u5E94\u73AF\u5883\u3002"
+      message: "\u300C\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u4E0E\u4E00\u952E\u4FEE\u590D\u300D\u4E3A\u5546\u4E1A\u6388\u6743\u529F\u80FD\uFF0C\u8BF7\u5148\u524D\u5F80\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u5546\u4E1A\u5151\u6362\u7801\u6216\u6388\u6743\u5BC6\u94A5\u3002"
     };
   }
   if (action === "install_managed_python") {
@@ -10073,7 +10067,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.5.0";
+var CONNECTOR_VERSION = "1.5.1";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -14281,7 +14275,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         </button>
         <button type="button" class="sb-nav-btn" id="navDoctor" data-nav="doctor">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span id="navDoctorLabel">\u73AF\u5883\u4F53\u68C0</span>
+          <span id="navDoctorLabel">\u8FD0\u884C\u73AF\u5883</span>
         </button>
         <button type="button" class="sb-nav-btn" id="navSettings" data-nav="settings">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
@@ -14313,7 +14307,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             <span id="mNavCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
           </button>
           <button type="button" class="mobile-nav-btn" id="mNavDoctor" data-mobile-nav="doctor">
-            <span id="mNavDoctorLabel">\u4F53\u68C0</span>
+            <span id="mNavDoctorLabel">\u8FD0\u884C\u73AF\u5883</span>
           </button>
           <button type="button" class="mobile-nav-btn" id="mNavSettings" data-mobile-nav="settings">
             <span id="mNavSettingsLabel">\u6388\u6743\u4E0E\u8BBE\u7F6E</span>
@@ -14567,23 +14561,23 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <div id="caseSpaceContainer"></div>
         </section>
 
-        <!-- View 2.5: Free Environment Doctor (All 4 Hosts, Zero License) -->
+        <!-- View 2.5: Runtime Environment Check (Commercial License Required) -->
         <section class="view hidden" id="viewDoctor">
           <div class="page-header">
             <div>
               <div class="page-title-row">
-                <h1 class="page-title" id="doctorPageTitle">\u8FD0\u884C\u73AF\u5883\u4F53\u68C0</h1>
-                <span class="free-pill" id="doctorFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39</span>
+                <h1 class="page-title" id="doctorPageTitle">\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B</h1>
+                <span class="badge warn" id="doctorFreeBadge">\u9700\u5546\u4E1A\u6388\u6743</span>
               </div>
-              <p class="page-subtitle" id="doctorPageSubtitle">\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001</p>
+              <p class="page-subtitle" id="doctorPageSubtitle">\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u5C31\u7EEA\u72B6\u6001\uFF0C\u652F\u6301\u72EC\u7ACB\u8FD0\u884C\u65F6\u81EA\u52A8\u90E8\u7F72</p>
             </div>
             <div class="header-controls">
-              <button type="button" class="btn primary sm" id="btnRunDoctor">\u91CD\u65B0\u4F53\u68C0</button>
+              <button type="button" class="btn primary sm" id="btnRunDoctor">\u91CD\u65B0\u68C0\u6D4B</button>
             </div>
           </div>
 
           <div id="doctorContainer">
-            <div class="empty">\u70B9\u51FB\u300C\u91CD\u65B0\u4F53\u68C0\u300D\u5F00\u59CB\u68C0\u6D4B\u672C\u673A\u8FD0\u884C\u73AF\u5883\u3001\u4EE3\u7406\u72B6\u6001\u4E0E\u955C\u50CF\u6E90\u8FDE\u901A\u6027...</div>
+            <div class="empty">\u70B9\u51FB\u300C\u91CD\u65B0\u68C0\u6D4B\u300D\u5F00\u59CB\u68C0\u6D4B\u672C\u673A\u8FD0\u884C\u73AF\u5883\u3001\u4EE3\u7406\u72B6\u6001\u4E0E\u955C\u50CF\u6E90\u8FDE\u901A\u6027...</div>
           </div>
         </section>
 
@@ -14860,7 +14854,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           navConnections: '\u8FDE\u63A5',
           navMcpManager: 'MCP \u7BA1\u7406',
           navSkills: '\u6280\u80FD\u7BA1\u7406',
-          navDoctor: '\u73AF\u5883\u4F53\u68C0',
+          navDoctor: '\u8FD0\u884C\u73AF\u5883',
           navCases: '\u6848\u4F8B\u7A7A\u95F4',
           navSettings: '\u6388\u6743\u4E0E\u8BBE\u7F6E',
           mcpMgrTitle: 'MCP \u7BA1\u7406',
@@ -15018,7 +15012,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           navConnections: 'Connections',
           navMcpManager: 'MCP Manager',
           navSkills: 'Skills',
-          navDoctor: 'Doctor',
+          navDoctor: 'Runtime',
           navCases: 'Case Space',
           navSettings: 'License & Settings',
           mcpMgrTitle: 'MCP Manager',
@@ -15260,10 +15254,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const docFree = document.getElementById('doctorFreeBadge');
         const docSub = document.getElementById('doctorPageSubtitle');
         const docBtn = document.getElementById('btnRunDoctor');
-        if (docTitle) docTitle.textContent = isZh ? '\u8FD0\u884C\u73AF\u5883\u4F53\u68C0' : 'Environment Doctor';
-        if (docFree) docFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39' : 'Free \xB7 No License';
-        if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, and local engineering software readiness';
-        if (docBtn) docBtn.textContent = isZh ? '\u91CD\u65B0\u4F53\u68C0' : 'Run Check';
+        if (docTitle) docTitle.textContent = isZh ? '\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B' : 'Runtime Environment Check';
+        if (docFree) {
+          const licActive = isLicensedActive();
+          docFree.className = 'badge ' + (licActive ? 'ok' : 'warn');
+          docFree.textContent = licActive ? (isZh ? '\u6388\u6743\u7248' : 'Licensed') : (isZh ? '\u9700\u5546\u4E1A\u6388\u6743' : 'License Required');
+        }
+        if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u5C31\u7EEA\u72B6\u6001\uFF0C\u652F\u6301\u72EC\u7ACB\u8FD0\u884C\u65F6\u81EA\u52A8\u90E8\u7F72' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, local engineering apps, and deploy isolated runtimes';
+        if (docBtn) docBtn.textContent = isZh ? '\u91CD\u65B0\u68C0\u6D4B' : 'Re-check';
         const primaryDirFull = formatSkillScopeFull(getPrimarySkillScope());
         const skTitle = document.getElementById('skillsPageTitle');
         const skSub = document.getElementById('skillsPageSubtitle');
@@ -15637,7 +15635,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (activeView === 'cases') renderCaseSpace();
         if (activeView === 'doctor') {
           renderDoctorView();
-          if (!doctorData && !doctorLoading) void runDoctorScan();
+          if (isLicensedActive() && (!doctorData || doctorData.locked) && !doctorLoading) {
+            void runDoctorScan();
+          }
         }
         if (activeView === 'mcp-manager' && IS_DSH_HOST) {
           renderMcpManager();
@@ -15664,12 +15664,19 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (next.update && typeof next.update === 'object') {
           updateInfo = next.update;
         }
+        if (next.license && next.license.activated && doctorData && doctorData.locked) {
+          doctorData = null;
+        }
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
         render();
         if (IS_DSH_HOST) {
           renderMcpManager();
         }
         renderSkillsView();
+        renderDoctorView();
+        if (activeView === 'doctor' && isLicensedActive() && !doctorData && !doctorLoading) {
+          void runDoctorScan();
+        }
         renderUpdateCard();
         updateModelContext();
         void autoProbeMissingToolCounts();
@@ -19034,18 +19041,26 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
-      // ---- Environment Doctor (Free Diagnostics & Mirrors + Paid Zero-Admin Managed Runtime Engine) ----
+      // ---- Runtime Environment Check & Managed Runtime Engine (Commercial License Required) ----
       async function runDoctorScan() {
         if (doctorLoading) return;
+        if (!isLicensedActive()) {
+          doctorData = { locked: true, requiresLicense: true, licenseActivated: false };
+          renderDoctorView();
+          toast(isZh ? '\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u4E3A\u5546\u4E1A\u6388\u6743\u529F\u80FD\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u6388\u6743' : 'Runtime Environment Check requires an active commercial license');
+          return;
+        }
         doctorLoading = true;
         const btn = document.getElementById('btnRunDoctor');
         if (btn) btn.disabled = true;
         renderDoctorView();
         try {
           const res = await callTool('connector_env_doctor', {});
-          if (res.data && Array.isArray(res.data.checks)) {
+          if (res.data && res.data.locked) {
             doctorData = res.data;
-            appendLog('\u73AF\u5883\u4F53\u68C0\u5B8C\u6210\uFF1A\u901A\u8FC7 ' + res.data.summary.okCount + ' / \u63D0\u793A ' + res.data.summary.warnCount + ' / \u5F02\u5E38 ' + res.data.summary.errorCount);
+          } else if (res.data && Array.isArray(res.data.checks)) {
+            doctorData = res.data;
+            appendLog('\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u5B8C\u6210\uFF1A\u901A\u8FC7 ' + res.data.summary.okCount + ' / \u63D0\u793A ' + res.data.summary.warnCount + ' / \u5F02\u5E38 ' + res.data.summary.errorCount);
           } else if (res.data && res.data.error) {
             toast(res.data.error);
           }
@@ -19060,9 +19075,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       async function applyDoctorQuickFix(action) {
         if (doctorFixingAction) return;
-        const isPaidAction = action === 'install_managed_python' || action === 'install_managed_uv' || action === 'install_managed_node' || action === 'install_managed_all';
-        if (isPaidAction && doctorData && !doctorData.licenseActivated) {
-          toast(isZh ? '\u4E00\u952E\u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB\u8FD0\u884C\u73AF\u5883\u4E3A\u4ED8\u8D39\u6388\u6743\u4E13\u5C5E\u6743\u76CA\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u6388\u6743' : 'Auto-installing managed runtimes requires an active commercial license');
+        if (!isLicensedActive() || (doctorData && !doctorData.licenseActivated)) {
+          toast(isZh ? '\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u4E0E\u4E00\u952E\u4FEE\u590D\u4E3A\u5546\u4E1A\u6388\u6743\u529F\u80FD\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u6388\u6743' : 'Runtime Environment fixes require an active commercial license');
           setView('settings');
           return;
         }
@@ -19074,14 +19088,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             const prevSw = doctorData && doctorData.softwareReadiness;
             doctorData = Object.assign({}, res.data, prevSw ? { softwareReadiness: prevSw } : {});
           }
-          if (res.data && res.data.fix && res.data.fix.requiresLicense) {
-            toast(res.data.fix.message);
+          if (res.data && (res.data.requiresLicense || (res.data.fix && res.data.fix.requiresLicense))) {
+            toast((res.data.fix && res.data.fix.message) || res.data.error || (isZh ? '\u8BF7\u5148\u6FC0\u6D3B\u5546\u4E1A\u6388\u6743' : 'Commercial license required'));
             setView('settings');
             return;
           }
           const msg = (res.data && res.data.fix && res.data.fix.message) || (res.data && res.data.error) || (isZh ? '\u64CD\u4F5C\u5B8C\u6210' : 'Done');
           toast(msg);
-          appendLog('\u73AF\u5883\u4F53\u68C0\u4FEE\u590D: ' + msg);
+          appendLog('\u8FD0\u884C\u73AF\u5883\u4FEE\u590D: ' + msg);
         } catch (err) {
           toast(err && err.message ? err.message : String(err));
         } finally {
@@ -19092,13 +19106,46 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       function renderDoctorView() {
         const container = document.getElementById('doctorContainer');
+        const badge = document.getElementById('doctorFreeBadge');
+        const runBtn = document.getElementById('btnRunDoctor');
+        const licensedNow = isLicensedActive();
+        if (badge) {
+          badge.className = 'badge ' + (licensedNow ? 'ok' : 'warn');
+          badge.textContent = licensedNow ? (isZh ? '\u6388\u6743\u7248' : 'Licensed') : (isZh ? '\u9700\u5546\u4E1A\u6388\u6743' : 'License Required');
+        }
+        if (runBtn) {
+          runBtn.classList.toggle('hidden', !licensedNow);
+        }
         if (!container) return;
+
+        if (!licensedNow || (doctorData && doctorData.locked)) {
+          container.innerHTML = '<div class="s-card">'
+            + '<div class="s-card-head">'
+            + '<div>'
+            + '<h2 class="s-card-title">' + esc(isZh ? '\u6FC0\u6D3B\u5546\u4E1A\u6388\u6743\u540E\u89E3\u9501\u300C\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u300D\u4E0E\u72EC\u7ACB\u8FD0\u884C\u65F6\u5F15\u64CE' : 'Activate Commercial License to Unlock Runtime Environment Check') + '</h2>'
+            + '<p class="s-card-desc">' + esc(isZh ? '\u4E00\u7AD9\u5F0F\u68C0\u6D4B\u5E76\u81EA\u52A8\u8865\u9F50\u5DE5\u7A0B\u8F6F\u4EF6 MCP \u6240\u9700\u7684\u5168\u90E8\u672C\u5730\u8FD0\u884C\u73AF\u5883\uFF0C\u6FC0\u6D3B\u5BF9\u5E94\u7248\u672C\u6388\u6743\u540E\u7ACB\u5373\u89E3\u9501\u3002' : 'Inspect and auto-provision all local runtimes required by engineering software MCP servers.') + '</p>'
+            + '</div>'
+            + '<span class="badge warn">' + esc(isZh ? '\u9700\u5546\u4E1A\u6388\u6743' : 'License Required') + '</span>'
+            + '</div>'
+            + '<ul class="sk-comm-highlights">'
+            + '<li>' + esc(isZh ? '\u96F6\u73AF\u5883\u72EC\u7ACB\u8FD0\u884C\u65F6\u5F15\u64CE\uFF1A\u514D\u7BA1\u7406\u5458\u6743\u9650\u3001\u514D\u6539 PATH \u81EA\u52A8\u90E8\u7F72\u72EC\u7ACB Python 3.12 / uv / Node 22 \u5230\u63D2\u4EF6\u4E13\u5C5E\u76EE\u5F55' : 'Zero-Admin Managed Runtime Engine: auto-installs isolated Python 3.12, uv, and Node 22 without touching global PATH') + '</li>'
+            + '<li>' + esc(isZh ? '\u5168\u9879\u73AF\u5883\u4E0E\u4EE3\u7406\u8BCA\u65AD\uFF1A\u81EA\u52A8\u6392\u67E5 Python / uv / Node / Git\u3001\u6B8B\u7559\u6B7B\u4EE3\u7406\u7AEF\u53E3\u3001\u9AD8\u901F\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E DSH \u914D\u7F6E\u51B2\u7A81' : 'Full runtime, stale proxy port, fast mirror reachability, and config collision diagnostics') + '</li>'
+            + '<li>' + esc(isZh ? '\u4E00\u952E\u52A0\u901F\u4E0E\u5C31\u7EEA\u68C0\u6D4B\uFF1A\u652F\u6301\u963F\u91CC\u4E91 npmmirror / \u6E05\u534E PyPI \u955C\u50CF\u4E00\u952E\u914D\u7F6E\u4E0E\u672C\u673A 25 \u6B3E CAD/CAE/EDA \u5C31\u7EEA\u68C0\u6D4B' : 'One-click npmmirror / Tsinghua PyPI mirror setup and local engineering software readiness check') + '</li>'
+            + '</ul>'
+            + '<div class="s-card-actions" style="padding-top:4px">'
+            + '<button type="button" class="btn primary" data-doc-go-activate="1">' + esc(isZh ? '\u6FC0\u6D3B\u5546\u4E1A\u6388\u6743\u89E3\u9501' : 'Activate License') + '</button>'
+            + '<button type="button" class="btn buy-btn" data-doc-open-purchase="1">' + esc(isZh ? '\u83B7\u53D6\u6FC0\u6D3B\u7801' : 'Get License') + '</button>'
+            + '</div>'
+            + '</div>';
+          return;
+        }
+
         if (doctorLoading && !doctorData) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Python / uv / Node / Git / \u4EE3\u7406\u6B8B\u7559 / \u955C\u50CF\u6E90\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6...' : 'Running Environment Doctor...') + '</div>';
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u68C0\u6D4B Python / uv / Node / Git / \u4EE3\u7406\u6B8B\u7559 / \u955C\u50CF\u6E90\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6...' : 'Running Runtime Environment Check...') + '</div>';
           return;
         }
         if (!doctorData || !Array.isArray(doctorData.checks)) {
-          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u91CD\u65B0\u4F53\u68C0\u300D\u5F00\u59CB\u5168\u9762\u73AF\u5883\u68C0\u6D4B\u3002' : 'Click Run Check to start diagnostics.') + '</div>';
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u91CD\u65B0\u68C0\u6D4B\u300D\u5F00\u59CB\u5168\u9762\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u3002' : 'Click Re-check to start runtime diagnostics.') + '</div>';
           return;
         }
         const sum = doctorData.summary || { okCount: 0, warnCount: 0, errorCount: 0 };
@@ -19160,8 +19207,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const swHtml = sw
           ? '<div class="s-card" style="margin-bottom:14px">'
             + '<div class="s-card-head">'
-            + '<div><h3 class="s-card-title">' + esc(isZh ? '\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u8D2D\u524D\u517C\u5BB9\u6027\u68C0\u6D4B' : 'Local Engineering Software Readiness') + '</h3>'
-            + '<p class="s-card-desc">' + esc(isZh ? ('\u5DF2\u5728\u672C\u673A\u68C0\u6D4B\u5230 ' + sw.installedCount + ' \u6B3E\u53D7\u652F\u6301\u5DE5\u7A0B\u8F6F\u4EF6\uFF0C\u6FC0\u6D3B\u5BF9\u5E94\u5546\u4E1A\u6388\u6743\u540E\u5373\u53EF\u5728\u300C\u8FDE\u63A5\u300D\u9875\u4E00\u952E\u63A5\u5165\u3002') : (sw.installedCount + ' supported engineering apps detected locally.')) + '</p></div>'
+            + '<div><h3 class="s-card-title">' + esc(isZh ? '\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u5C31\u7EEA\u68C0\u6D4B' : 'Local Engineering Software Readiness') + '</h3>'
+            + '<p class="s-card-desc">' + esc(isZh ? ('\u5DF2\u5728\u672C\u673A\u68C0\u6D4B\u5230 ' + sw.installedCount + ' \u6B3E\u53D7\u652F\u6301\u5DE5\u7A0B\u8F6F\u4EF6\uFF0C\u53EF\u5728\u300C\u8FDE\u63A5\u300D\u9875\u4E00\u952E\u63A5\u5165\u3002') : (sw.installedCount + ' supported engineering apps detected locally.')) + '</p></div>'
             + '<span class="badge ' + (sw.installedCount > 0 ? 'ok' : '') + '">' + esc(sw.installedCount + ' / ' + sw.totalCount) + '</span>'
             + '</div>'
             + (sw.installed && sw.installed.length > 0
@@ -19227,6 +19274,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             setView('settings');
             const inp = document.getElementById('settingsLicenseInput');
             if (inp) setTimeout(function () { inp.focus(); }, 60);
+            return;
+          }
+          if (e.target.closest('button[data-doc-open-purchase]')) {
+            openPurchaseModal();
             return;
           }
           const btn = e.target.closest('button[data-doc-fix]');
@@ -20792,8 +20843,8 @@ var ConnectorMcpServer = class {
       },
       {
         name: "connector_env_doctor",
-        title: "Run Environment Doctor",
-        description: "Free Environment Doctor: check Node.js, npm/npx, Python, pip, uv/uvx, Git, stale proxy ports, mirror reachability (npmmirror / Tsinghua PyPI), and local CAD/CAE/EDA readiness.",
+        title: "Run Runtime Environment Check",
+        description: "Licensed Runtime Environment Check: inspect Node.js, npm/npx, Python, pip, uv/uvx, Git, stale proxy ports, mirror reachability (npmmirror / Tsinghua PyPI), and local CAD/CAE/EDA readiness. Requires an active commercial license.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -20803,8 +20854,8 @@ var ConnectorMcpServer = class {
       },
       {
         name: "connector_env_fix",
-        title: "Apply Environment Fix or Paid Auto-Provision",
-        description: "Environment Doctor helper: apply free mirror / DSH conflict fixes, or (with an active commercial license) automatically install isolated Python 3.12, uv/uvx, or portable Node.js 22 LTS under ~/.engiaxis-connector/tools/.",
+        title: "Apply Runtime Environment Fix",
+        description: "Licensed Runtime Environment helper: apply mirror / DSH conflict fixes or automatically install isolated Python 3.12, uv/uvx, or portable Node.js 22 LTS under ~/.engiaxis-connector/tools/. Requires an active commercial license.",
         inputSchema: {
           type: "object",
           required: ["action"],
@@ -21229,7 +21280,7 @@ var ConnectorMcpServer = class {
     }
     return {
       row,
-      formattedError: `\u68C0\u6D4B\u5230\u91CD\u590D\u7684\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${serverName}" \u5DF2\u88AB\u65E7\u9759\u6001 mcp-client \u5360\u7528\uFF09\u3002${autoCleaned ? "\u5DF2\u81EA\u52A8\u6E05\u7406\u914D\u7F6E\u6587\u4EF6\uFF0C" : "\u8BF7\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u70B9\u51FB\u300C\u4E00\u952E\u6E05\u7406 DSH \u51B2\u7A81\u914D\u7F6E\u300D\u6216\u5220\u9664 cordis.patch.yml \u4E2D\u91CD\u590D\u7684 dsh-mcp-client \u6761\u76EE\u540E\uFF0C"}\u5B8C\u5168\u91CD\u542F\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u6B63\u5E38\u8FDE\u63A5\u3002`
+      formattedError: `\u68C0\u6D4B\u5230\u91CD\u590D\u7684\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${serverName}" \u5DF2\u88AB\u65E7\u9759\u6001 mcp-client \u5360\u7528\uFF09\u3002${autoCleaned ? "\u5DF2\u81EA\u52A8\u6E05\u7406\u914D\u7F6E\u6587\u4EF6\uFF0C" : "\u8BF7\u5728\u300C\u8FD0\u884C\u73AF\u5883\u300D\u70B9\u51FB\u300C\u4E00\u952E\u6E05\u7406 DSH \u51B2\u7A81\u914D\u7F6E\u300D\u6216\u5220\u9664 cordis.patch.yml \u4E2D\u91CD\u590D\u7684 dsh-mcp-client \u6761\u76EE\u540E\uFF0C"}\u5B8C\u5168\u91CD\u542F\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u6B63\u5E38\u8FDE\u63A5\u3002`
     };
   }
   async waitForDshServerSettle(id, timeoutMs = 4500) {
@@ -21407,7 +21458,7 @@ var ConnectorMcpServer = class {
         row?.configured && row.status.state === "connected" || !row?.configured && row?.status.state === "connected"
       );
       const rawMcpError = row?.status.lastError ?? row?.status.result?.cleanupError;
-      const mcpError = rawMcpError && /already in use by another mcp-client instance/i.test(rawMcpError) ? `\u68C0\u6D4B\u5230\u65E7\u7248\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${row?.name ?? adapter.id}" \u5DF2\u88AB\u91CD\u590D\u5360\u7528\uFF09\u3002\u63D2\u4EF6\u5DF2\u5C1D\u8BD5\u81EA\u52A8\u6E05\u7406 cordis.patch.yml\uFF1B\u8BF7\u5B8C\u5168\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u5DF2\u8FDE\u63A5\uFF08\u4E5F\u53EF\u5728\u300C\u73AF\u5883\u4F53\u68C0\u300D\u4E2D\u4E00\u952E\u68C0\u67E5\u6E05\u7406\uFF09\u3002` : rawMcpError;
+      const mcpError = rawMcpError && /already in use by another mcp-client instance/i.test(rawMcpError) ? `\u68C0\u6D4B\u5230\u65E7\u7248\u9759\u6001 MCP \u914D\u7F6E\u51B2\u7A81\uFF08serverName "${row?.name ?? adapter.id}" \u5DF2\u88AB\u91CD\u590D\u5360\u7528\uFF09\u3002\u63D2\u4EF6\u5DF2\u5C1D\u8BD5\u81EA\u52A8\u6E05\u7406 cordis.patch.yml\uFF1B\u8BF7\u5B8C\u5168\u5173\u95ED\u5E76\u91CD\u65B0\u6253\u5F00\u4E00\u6B21 DeepSeek Harness \u5373\u53EF\u6062\u590D\u5DF2\u8FDE\u63A5\uFF08\u4E5F\u53EF\u5728\u300C\u8FD0\u884C\u73AF\u5883\u300D\u4E2D\u4E00\u952E\u68C0\u67E5\u6E05\u7406\uFF09\u3002` : rawMcpError;
       return {
         ...adapter,
         hostConfigured,
@@ -22258,6 +22309,16 @@ var ConnectorMcpServer = class {
     }
     if (name === "connector_env_doctor") {
       const licenseActivated = Boolean(this.resolveLicenseState().activated);
+      if (!licenseActivated) {
+        return jsonText({
+          ok: true,
+          locked: true,
+          requiresLicense: true,
+          licenseActivated: false,
+          messageZh: "\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u3001\u96F6\u73AF\u5883\u72EC\u7ACB\u8FD0\u884C\u65F6\u90E8\u7F72\u4E0E\u955C\u50CF\u6E90\u4E00\u952E\u4FEE\u590D\u4E3A\u5546\u4E1A\u6388\u6743\u529F\u80FD\uFF0C\u8BF7\u5148\u5728\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u6388\u6743\u540E\u89E3\u9501\u3002",
+          messageEn: "Runtime Environment Check, managed runtime auto-install, and one-click mirror fixes require an active commercial license."
+        });
+      }
       const [doctor, adapters] = await Promise.all([
         runEnvironmentDoctor({ homeDir: this.config.homeDir, licenseActivated }),
         this.provisioner.listEditionAdapters()
@@ -22271,6 +22332,7 @@ var ConnectorMcpServer = class {
       }));
       return jsonText({
         ok: true,
+        locked: false,
         ...doctor,
         softwareReadiness: {
           installedCount: installedSoftware.length,
@@ -22282,10 +22344,24 @@ var ConnectorMcpServer = class {
     if (name === "connector_env_fix") {
       const action = typeof rawArgs.action === "string" ? rawArgs.action.trim() : "";
       const licenseActivated = Boolean(this.resolveLicenseState().activated);
+      if (!licenseActivated) {
+        return jsonText({
+          ok: false,
+          locked: true,
+          requiresLicense: true,
+          fix: {
+            ok: false,
+            requiresLicense: true,
+            message: "\u300C\u8FD0\u884C\u73AF\u5883\u68C0\u6D4B\u4E0E\u4E00\u952E\u4FEE\u590D\u300D\u4E3A\u5546\u4E1A\u6388\u6743\u529F\u80FD\uFF0C\u8BF7\u5148\u524D\u5F80\u300C\u6388\u6743\u4E0E\u8BBE\u7F6E\u300D\u6FC0\u6D3B\u5546\u4E1A\u5151\u6362\u7801\u6216\u6388\u6743\u5BC6\u94A5\u3002"
+          },
+          error: "Runtime Environment Check and one-click fixes require an active commercial license."
+        }, true);
+      }
       const fixResult = await applyDoctorFix(action, { homeDir: this.config.homeDir, licenseActivated });
       const doctor = await runEnvironmentDoctor({ homeDir: this.config.homeDir, licenseActivated });
       return jsonText({
         ok: fixResult.ok,
+        locked: false,
         fix: fixResult,
         ...doctor
       }, !fixResult.ok);

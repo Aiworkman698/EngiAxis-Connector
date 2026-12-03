@@ -1,6 +1,6 @@
 # EngiAxis Connector (维界工程软件连接器)
 
-Version: **v1.5.0** | Unified 4-Platform Plugin Distribution Repository
+Version: **v1.5.1** | Unified 4-Platform Plugin Distribution Repository
 
 将 **CAD / CAE / EDA** 工业软件（SolidWorks、CATIA V5、UG / Siemens NX、Creo Parametric `v0.8.0`、EPLAN、Abaqus、Ansys Workbench / Fluent / AEDT、COMSOL、CST、ANSA、HyperWorks、Adams、CalculiX、Keysight ADS 等 25 款条目）一键接入四大主流 AI 桌面端与 10+ MCP 客户端，内置可视化**软件连接面板**与**工程案例空间**。
 
@@ -16,7 +16,7 @@ Version: **v1.5.0** | Unified 4-Platform Plugin Distribution Repository
 
 ## 2. DeepSeek Harness (`dsh`)
 
-> **免费工具套件 + 付费零环境引擎**：DSH 版内置 **高密度通用 MCP 控制台 + 跨客户端 MCP 一键搬家/反向同步 + 双视图（分栏 / Bento 看板）Skills 技能管理与 6 套免费工程模板**；四端免费提供 **运行环境一键体检中心（死代理检测与国内镜像加速）**，激活付费版后支持 **零环境独立安装 Python 3.12 / uv / Node 22**（免管理员、免改 PATH）。
+> **免费工具套件 + 商业授权核心能力**：DSH 版免费内置 **高密度通用 MCP 控制台 + 跨客户端 MCP 一键搬家/反向同步**；四端开放 **双视图（分栏 / Bento 看板）技能管理与 6 套免费工程模板**；激活商业授权后解锁 **运行环境检测与零环境独立运行时引擎（免管理员、免改 PATH 自动部署 Python 3.12 / uv / Node 22）**、**授权专属 Skill** 与 **案例空间一键复现**。
 
 ### 方式 A：通过 npm 包名安装（推荐，支持中国大陆镜像源与原生一键在线更新）
 1. 打开 **DeepSeek Harness** → 左侧 **插件** → 点击右上角 **+ 添加插件**。
