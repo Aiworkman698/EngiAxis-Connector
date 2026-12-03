@@ -1,0 +1,18 @@
+{
+  "name": "engiaxis-connector-cad",
+  "version": "1.6.0",
+  "sku": "EA-CONN-CAD",
+  "edition": "cad",
+  "host": "doubao",
+  "description": "覆盖 SolidWorks、CATIA V5、UG / Siemens NX、Creo Parametric、EPLAN 及规划中的 Inventor、AutoCAD、Fusion 等 8 款 CAD 工程软件。",
+  "description_en": "Connect SolidWorks, CATIA V5, UG / Siemens NX, Creo Parametric, EPLAN, and planned CAD tools (Inventor, AutoCAD, Fusion) to AI desktop clients.",
+  "author": {
+    "name": "EngiAxis"
+  },
+  "homepage": "https://github.com/Cai-aa/EngiAxis-Connector",
+  "repository": "https://github.com/Cai-aa/EngiAxis-Connector",
+  "license": "Commercial",
+  "hubMode": "single-entry-mcp-proxy",
+  "defaultUiPort": 48766,
+  "sidePanelExtensionDir": "./doubao-extension"
+}
