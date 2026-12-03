@@ -9159,7 +9159,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.4.0";
+var CONNECTOR_VERSION = "1.4.1";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -9498,10 +9498,23 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
 
     /* Two-pane workspace matching EngiAxis Software Connections */
+    html[data-surface="global"],
+    html[data-surface="global"] body {
+      height: 100%;
+      overflow: hidden;
+    }
+
     .workspace {
       display: flex;
       min-height: 100vh;
       padding: var(--ea-safe-top) var(--ea-safe-right) var(--ea-safe-bottom) var(--ea-safe-left);
+    }
+
+    html[data-surface="global"] .workspace {
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
     }
 
     .sidebar {
@@ -9509,13 +9522,18 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       flex-shrink: 0;
       background: var(--ea-sidebar-bg);
       border-right: 1px solid var(--ea-border);
-      padding: 20px 12px 24px;
+      padding: 20px 12px 12px;
       display: flex;
       flex-direction: column;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .sb-head,
+    .sb-nav,
+    .sb-divider,
+    .sb-section {
+      flex-shrink: 0;
     }
 
     html[data-surface="thread"] .sidebar,
@@ -9651,7 +9669,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       display: flex;
       flex-direction: column;
       gap: 2px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-bottom: 12px;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
     }
+    .sb-list:hover {
+      scrollbar-color: var(--ea-border-strong) transparent;
+    }
+    .sb-list::-webkit-scrollbar { width: 5px; }
+    .sb-list::-webkit-scrollbar-track { background: transparent; }
+    .sb-list::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+    .sb-list:hover::-webkit-scrollbar-thumb { background: var(--ea-border-strong); }
     .sb-empty {
       font-size: 12px;
       color: var(--ea-muted);
@@ -9764,13 +9797,57 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .main {
       flex: 1;
       min-width: 0;
+      height: 100%;
       overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
     }
     .container {
       width: 100%;
-      max-width: 920px;
+      max-width: 1040px;
       margin: 0 auto;
       padding: 28px 36px 56px;
+    }
+    html[data-surface="global"] .main.is-skills-wide .container {
+      max-width: 1220px;
+      padding: 24px 32px 48px;
+    }
+    @media (min-width: 781px) {
+      html[data-surface="global"] .main.is-skills-split {
+        overflow: hidden;
+      }
+      html[data-surface="global"] .main.is-skills-split .container {
+        max-width: 1480px;
+        height: 100%;
+        padding: 22px 28px 20px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      html[data-surface="global"] .main.is-skills-split #viewSkills,
+      html[data-surface="global"] .main.is-skills-split #skillsModeSplit,
+      html[data-surface="global"] .main.is-skills-split #skillsPaneMineSplit {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      html[data-surface="global"] .main.is-skills-split #viewSkills > .cc-header,
+      html[data-surface="global"] .main.is-skills-split #viewSkills > .cc-header-sub,
+      html[data-surface="global"] .main.is-skills-split .wb-tabs-bar {
+        flex-shrink: 0;
+      }
+      html[data-surface="global"] .main.is-skills-split .wb-split {
+        flex: 1;
+        min-height: 0;
+        height: 100%;
+      }
+      html[data-surface="global"] .main.is-skills-split .wb-master,
+      html[data-surface="global"] .main.is-skills-split .wb-inspector {
+        height: 100%;
+        max-height: none;
+        min-height: 0;
+      }
     }
     html[data-surface="thread"] .container {
       max-width: 100%;
@@ -10576,15 +10653,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
 
     /* Case Space module (Default Style A: Visual Gallery + Optional Style B: Split Workbench) */
-    .sb-nav-count {
-      margin-left: auto;
-      font-size: 10.5px;
-      font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--ea-accent-soft);
-      color: var(--ea-accent);
-    }
     .layout-seg {
       display: inline-flex;
       align-items: center;
@@ -12510,49 +12578,62 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
     .wb-split {
       display: grid;
-      grid-template-columns: 300px minmax(0, 1fr);
-      gap: 14px;
+      grid-template-columns: clamp(310px, 31%, 390px) minmax(0, 1fr);
+      gap: 0;
       align-items: stretch;
+      border: 1px solid var(--ea-border);
+      border-radius: 14px;
+      background: var(--ea-bg);
+      box-shadow: var(--ea-bento-shadow);
+      overflow: hidden;
+      min-height: 480px;
     }
-    @media (max-width: 760px) {
-      .wb-split { grid-template-columns: 1fr; }
+    @media (max-width: 780px) {
+      .wb-split { grid-template-columns: 1fr; min-height: 0; }
     }
     html[data-surface="thread"] .wb-split,
     html[data-surface="widget"] .wb-split {
       grid-template-columns: 1fr;
+      min-height: 0;
     }
     .wb-master {
-      border: 1px solid var(--ea-border);
-      border-radius: 13px;
+      border: none;
+      border-right: 1px solid var(--ea-border);
+      border-radius: 0;
       background: var(--ea-sidebar-bg);
       display: flex;
       flex-direction: column;
-      height: 560px;
-      max-height: 560px;
+      height: 580px;
+      max-height: 580px;
       overflow: hidden;
       min-width: 0;
     }
     .wb-inspector {
-      border: 1px solid var(--ea-border);
-      border-radius: 13px;
+      border: none;
+      border-radius: 0;
       background: var(--ea-bg);
       display: flex;
       flex-direction: column;
-      height: 560px;
-      max-height: 560px;
+      height: 580px;
+      max-height: 580px;
       overflow: hidden;
       min-width: 0;
     }
-    @media (max-width: 760px) {
-      .wb-master { height: auto; max-height: 320px; }
-      .wb-inspector { height: auto; max-height: none; min-height: 340px; }
+    @media (max-width: 780px) {
+      .wb-master {
+        border-right: none;
+        border-bottom: 1px solid var(--ea-border);
+        height: auto;
+        max-height: 300px;
+      }
+      .wb-inspector { height: auto; max-height: none; min-height: 360px; }
     }
     .wb-master-top {
-      padding: 10px 10px 8px;
-      border-bottom: 1px solid var(--ea-border);
+      padding: 12px 12px 10px;
+      border-bottom: 1px solid var(--ea-divider);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
       flex-shrink: 0;
       background: var(--ea-sidebar-bg);
     }
@@ -12563,42 +12644,42 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
     .wb-search svg {
       position: absolute;
-      left: 9px;
+      left: 10px;
       color: var(--ea-muted);
       pointer-events: none;
     }
     .wb-search-input {
       width: 100%;
-      height: 31px;
-      border-radius: 8px;
+      height: 33px;
+      border-radius: 9px;
       border: 1px solid var(--ea-border);
       background: var(--ea-input-bg);
       color: var(--ea-text);
       font: inherit;
-      font-size: 12px;
-      padding: 0 10px 0 29px;
+      font-size: 12.5px;
+      padding: 0 10px 0 31px;
       outline: none;
-      transition: border-color 0.14s ease;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
     .wb-search-input::placeholder { color: var(--ea-muted); }
-    .wb-search-input:focus { border-color: var(--ea-border-strong); }
+    .wb-search-input:focus { border-color: var(--ea-border-strong); box-shadow: 0 0 0 2px var(--ea-accent-soft); }
     .wb-mini-filters {
       display: flex;
       align-items: center;
-      gap: 3px;
+      gap: 4px;
       flex-wrap: wrap;
     }
     .wb-mini-pill {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      padding: 2.5px 7px;
-      border-radius: 6px;
+      gap: 4px;
+      padding: 3.5px 8px;
+      border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--ea-muted);
       font: inherit;
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
@@ -12626,10 +12707,11 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .wb-master-list {
       flex: 1;
       overflow-y: auto;
-      padding: 6px;
+      overscroll-behavior: contain;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
     }
     .wb-master-list::-webkit-scrollbar,
     .wb-insp-body::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -12775,47 +12857,55 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     .wb-insp-empty-title { font-size: 14px; font-weight: 600; color: var(--ea-text); }
     .wb-insp-empty-desc { font-size: 12.2px; max-width: 360px; line-height: 1.55; }
     .wb-insp-head {
-      padding: 15px 18px 13px;
-      border-bottom: 1px solid var(--ea-border);
-      background: var(--ea-sidebar-bg);
+      padding: 16px 22px 14px;
+      border-bottom: 1px solid var(--ea-divider);
+      background: var(--ea-bg);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
       flex-shrink: 0;
     }
-    .wb-insp-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .wb-insp-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
     .wb-insp-ident { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
     .wb-insp-titles { min-width: 0; flex: 1; }
-    .wb-insp-name { margin: 0; font-size: 16px; font-weight: 700; color: var(--ea-text); letter-spacing: -0.015em; line-height: 1.25; word-break: break-word; }
-    .wb-insp-name.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15.5px; }
-    .wb-insp-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+    .wb-insp-name { margin: 0; font-size: 17px; font-weight: 700; color: var(--ea-text); letter-spacing: -0.015em; line-height: 1.25; word-break: break-word; }
+    .wb-insp-name.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16.5px; }
+    .wb-insp-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
     .wb-insp-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
-    .wb-insp-actions .btn.sm { height: 28px; padding: 0 9px; font-size: 11.8px; border-radius: 7px; gap: 4px; }
+    .wb-insp-actions .btn.sm { height: 29px; padding: 0 11px; font-size: 12px; border-radius: 7px; gap: 4px; }
     .wb-insp-path {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 4px 8px;
-      border-radius: 7px;
-      background: var(--ea-bg);
-      border: 1px solid var(--ea-border);
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--ea-surface-sub);
+      border: 1px solid var(--ea-divider);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
+      font-size: 11.2px;
       color: var(--ea-muted);
     }
     .wb-insp-path-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .wb-insp-body { flex: 1; overflow-y: auto; padding: 15px 18px 18px; display: flex; flex-direction: column; gap: 13px; }
-    .wb-box { border: 1px solid var(--ea-border); border-radius: 10px; overflow: hidden; background: var(--ea-bg); display: flex; flex-direction: column; }
+    .wb-insp-body {
+      flex: 1;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 18px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .wb-box { border: 1px solid var(--ea-divider); border-radius: 11px; overflow: hidden; background: var(--ea-bg); display: flex; flex-direction: column; flex: 1 0 auto; }
     .wb-box-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 7px 12px;
-      border-bottom: 1px solid var(--ea-border);
-      background: var(--ea-sidebar-bg);
-      font-size: 11.5px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--ea-divider);
+      background: var(--ea-surface-sub);
+      font-size: 12px;
       font-weight: 600;
       color: var(--ea-muted);
     }
@@ -12825,9 +12915,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: 22px;
-      padding: 0 7px;
-      border-radius: 5px;
+      height: 23px;
+      padding: 0 8px;
+      border-radius: 6px;
       border: 1px solid var(--ea-border);
       background: var(--ea-bg);
       color: var(--ea-muted);
@@ -12838,21 +12928,21 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     }
     .wb-copy-btn:hover { background: var(--ea-row-hover); color: var(--ea-text); border-color: var(--ea-border-strong); }
     .wb-copy-btn.active { background: var(--ea-accent-soft); color: var(--ea-accent); border-color: color-mix(in srgb, var(--ea-accent) 32%, transparent); }
-    .wb-box-body { padding: 11px 12px; }
+    .wb-box-body { padding: 15px 18px 20px; }
     .wb-callout {
-      padding: 11px 13px;
+      padding: 12px 15px;
       border-radius: 10px;
-      border: 1px solid var(--ea-border);
+      border: 1px solid var(--ea-divider);
       border-left: 3px solid var(--ea-accent);
-      background: var(--ea-sidebar-bg);
+      background: var(--ea-surface-sub);
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
-    .wb-callout-label { font-size: 10.8px; font-weight: 650; color: var(--ea-muted); letter-spacing: 0.02em; margin-bottom: 2px; }
-    .wb-callout-text { font-size: 12.8px; line-height: 1.55; color: var(--ea-text); word-break: break-word; }
-    .wb-callout-divider { height: 1px; background: var(--ea-border); }
-    .wb-skill-md { font-size: 12.6px; line-height: 1.65; color: var(--ea-text); word-break: break-word; }
+    .wb-callout-label { font-size: 11px; font-weight: 650; color: var(--ea-muted); letter-spacing: 0.02em; margin-bottom: 3px; }
+    .wb-callout-text { font-size: 13px; line-height: 1.6; color: var(--ea-text); word-break: break-word; }
+    .wb-callout-divider { height: 1px; background: var(--ea-divider); }
+    .wb-skill-md { font-size: 13px; line-height: 1.7; color: var(--ea-text); word-break: break-word; }
     .wb-skill-md h1, .wb-skill-md h2, .wb-skill-md h3 { margin: 12px 0 6px; font-weight: 650; color: var(--ea-text); line-height: 1.35; }
     .wb-skill-md h1:first-child, .wb-skill-md h2:first-child, .wb-skill-md h3:first-child { margin-top: 0; }
     .wb-skill-md h1 { font-size: 15px; padding-bottom: 5px; border-bottom: 1px solid var(--ea-border); }
@@ -13096,6 +13186,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
     /* Narrow Auxiliary Pane responsive overrides (placed last to override base widths) */
     html, body, .workspace {
       max-width: 100%;
+    }
+    html:not([data-surface="global"]),
+    html:not([data-surface="global"]) body {
       overflow-x: hidden;
     }
     @media (max-width: 560px) {
@@ -13158,17 +13251,14 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         <button type="button" class="sb-nav-btn" id="navMcpManager" data-nav="mcp-manager">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/><path d="M11 7h6M11 17h6"/></svg>
           <span id="navMcpManagerLabel">MCP \u7BA1\u7406</span>
-          <span class="sb-nav-count" id="sbMcpCount">0</span>
         </button>
         <button type="button" class="sb-nav-btn" id="navSkills" data-nav="skills">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg>
           <span id="navSkillsLabel">\u6280\u80FD\u7BA1\u7406</span>
-          <span class="sb-nav-count" id="sbSkillsCount">0</span>
         </button>` : ""}
         <button type="button" class="sb-nav-btn" id="navCases" data-nav="cases">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
           <span id="navCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
-          <span class="sb-nav-count" id="sbCasesCount">0</span>
         </button>
         <button type="button" class="sb-nav-btn" id="navDoctor" data-nav="doctor">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -13196,15 +13286,12 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           </button>${primaryHost === "dsh" ? `
           <button type="button" class="mobile-nav-btn" id="mNavMcpManager" data-mobile-nav="mcp-manager">
             <span id="mNavMcpManagerLabel">MCP \u7BA1\u7406</span>
-            <span class="sb-nav-count" id="mMcpCount">0</span>
           </button>
           <button type="button" class="mobile-nav-btn" id="mNavSkills" data-mobile-nav="skills">
             <span id="mNavSkillsLabel">\u6280\u80FD</span>
-            <span class="sb-nav-count" id="mSkillsCount">0</span>
           </button>` : ""}
           <button type="button" class="mobile-nav-btn" id="mNavCases" data-mobile-nav="cases">
             <span id="mNavCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
-            <span class="sb-nav-count" id="mCasesCount">0</span>
           </button>
           <button type="button" class="mobile-nav-btn" id="mNavDoctor" data-mobile-nav="doctor">
             <span id="mNavDoctorLabel">\u4F53\u68C0</span>
@@ -14400,8 +14487,22 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }).catch(function () {});
       }
 
+      function syncMainLayoutClasses() {
+        const mainEl = document.querySelector('.main');
+        if (!mainEl) return;
+        const isSkills = activeView === 'skills' && IS_DSH_HOST;
+        const isSplitMine = isSkills && skillsLayout === 'split' && skillsSubtab === 'mine';
+        const isWide = isSkills && !isSplitMine;
+        mainEl.classList.toggle('is-skills-split', isSplitMine);
+        mainEl.classList.toggle('is-skills-wide', isWide);
+      }
+
       function setView(view) {
+        const prevView = activeView;
         activeView = (view === 'settings' || view === 'cases' || view === 'doctor' || (IS_DSH_HOST && (view === 'mcp-manager' || view === 'skills'))) ? view : 'connections';
+        syncMainLayoutClasses();
+        const mainEl = document.querySelector('.main');
+        if (mainEl && prevView !== activeView) mainEl.scrollTop = 0;
         document.getElementById('viewConnections').classList.toggle('hidden', activeView !== 'connections');
         const viewMcp = document.getElementById('viewMcpManager');
         if (viewMcp) viewMcp.classList.toggle('hidden', activeView !== 'mcp-manager');
@@ -14937,12 +15038,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function renderCaseSpace() {
-        const all = getCaseCatalog();
-        const countEl = document.getElementById('sbCasesCount');
-        if (countEl) countEl.textContent = String(all.length);
-        const mCountEl = document.getElementById('mCasesCount');
-        if (mCountEl) mCountEl.textContent = String(all.length);
-
         const btnA = document.getElementById('btnCaseLayoutA');
         const btnB = document.getElementById('btnCaseLayoutB');
         if (btnA) btnA.classList.toggle('active', caseLayout === 'gallery');
@@ -15688,12 +15783,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const servers = (mcpManagerData && Array.isArray(mcpManagerData.servers)) ? mcpManagerData.servers : [];
         const count = servers.length;
         const connected = servers.filter(function (s) { return s.state === 'connected'; }).length;
-        const sb = document.getElementById('sbMcpCount');
-        const mb = document.getElementById('mMcpCount');
         const tInstCnt = document.getElementById('tabMcpInstalledCount');
         const livePill = document.getElementById('mcpLivePill');
-        if (sb) sb.textContent = String(count);
-        if (mb) mb.textContent = String(count);
         if (tInstCnt) tInstCnt.textContent = String(count);
         if (livePill) {
           livePill.innerHTML = '<span class="cc-live-pill-dot' + (connected > 0 ? '' : ' idle') + '"></span><span>'
@@ -16692,13 +16783,9 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         const templates = (dshSkillsData && Array.isArray(dshSkillsData.templates)) ? dshSkillsData.templates : [];
         const count = skills.length;
         const enabled = skills.filter(function (s) { return s.enabled; }).length;
-        const sb = document.getElementById('sbSkillsCount');
-        const mb = document.getElementById('mSkillsCount');
         const tMineCnt = document.getElementById('tabSkillsMineCountSplit');
         const tTplCnt = document.getElementById('tabSkillsTemplatesCountSplit');
         const livePill = document.getElementById('skillsLivePill');
-        if (sb) sb.textContent = String(count);
-        if (mb) mb.textContent = String(count);
         if (tMineCnt) tMineCnt.textContent = String(count);
         if (tTplCnt) tTplCnt.textContent = String(templates.length);
         if (livePill) {
@@ -16742,6 +16829,7 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       function renderSkillsView() {
         if (!IS_DSH_HOST) return;
+        syncMainLayoutClasses();
         updateSkillsSidebarCount();
         const layoutSeg = document.getElementById('skillsLayoutSeg');
         if (layoutSeg) {
@@ -16824,9 +16912,6 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
         if (!listEl || !inspEl || !pillsEl) return;
         const enabledCount = skills.filter(function (s) { return s.enabled; }).length;
-        summaryEl.textContent = isZh
-          ? ('\u5DF2\u542F\u7528 ' + enabledCount + ' / \u5171 ' + skills.length + ' \xB7 \u5206\u680F\u5DE5\u4F5C\u53F0')
-          : (enabledCount + ' / ' + skills.length + ' enabled \xB7 Split Workbench');
 
         if (searchEl) {
           searchEl.placeholder = skills.length > 0
@@ -16864,6 +16949,10 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           }
           return true;
         });
+
+        summaryEl.textContent = (q || skillsFilter !== 'all')
+          ? (isZh ? ('\u7B5B\u9009\u663E\u793A ' + filtered.length + ' / ' + skills.length + ' \u9879') : ('Showing ' + filtered.length + ' of ' + skills.length))
+          : (isZh ? '\u2191\u2193 \u65B9\u5411\u952E\u5207\u6362 \xB7 \u4FEE\u6539\u5373\u70ED\u751F\u6548' : 'Use \u2191\u2193 keys to browse \xB7 Hot-reloaded');
 
         if (filtered.length === 0) {
           listEl.innerHTML = '<div class="wb-master-empty">' + esc(skills.length === 0 ? (isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u7528\u6237\u6280\u80FD' : 'No user skills yet') : (isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u6280\u80FD' : 'No matching skills')) + '</div>';
