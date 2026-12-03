@@ -1,6 +1,6 @@
 // packages/dsh-host/src/index.ts
-import { existsSync as existsSync14, readFileSync as readFileSync12 } from "node:fs";
-import { dirname as dirname13, join as join13, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync16, readFileSync as readFileSync14 } from "node:fs";
+import { dirname as dirname14, join as join15, resolve as resolve5 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/core/dist/editions.js
@@ -1944,12 +1944,12 @@ async function detectSoftwareExecutable(id, explicitPath, timeoutMs = 5e3) {
   return matched ? { installed: true, detail: matched } : { installed: false, detail: "Not auto-detected; specify an executable path or install the vendor software." };
 }
 function probeTcpPort(port, host = "127.0.0.1", timeoutMs = 800) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve6) => {
     const socket = createConnection({ host, port });
     const done = (ok) => {
       socket.removeAllListeners();
       socket.destroy();
-      resolve5(ok);
+      resolve6(ok);
     };
     socket.setTimeout(timeoutMs);
     socket.once("connect", () => done(true));
@@ -2743,7 +2743,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     reqHeaders["content-length"] = String(bodyBuf.byteLength);
   }
   if (target.protocol === "http:") {
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve6, reject) => {
       const requestFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
       const headers = {
         ...reqHeaders,
@@ -2762,7 +2762,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () => {
           const status = res.statusCode ?? 0;
-          resolve5({
+          resolve6({
             ok: status >= 200 && status < 300,
             status,
             text: Buffer.concat(chunks).toString("utf8"),
@@ -2779,7 +2779,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
     });
   }
   const targetPort = target.port ? Number(target.port) : 443;
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     let settled = false;
     const done = (err, res) => {
       if (settled)
@@ -2789,7 +2789,7 @@ function requestViaHttpConnectProxy(targetUrl, proxyUrlRaw, options = {}) {
       if (err)
         reject(err);
       else
-        resolve5(res);
+        resolve6(res);
     };
     const connectReqFn = proxy.protocol === "https:" ? httpsRequest : httpRequest;
     const connectReq = connectReqFn({
@@ -2897,7 +2897,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
     "}",
     "Write-Output (ConvertTo-Json -Compress @{ status = $status; text = $text })"
   ].join("\n");
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     execFile2("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", psScript], {
       encoding: "utf8",
       timeout: timeoutMs + 5e3,
@@ -2923,7 +2923,7 @@ function requestViaWindowsWinInet(targetUrl, options = {}) {
           throw new Error("Empty WinINet response");
         const parsed = JSON.parse(line);
         const status = Number(parsed.status) || 0;
-        resolve5({
+        resolve6({
           ok: status >= 200 && status < 300,
           status,
           text: typeof parsed.text === "string" ? parsed.text : "",
@@ -3256,8 +3256,8 @@ async function withMcpSession(launch, timeoutMs, action, signal) {
   };
   const rpc = (method, params) => {
     const id = nextId++;
-    return new Promise((resolve5, reject) => {
-      pending.set(id, { resolve: resolve5, reject });
+    return new Promise((resolve6, reject) => {
+      pending.set(id, { resolve: resolve6, reject });
       try {
         sendMessage({ jsonrpc: "2.0", id, method, ...params ? { params } : {} });
       } catch (err) {
@@ -5889,6 +5889,100 @@ function readSyncedServerIdsFromHost(spec, configPath, allowedAdapters) {
     return [];
   }
 }
+function normalizeStringMap(raw) {
+  if (!isPlainRecord(raw))
+    return {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string")
+      out[k] = v;
+    else if (typeof v === "number" || typeof v === "boolean")
+      out[k] = String(v);
+  }
+  return out;
+}
+function parseGenericJsonHostServers(rawText, preferredKey = "mcpServers") {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return [];
+  }
+  if (!isPlainRecord(parsed))
+    return [];
+  const container = isPlainRecord(parsed[preferredKey]) ? parsed[preferredKey] : isPlainRecord(parsed.mcpServers) ? parsed.mcpServers : isPlainRecord(parsed.servers) ? parsed.servers : null;
+  if (!container)
+    return [];
+  const servers = [];
+  for (const [name2, rawEntry] of Object.entries(container)) {
+    if (!isPlainRecord(rawEntry))
+      continue;
+    if (/^engiaxis-connector(?:-(?:cad|cae|eda|suite))?$/i.test(name2))
+      continue;
+    const enabled = rawEntry.disabled === true ? false : typeof rawEntry.enabled === "boolean" ? rawEntry.enabled : true;
+    const command = typeof rawEntry.command === "string" ? rawEntry.command.trim() : "";
+    const url = typeof rawEntry.url === "string" ? rawEntry.url.trim() : typeof rawEntry.serverUrl === "string" ? rawEntry.serverUrl.trim() : typeof rawEntry.httpUrl === "string" ? rawEntry.httpUrl.trim() : "";
+    const args = Array.isArray(rawEntry.args) ? rawEntry.args.filter((item) => typeof item === "string") : [];
+    const cwd = typeof rawEntry.cwd === "string" ? rawEntry.cwd.trim() : "";
+    const env = normalizeStringMap(rawEntry.env);
+    const headers = normalizeStringMap(rawEntry.headers);
+    if (url && !command) {
+      servers.push({
+        name: name2,
+        transport: "streamable-http",
+        enabled,
+        url,
+        headers
+      });
+    } else if (command) {
+      servers.push({
+        name: name2,
+        transport: "stdio",
+        enabled,
+        command,
+        args,
+        cwd,
+        env
+      });
+    }
+  }
+  return servers;
+}
+function scanExternalHostMcpServers(options = {}) {
+  const excluded = new Set(options.excludeHosts ?? ["dsh"]);
+  const results = [];
+  for (const id of ALL_AGENT_HOSTS) {
+    if (excluded.has(id))
+      continue;
+    const spec = AGENT_HOST_SPECS[id];
+    const configPath = options.hostPaths?.[id] ?? spec.resolveConfigPath({ codexConfigPath: options.codexConfigPath });
+    const configExists = existsSync10(configPath);
+    const detected = configExists || spec.resolveDetectDirs({ codexConfigPath: options.codexConfigPath }).some((d) => existsSync10(d));
+    let servers = [];
+    if (configExists) {
+      try {
+        const raw = readFileSync9(configPath, "utf8");
+        if (spec.format === "toml") {
+          servers = parseCodexConfigTomlMcpServers(raw).filter((s) => !/^engiaxis-connector(?:-(?:cad|cae|eda|suite))?$/i.test(s.name)).map((s) => s.transport === "http" && s.url ? { name: s.name, transport: "streamable-http", enabled: s.enabled, url: s.url, headers: {} } : { name: s.name, transport: "stdio", enabled: s.enabled, command: s.command ?? "", args: s.args, cwd: s.cwd ?? "", env: s.env }).filter((s) => s.transport === "streamable-http" ? Boolean(s.url) : Boolean(s.command));
+        } else if (spec.format === "json") {
+          servers = parseGenericJsonHostServers(raw, spec.containerKey ?? "mcpServers");
+        }
+      } catch {
+        servers = [];
+      }
+    }
+    results.push({
+      hostId: id,
+      hostName: spec.name,
+      hostNameZh: spec.nameZh,
+      badge: spec.badge,
+      configPath,
+      detected,
+      servers
+    });
+  }
+  return results;
+}
 function detectAgentHosts(allowedAdapters, options = {}) {
   return ALL_AGENT_HOSTS.map((id) => {
     const spec = AGENT_HOST_SPECS[id];
@@ -5969,10 +6063,10 @@ async function readAllPythonSources(dir) {
   return out;
 }
 function runSubprocess(argv, cwd, timeoutMs, signal) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve6) => {
     const [cmd, ...args] = argv;
     if (!cmd) {
-      resolve5({ ok: false, notFound: true, diagnostic: "Empty command." });
+      resolve6({ ok: false, notFound: true, diagnostic: "Empty command." });
       return;
     }
     const child = spawn3(cmd, args, {
@@ -5999,7 +6093,7 @@ function runSubprocess(argv, cwd, timeoutMs, signal) {
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
-      resolve5(res);
+      resolve6(res);
     };
     const onAbort = () => {
       try {
@@ -6781,8 +6875,1029 @@ var ConnectorProvisioner = class _ConnectorProvisioner {
   }
 };
 
+// packages/core/dist/mcp-store.js
+var MCP_STORE_CATALOG = [
+  {
+    id: "filesystem",
+    nameZh: "\u672C\u5730\u6587\u4EF6\u7CFB\u7EDF (Filesystem)",
+    nameEn: "Filesystem",
+    category: "files",
+    taglineZh: "\u5B89\u5168\u8BFB\u5199\u6307\u5B9A\u672C\u5730\u76EE\u5F55\u3001\u641C\u7D22\u6587\u4EF6\u4E0E\u6279\u91CF\u91CD\u6784\u6587\u6863",
+    taglineEn: "Read, write, and search files inside allowed local directories",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-filesystem"],
+    popular: true,
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "allowedDir",
+        target: "arg",
+        labelZh: "\u5141\u8BB8\u8BBF\u95EE\u7684\u76EE\u5F55\u8DEF\u5F84",
+        labelEn: "Allowed directory path",
+        placeholder: "C:\\Users\\YourName\\Documents",
+        required: true
+      }
+    ]
+  },
+  {
+    id: "playwright",
+    nameZh: "Playwright \u6D4F\u89C8\u5668\u81EA\u52A8\u5316",
+    nameEn: "Playwright Browser",
+    category: "browser",
+    taglineZh: "\u5FAE\u8F6F\u5B98\u65B9\u6D4F\u89C8\u5668\u63A7\u5236 MCP\uFF0C\u652F\u6301\u81EA\u52A8\u64CD\u4F5C\u7F51\u9875\u3001\u8868\u5355\u3001\u622A\u56FE\u4E0E\u722C\u53D6",
+    taglineEn: "Official Microsoft browser automation MCP for web navigation & screenshots",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@playwright/mcp@latest"],
+    popular: true,
+    officialUrl: "https://github.com/microsoft/playwright-mcp"
+  },
+  {
+    id: "fetch",
+    nameZh: "\u7F51\u9875\u5185\u5BB9\u6293\u53D6 (Fetch)",
+    nameEn: "Web Fetch",
+    category: "browser",
+    taglineZh: "\u5B98\u65B9\u8F7B\u91CF\u7F51\u9875\u6293\u53D6\u5DE5\u5177\uFF0C\u5C06\u4EFB\u610F\u7F51\u9875\u6B63\u6587\u8F6C\u4E3A\u5E72\u51C0 Markdown \u4F9B\u6A21\u578B\u9605\u8BFB",
+    taglineEn: "Official web fetcher converting web pages into clean Markdown",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["mcp-server-fetch"],
+    popular: true,
+    officialUrl: "https://github.com/modelcontextprotocol/servers"
+  },
+  {
+    id: "memory",
+    nameZh: "\u957F\u671F\u77E5\u8BC6\u56FE\u8C31\u8BB0\u5FC6 (Memory)",
+    nameEn: "Knowledge Graph Memory",
+    category: "productivity",
+    taglineZh: "\u8DE8\u4F1A\u8BDD\u6301\u4E45\u8BB0\u4F4F\u4F60\u7684\u9879\u76EE\u504F\u597D\u3001\u89C4\u8303\u4E0E\u5B9E\u4F53\u5173\u7CFB\uFF0C\u79BB\u7EBF\u672C\u5730\u5B58\u50A8",
+    taglineEn: "Persistent local knowledge-graph memory across conversations",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-memory"],
+    popular: true,
+    officialUrl: "https://github.com/modelcontextprotocol/servers"
+  },
+  {
+    id: "sequential-thinking",
+    nameZh: "\u7ED3\u6784\u5316\u6DF1\u5EA6\u601D\u8003 (Sequential Thinking)",
+    nameEn: "Sequential Thinking",
+    category: "productivity",
+    taglineZh: "\u5B98\u65B9\u5206\u6B65\u63A8\u6F14\u4E0E\u53CD\u601D\u5DE5\u5177\uFF0C\u663E\u8457\u63D0\u5347\u590D\u6742\u67B6\u6784\u4E0E\u5DE5\u7A0B\u95EE\u9898\u62C6\u89E3\u8D28\u91CF",
+    taglineEn: "Structured step-by-step reasoning and revision tool for complex problems",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-sequential-thinking"],
+    popular: true,
+    officialUrl: "https://github.com/modelcontextprotocol/servers"
+  },
+  {
+    id: "context7",
+    nameZh: "Context7 \u5B9E\u65F6\u5F00\u53D1\u6587\u6863",
+    nameEn: "Context7 Docs",
+    category: "dev",
+    taglineZh: "\u5B9E\u65F6\u62C9\u53D6\u6700\u65B0\u7248\u5F00\u6E90\u5E93/\u6846\u67B6\u5B98\u65B9\u6587\u6863\u4E0E\u4EE3\u7801\u793A\u4F8B\uFF0C\u544A\u522B\u6A21\u578B\u77E5\u8BC6\u8FC7\u65F6",
+    taglineEn: "Pull up-to-date library documentation and examples directly into context",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@upstash/context7-mcp"],
+    popular: true,
+    officialUrl: "https://github.com/upstash/context7"
+  },
+  {
+    id: "excel",
+    nameZh: "Excel \u8868\u683C\u8BFB\u5199\u4E0E\u5206\u6790",
+    nameEn: "Excel Spreadsheet",
+    category: "files",
+    taglineZh: "\u521B\u5EFA/\u8BFB\u5199 `.xlsx` \u5DE5\u4F5C\u7C3F\u3001\u516C\u5F0F\u3001\u900F\u89C6\u8868\u3001\u56FE\u8868\u4E0E BOM \u6570\u636E\u6279\u5904\u7406",
+    taglineEn: "Create, read, edit, and analyze Excel workbooks, formulas, and charts",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["excel-mcp-server", "stdio"],
+    popular: true,
+    officialUrl: "https://github.com/haris-musa/excel-mcp-server"
+  },
+  {
+    id: "markitdown",
+    nameZh: "MarkItDown \u4E07\u80FD\u6587\u6863\u89E3\u6790",
+    nameEn: "MarkItDown Converter",
+    category: "files",
+    taglineZh: "\u5FAE\u8F6F\u5F00\u6E90\u6587\u6863\u8F6C\u6362\u5DE5\u5177\uFF0C\u4E00\u952E\u628A PDF / Word / PPT / Excel / HTML \u8F6C\u4E3A Markdown",
+    taglineEn: "Microsoft tool converting PDF, DOCX, PPTX, XLSX, and HTML to Markdown",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["markitdown-mcp"],
+    popular: true,
+    officialUrl: "https://github.com/microsoft/markitdown"
+  },
+  {
+    id: "office-word",
+    nameZh: "Word \u6587\u6863\u6392\u7248\u4E0E\u751F\u6210",
+    nameEn: "Word Document Server",
+    category: "files",
+    taglineZh: "\u81EA\u52A8\u5316\u751F\u6210\u4E0E\u7F16\u8F91 `.docx` \u6B63\u5F0F\u62A5\u544A\u3001\u6807\u9898\u6837\u5F0F\u3001\u8868\u683C\u4E0E\u76EE\u5F55",
+    taglineEn: "Create and edit formatted .docx reports, headings, and tables",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["office-word-mcp-server"],
+    officialUrl: "https://github.com/GongRzhe/Office-Word-MCP-Server"
+  },
+  {
+    id: "github",
+    nameZh: "GitHub \u4ED3\u5E93\u4E0E PR \u7BA1\u7406",
+    nameEn: "GitHub",
+    category: "dev",
+    taglineZh: "\u8BFB\u53D6\u4ED3\u5E93\u6E90\u7801\u3001\u68C0\u7D22 Issue\u3001\u5BA1\u67E5\u4E0E\u5408\u5E76 Pull Request",
+    taglineEn: "Inspect repositories, issues, code search, and pull requests",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-github"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "GITHUB_PERSONAL_ACCESS_TOKEN",
+        target: "env",
+        labelZh: "GitHub Personal Access Token",
+        labelEn: "GitHub Personal Access Token",
+        placeholder: "ghp_xxxxxxxxxxxxxxxxxxxx",
+        required: true,
+        secret: true
+      }
+    ]
+  },
+  {
+    id: "git",
+    nameZh: "\u672C\u5730 Git \u4ED3\u5E93\u64CD\u4F5C",
+    nameEn: "Local Git",
+    category: "dev",
+    taglineZh: "\u68C0\u67E5\u5206\u652F\u3001\u63D0\u4EA4\u5386\u53F2\u3001Diff \u53D8\u66F4\u4E0E\u5DE5\u4F5C\u533A\u72B6\u6001",
+    taglineEn: "Inspect local Git repositories, diffs, branches, and commit history",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["mcp-server-git"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "repoPath",
+        target: "arg",
+        argPrefix: "--repository",
+        labelZh: "\u672C\u5730 Git \u4ED3\u5E93\u8DEF\u5F84\uFF08\u53EF\u9009\uFF09",
+        labelEn: "Local repository path (optional)",
+        placeholder: "E:\\Code\\my-project",
+        required: false
+      }
+    ]
+  },
+  {
+    id: "sqlite",
+    nameZh: "SQLite \u6570\u636E\u5E93\u5206\u6790",
+    nameEn: "SQLite",
+    category: "dev",
+    taglineZh: "\u76F4\u63A5\u67E5\u8BE2\u672C\u5730 `.db`/`.sqlite` \u6570\u636E\u5E93\u3001\u5206\u6790\u8868\u7ED3\u6784\u4E0E\u751F\u6210\u4E1A\u52A1\u6D1E\u5BDF",
+    taglineEn: "Query local SQLite databases, inspect schemas, and run analytics",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["mcp-server-sqlite"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "dbPath",
+        target: "arg",
+        argPrefix: "--db-path",
+        labelZh: "SQLite \u6570\u636E\u5E93\u6587\u4EF6\u8DEF\u5F84",
+        labelEn: "SQLite database file path",
+        placeholder: "C:\\Data\\app.db",
+        required: true
+      }
+    ]
+  },
+  {
+    id: "postgres",
+    nameZh: "PostgreSQL \u53EA\u8BFB\u67E5\u8BE2",
+    nameEn: "PostgreSQL",
+    category: "dev",
+    taglineZh: "\u8FDE\u63A5 PostgreSQL \u6570\u636E\u5E93\u6267\u884C\u53EA\u8BFB SQL \u67E5\u8BE2\u4E0E\u8868\u7ED3\u6784\u63A2\u7D22",
+    taglineEn: "Read-only SQL querying and schema inspection for PostgreSQL",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-postgres"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "dsn",
+        target: "arg",
+        labelZh: "PostgreSQL \u8FDE\u63A5\u4E32",
+        labelEn: "PostgreSQL connection string",
+        placeholder: "postgresql://user:pass@localhost:5432/mydb",
+        required: true,
+        secret: true
+      }
+    ]
+  },
+  {
+    id: "time",
+    nameZh: "\u65F6\u533A\u4E0E\u65F6\u95F4\u6362\u7B97 (Time)",
+    nameEn: "Time & Timezone",
+    category: "productivity",
+    taglineZh: "\u83B7\u53D6\u7CBE\u786E\u5F53\u524D\u65F6\u95F4\u4E0E\u8DE8\u65F6\u533A\u6362\u7B97\uFF0C\u9002\u5408\u65E5\u7A0B\u6392\u671F\u4E0E\u8DE8\u56FD\u534F\u4F5C",
+    taglineEn: "Accurate current time lookup and cross-timezone conversion",
+    transport: "stdio",
+    runtime: "python",
+    command: "uvx",
+    args: ["mcp-server-time"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers"
+  },
+  {
+    id: "amap-maps",
+    nameZh: "\u9AD8\u5FB7\u5730\u56FE (Amap Maps)",
+    nameEn: "Amap Maps (China)",
+    category: "china",
+    taglineZh: "\u9AD8\u5FB7\u5B98\u65B9 MCP\uFF1A\u5730\u5740\u89E3\u6790\u3001\u5468\u8FB9 POI\u3001\u9A7E\u8F66/\u516C\u4EA4\u8DEF\u7EBF\u89C4\u5212\u4E0E\u5929\u6C14\u67E5\u8BE2",
+    taglineEn: "Official Amap MCP for geocoding, POI search, routing, and China weather",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@amap/amap-maps-mcp-server"],
+    popular: true,
+    officialUrl: "https://lbs.amap.com/",
+    fields: [
+      {
+        key: "AMAP_MAPS_API_KEY",
+        target: "env",
+        labelZh: "\u9AD8\u5FB7\u5F00\u653E\u5E73\u53F0 Web \u670D\u52A1 Key",
+        labelEn: "Amap Web Service API Key",
+        placeholder: "\u4ECE lbs.amap.com \u514D\u8D39\u7533\u8BF7\u7684 Key",
+        required: true,
+        secret: true
+      }
+    ]
+  },
+  {
+    id: "brave-search",
+    nameZh: "Brave \u5B9E\u65F6\u7F51\u9875\u641C\u7D22",
+    nameEn: "Brave Search",
+    category: "browser",
+    taglineZh: "\u9AD8\u8D28\u91CF\u65E0\u8FFD\u8E2A\u5B9E\u65F6\u7F51\u9875\u4E0E\u672C\u5730\u8D44\u8BAF\u68C0\u7D22",
+    taglineEn: "Fast web and local search via Brave Search API",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-brave-search"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers",
+    fields: [
+      {
+        key: "BRAVE_API_KEY",
+        target: "env",
+        labelZh: "Brave Search API Key",
+        labelEn: "Brave Search API Key",
+        placeholder: "BSA...",
+        required: true,
+        secret: true
+      }
+    ]
+  },
+  {
+    id: "puppeteer",
+    nameZh: "Puppeteer \u65E0\u5934\u6D4F\u89C8\u5668",
+    nameEn: "Puppeteer",
+    category: "browser",
+    taglineZh: "\u8F7B\u91CF\u7EA7\u7F51\u9875\u622A\u56FE\u3001DOM \u8BFB\u53D6\u4E0E\u811A\u672C\u6267\u884C",
+    taglineEn: "Headless browser screenshots, DOM inspection, and page scripting",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-puppeteer"],
+    officialUrl: "https://github.com/modelcontextprotocol/servers"
+  },
+  {
+    id: "notion",
+    nameZh: "Notion \u77E5\u8BC6\u5E93",
+    nameEn: "Notion",
+    category: "productivity",
+    taglineZh: "\u8BFB\u5199 Notion \u9875\u9762\u3001\u6570\u636E\u5E93\u4E0E\u9879\u76EE\u6587\u6863",
+    taglineEn: "Read and update Notion pages, databases, and team wikis",
+    transport: "stdio",
+    runtime: "node",
+    command: "npx",
+    args: ["-y", "@notionhq/notion-mcp-server"],
+    officialUrl: "https://github.com/makenotion/notion-mcp-server",
+    fields: [
+      {
+        key: "NOTION_TOKEN",
+        target: "env",
+        labelZh: "Notion Integration Token",
+        labelEn: "Notion Integration Token",
+        placeholder: "ntn_xxxxxxxxxxxxxxxxxxxx",
+        required: true,
+        secret: true
+      }
+    ]
+  }
+];
+function mcpStoreItemById(id) {
+  return MCP_STORE_CATALOG.find((item) => item.id === id);
+}
+function buildStoreServerConfig(item, options = {}) {
+  const values = options.values ?? {};
+  const args = [...item.args ?? []];
+  const env = {};
+  const headers = {};
+  let url = item.url ?? "";
+  for (const field of item.fields ?? []) {
+    const val = (values[field.key] ?? field.defaultValue ?? "").trim();
+    if (field.required && !val) {
+      return { ok: false, error: `\u8BF7\u5148\u586B\u5199\u5FC5\u586B\u9879\uFF1A${field.labelZh} (${field.key})` };
+    }
+    if (!val)
+      continue;
+    if (field.target === "env") {
+      env[field.key] = val;
+    } else if (field.target === "arg") {
+      if (field.argPrefix)
+        args.push(field.argPrefix, val);
+      else
+        args.push(val);
+    } else if (field.target === "header") {
+      headers[field.key] = val;
+    } else if (field.target === "url") {
+      url = val;
+    }
+  }
+  if (item.transport === "streamable-http") {
+    if (!url)
+      return { ok: false, error: "Streamable HTTP MCP requires a valid URL." };
+    return {
+      ok: true,
+      config: {
+        transport: "streamable-http",
+        url,
+        headers,
+        enabled: options.enabled !== false
+      }
+    };
+  }
+  if (options.useChinaMirror !== false) {
+    if (item.runtime === "node" && !env.NPM_CONFIG_REGISTRY) {
+      env.NPM_CONFIG_REGISTRY = "https://registry.npmmirror.com";
+    } else if (item.runtime === "python" && !env.UV_INDEX_URL) {
+      env.UV_INDEX_URL = "https://pypi.tuna.tsinghua.edu.cn/simple";
+    }
+  }
+  return {
+    ok: true,
+    config: {
+      transport: "stdio",
+      command: item.command ?? "npx",
+      args,
+      cwd: "",
+      env,
+      enabled: options.enabled !== false
+    }
+  };
+}
+
+// packages/core/dist/env-doctor.js
+import { spawnSync } from "node:child_process";
+import { existsSync as existsSync12, mkdirSync as mkdirSync9, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { createConnection as createConnection3 } from "node:net";
+import { homedir as homedir7 } from "node:os";
+import { dirname as dirname13, join as join12 } from "node:path";
+var NPMMIRROR_REGISTRY = "https://registry.npmmirror.com/";
+var TSINGHUA_PYPI = "https://pypi.tuna.tsinghua.edu.cn/simple";
+function runQuickCommand(cmd, args, timeoutMs = 3500) {
+  const isWin = process.platform === "win32";
+  try {
+    const res = spawnSync(isWin ? "cmd.exe" : cmd, isWin ? ["/d", "/s", "/c", cmd, ...args] : [...args], {
+      encoding: "utf8",
+      timeout: timeoutMs,
+      windowsHide: true
+    });
+    const out = `${res.stdout ?? ""}
+${res.stderr ?? ""}`.trim();
+    return { ok: res.status === 0, stdout: out };
+  } catch {
+    return { ok: false, stdout: "" };
+  }
+}
+function firstLine(text) {
+  return text.split(/\r?\n/).map((s) => s.trim()).find(Boolean) ?? "";
+}
+function probeTcpPort2(host, port, timeoutMs = 600) {
+  return new Promise((resolve6) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (settled)
+        return;
+      settled = true;
+      socket.destroy();
+      resolve6(ok);
+    };
+    const socket = createConnection3({ host, port });
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(false));
+    socket.once("error", () => finish(false));
+  });
+}
+async function probeHttpUrl(url, timeoutMs = 2600) {
+  const started = Date.now();
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { method: "HEAD", signal: ac.signal, redirect: "follow" });
+    clearTimeout(timer);
+    return { ok: res.status >= 200 && res.status < 500, status: res.status, latencyMs: Date.now() - started };
+  } catch (err) {
+    clearTimeout(timer);
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
+}
+function readWindowsWinInetProxy() {
+  if (process.platform !== "win32")
+    return null;
+  try {
+    const res = spawnSync("reg.exe", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"], { encoding: "utf8", timeout: 2500, windowsHide: true });
+    if (res.status !== 0)
+      return null;
+    const text = res.stdout ?? "";
+    const enMatch = /ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(text);
+    const srvMatch = /ProxyServer\s+REG_SZ\s+(.+)/i.exec(text);
+    const enabled = enMatch ? Number.parseInt(enMatch[1], 16) !== 0 : false;
+    const server = srvMatch ? srvMatch[1].trim() : "";
+    return { enabled, server };
+  } catch {
+    return null;
+  }
+}
+function parseHostPort(proxyStr) {
+  const raw = proxyStr.trim();
+  if (!raw)
+    return null;
+  const picked = raw.includes("=") ? raw.split(";").map((s) => s.trim()).find((s) => /^https?=/i.test(s))?.split("=")[1]?.trim() ?? "" : raw;
+  if (!picked)
+    return null;
+  try {
+    const u = new URL(/^https?:\/\//i.test(picked) ? picked : `http://${picked}`);
+    const port = Number(u.port || (u.protocol === "https:" ? "443" : "80"));
+    if (u.hostname && Number.isInteger(port) && port > 0 && port <= 65535) {
+      return { host: u.hostname, port };
+    }
+  } catch {
+  }
+  return null;
+}
+function resolveUvConfigPath() {
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA?.trim() || join12(homedir7(), "AppData", "Roaming");
+    return join12(appData, "uv", "uv.toml");
+  }
+  const xdg = process.env.XDG_CONFIG_HOME?.trim() || join12(homedir7(), ".config");
+  return join12(xdg, "uv", "uv.toml");
+}
+async function runEnvironmentDoctor() {
+  const checks = [];
+  const nodeVer = process.version;
+  const nodeMajor = Number.parseInt(nodeVer.replace(/^v/, "").split(".")[0] ?? "0", 10);
+  checks.push({
+    id: "node",
+    group: "runtime",
+    titleZh: "Node.js \u8FD0\u884C\u65F6",
+    titleEn: "Node.js Runtime",
+    status: nodeMajor >= 20 ? "ok" : "warn",
+    value: nodeVer,
+    detailZh: nodeMajor >= 20 ? "\u6EE1\u8DB3\u6240\u6709 npx / MCP \u63D2\u4EF6\u8FD0\u884C\u8981\u6C42\uFF08>= 20\uFF09" : "\u5EFA\u8BAE\u5347\u7EA7\u81F3 Node.js 20+ \u4EE5\u517C\u5BB9\u6700\u65B0 MCP \u63D2\u4EF6",
+    detailEn: nodeMajor >= 20 ? "Meets all npx / MCP plugin requirements (>= 20)" : "Upgrade to Node.js 20+ recommended"
+  });
+  const npmVerRes = runQuickCommand("npm", ["-v"]);
+  const npmRegRes = npmVerRes.ok ? runQuickCommand("npm", ["config", "get", "registry"]) : { ok: false, stdout: "" };
+  const npmReg = firstLine(npmRegRes.stdout);
+  const isChinaNpmMirror = /npmmirror\.com|taobao\.org|mirrors\./i.test(npmReg);
+  checks.push({
+    id: "npm",
+    group: "runtime",
+    titleZh: "npm / npx \u4E0E\u955C\u50CF\u6E90",
+    titleEn: "npm / npx & Registry",
+    status: !npmVerRes.ok ? "error" : isChinaNpmMirror ? "ok" : "warn",
+    value: npmVerRes.ok ? `v${firstLine(npmVerRes.stdout)} \xB7 ${npmReg || "default"}` : "\u672A\u5B89\u88C5",
+    detailZh: !npmVerRes.ok ? "\u672A\u68C0\u6D4B\u5230 npm/npx\uFF0CNode \u7C7B MCP\uFF08\u5982 Playwright / Filesystem\uFF09\u5C06\u65E0\u6CD5\u542F\u52A8" : isChinaNpmMirror ? "\u5DF2\u914D\u7F6E\u56FD\u5185\u955C\u50CF\u6E90\uFF0Cnpx \u542F\u52A8\u7B2C\u4E09\u65B9 MCP \u65E0\u9700\u4EE3\u7406" : "\u5F53\u524D\u4F7F\u7528\u5B98\u65B9\u6E90\uFF0C\u56FD\u5185\u514D VPN \u4F7F\u7528\u5EFA\u8BAE\u4E00\u952E\u5207\u6362\u4E3A\u963F\u91CC\u4E91 npmmirror \u955C\u50CF",
+    detailEn: !npmVerRes.ok ? "npm/npx not found; Node-based MCP servers cannot start" : isChinaNpmMirror ? "China mirror configured for fast npx MCP startup" : "Using default registry; switch to npmmirror for faster mainland China installs",
+    ...npmVerRes.ok && !isChinaNpmMirror ? {
+      fixAction: "configure_npm_mirror",
+      fixLabelZh: "\u4E00\u952E\u5207\u6362\u963F\u91CC\u4E91\u955C\u50CF",
+      fixLabelEn: "Use npmmirror"
+    } : {}
+  });
+  let pyRes = runQuickCommand("python", ["--version"]);
+  let pyCmd = "python";
+  if (!pyRes.ok && process.platform === "win32") {
+    pyRes = runQuickCommand("py", ["-3", "--version"]);
+    pyCmd = "py -3";
+  }
+  const pipMirrorRes = pyRes.ok ? runQuickCommand("pip", ["config", "get", "global.index-url"]) : { ok: false, stdout: "" };
+  const pipMirror = pipMirrorRes.ok ? firstLine(pipMirrorRes.stdout) : "";
+  const hasChinaPip = /tuna\.tsinghua|aliyun|ustc|douban|tencent|huawei/i.test(pipMirror);
+  checks.push({
+    id: "python",
+    group: "runtime",
+    titleZh: "Python \u4E0E pip \u955C\u50CF\u6E90",
+    titleEn: "Python & pip Mirror",
+    status: !pyRes.ok ? "error" : hasChinaPip ? "ok" : "warn",
+    value: pyRes.ok ? `${firstLine(pyRes.stdout)} (${pyCmd})${pipMirror ? ` \xB7 ${pipMirror}` : ""}` : "\u672A\u68C0\u6D4B\u5230",
+    detailZh: !pyRes.ok ? "\u672A\u68C0\u6D4B\u5230 Python 3\uFF0C\u5DE5\u7A0B\u8F6F\u4EF6 Python MCP \u9002\u914D\u5668\u9700\u8981 Python 3.10+" : hasChinaPip ? "Python \u53EF\u7528\u4E14\u5DF2\u914D\u7F6E\u56FD\u5185 PyPI \u955C\u50CF\uFF0C\u4F9D\u8D56\u5B89\u88C5\u9AD8\u901F\u7A33\u5B9A" : "Python \u53EF\u7528\uFF1B\u5EFA\u8BAE\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u955C\u50CF\u52A0\u901F\u5DE5\u7A0B MCP \u4F9D\u8D56\u5B89\u88C5",
+    detailEn: !pyRes.ok ? "Python 3 not detected; required for Python MCP adapters" : hasChinaPip ? "Python ready with China PyPI mirror configured" : "Python ready; optional Tsinghua PyPI mirror speeds up mainland installs",
+    ...pyRes.ok && !hasChinaPip ? {
+      fixAction: "configure_pip_mirror",
+      fixLabelZh: "\u4E00\u952E\u914D\u7F6E\u6E05\u534E PyPI \u6E90",
+      fixLabelEn: "Use Tsinghua PyPI"
+    } : {}
+  });
+  const uvRes = runQuickCommand("uv", ["--version"]);
+  const uvTomlPath = resolveUvConfigPath();
+  const uvTomlText = existsSync12(uvTomlPath) ? readFileSync11(uvTomlPath, "utf8") : "";
+  const hasUvMirror = /tuna\.tsinghua|aliyun|ustc/i.test(uvTomlText);
+  checks.push({
+    id: "uv",
+    group: "runtime",
+    titleZh: "uv / uvx\uFF08Python MCP \u79D2\u88C5\u5DE5\u5177\uFF09",
+    titleEn: "uv / uvx Runner",
+    status: !uvRes.ok ? "warn" : hasUvMirror ? "ok" : "ok",
+    value: uvRes.ok ? firstLine(uvRes.stdout) : "\u672A\u5B89\u88C5\uFF08\u53EF\u9009\uFF09",
+    detailZh: !uvRes.ok ? "\u672A\u5B89\u88C5 uvx\uFF0CPython \u7C7B\u5546\u5E97 MCP\uFF08Fetch / Excel / MarkItDown\uFF09\u9700\u8981 uv\uFF1B\u53EF\u5728\u7EC8\u7AEF\u6267\u884C pip install uv \u5B89\u88C5" : hasUvMirror ? "uv / uvx \u5DF2\u5C31\u7EEA\u5E76\u914D\u7F6E\u56FD\u5185\u955C\u50CF\u52A0\u901F" : "uv / uvx \u5DF2\u5C31\u7EEA\uFF1B\u53EF\u9009\u4E00\u952E\u914D\u7F6E\u6E05\u534E\u955C\u50CF\u52A0\u901F uvx \u4E0B\u8F7D",
+    detailEn: !uvRes.ok ? 'uvx not installed; install via "pip install uv" to run Python MCP store items' : hasUvMirror ? "uv/uvx ready with China mirror" : "uv/uvx ready",
+    ...uvRes.ok && !hasUvMirror ? {
+      fixAction: "configure_uv_mirror",
+      fixLabelZh: "\u914D\u7F6E uv \u6E05\u534E\u6E90",
+      fixLabelEn: "Configure uv mirror"
+    } : {}
+  });
+  const gitRes = runQuickCommand("git", ["--version"]);
+  checks.push({
+    id: "git",
+    group: "runtime",
+    titleZh: "Git \u7248\u672C\u63A7\u5236",
+    titleEn: "Git CLI",
+    status: gitRes.ok ? "ok" : "warn",
+    value: gitRes.ok ? firstLine(gitRes.stdout) : "\u672A\u5B89\u88C5",
+    detailZh: gitRes.ok ? "\u53EF\u7528\u4E8E\u62C9\u53D6 GitHub \u63D2\u4EF6\u6E90\u4E0E\u672C\u5730\u4EE3\u7801\u4ED3\u5E93 MCP" : "\u672A\u68C0\u6D4B\u5230 Git\uFF0C\u4F7F\u7528\u672C\u5730\u538B\u7F29\u5305\u6216 npm \u5305\u5B89\u88C5\u4E0D\u53D7\u5F71\u54CD",
+    detailEn: gitRes.ok ? "Ready for GitHub plugin sources and Git MCP" : "Git not found; npm/local installs still work"
+  });
+  const envProxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy || "";
+  const winProxy = readWindowsWinInetProxy();
+  const activeProxy = envProxy || (winProxy?.enabled ? winProxy.server : "");
+  if (!activeProxy) {
+    checks.push({
+      id: "proxy",
+      group: "proxy",
+      titleZh: "\u7CFB\u7EDF\u4EE3\u7406\u4E0E\u6B8B\u7559\u7AEF\u53E3\u68C0\u6D4B",
+      titleEn: "Proxy & Stale Port Check",
+      status: "ok",
+      value: "\u76F4\u8FDE\u6A21\u5F0F\uFF08\u65E0\u4EE3\u7406\u6B8B\u7559\uFF09",
+      detailZh: "\u5F53\u524D\u672A\u542F\u7528\u624B\u52A8\u4EE3\u7406\uFF0C\u8BBF\u95EE\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u4E0D\u4F1A\u51FA\u73B0\u6B7B\u7AEF\u53E3\u62A5\u9519",
+      detailEn: "Direct connection active; no stale proxy port detected"
+    });
+  } else {
+    const parsed = parseHostPort(activeProxy);
+    const alive = parsed ? await probeTcpPort2(parsed.host, parsed.port, 600) : true;
+    checks.push({
+      id: "proxy",
+      group: "proxy",
+      titleZh: "\u7CFB\u7EDF\u4EE3\u7406\u4E0E\u6B8B\u7559\u7AEF\u53E3\u68C0\u6D4B",
+      titleEn: "Proxy & Stale Port Check",
+      status: alive ? "ok" : "error",
+      value: alive ? `\u4EE3\u7406\u5728\u7EBF (${activeProxy})` : `\u6B7B\u4EE3\u7406\u6B8B\u7559 (${activeProxy})`,
+      detailZh: alive ? `\u5F53\u524D\u4EE3\u7406\u7AEF\u53E3 ${activeProxy} \u8FDE\u901A\u6B63\u5E38\uFF08\u6CE8\u610F\uFF1A\u82E5\u4E2D\u9014\u5173\u95ED VPN\uFF0C\u8BF7\u91CD\u542F\u684C\u9762\u7AEF\u4EE5\u907F\u514D\u65E7\u8FDB\u7A0B\u7EE7\u7EED\u8D70\u8BE5\u7AEF\u53E3\uFF09` : `\u68C0\u6D4B\u5230\u4EE3\u7406 ${activeProxy} \u5DF2\u914D\u7F6E\u4F46\u7AEF\u53E3\u672A\u76D1\u542C\uFF01\u8FD9\u4F1A\u5BFC\u81F4\u300C\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u300D\u4E5F\u5168\u90E8\u62A5\u65E0\u6CD5\u8FDE\u63A5\u2014\u2014\u8BF7\u5173\u95ED Windows \u7CFB\u7EDF\u4EE3\u7406\u6216\u91CD\u5F00\u4EE3\u7406\u8F6F\u4EF6\u540E\u91CD\u542F\u5BA2\u6237\u7AEF\u3002`,
+      detailEn: alive ? `Proxy ${activeProxy} is reachable` : `Proxy ${activeProxy} is configured but unreachable! Disable system proxy or restart your proxy app, then restart the host client.`
+    });
+  }
+  const [npmmirrorProbe, pypiProbe, npmjsProbe, githubProbe] = await Promise.all([
+    probeHttpUrl("https://registry.npmmirror.com/engiaxis-connector-suite/latest"),
+    probeHttpUrl("https://pypi.tuna.tsinghua.edu.cn/simple/"),
+    probeHttpUrl("https://registry.npmjs.org/engiaxis-connector-suite/latest"),
+    probeHttpUrl("https://github.com/")
+  ]);
+  checks.push({
+    id: "net-npmmirror",
+    group: "network",
+    titleZh: "\u4E2D\u56FD\u5927\u9646 npm \u955C\u50CF\u6E90 (npmmirror)",
+    titleEn: "China npm Mirror (npmmirror)",
+    status: npmmirrorProbe.ok ? "ok" : "error",
+    value: npmmirrorProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${npmmirrorProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
+    detailZh: npmmirrorProbe.ok ? "\u514D VPN \u76F4\u88C5 DSH \u63D2\u4EF6\u4E0E npx MCP \u670D\u52A1\u5B8C\u5168\u7545\u901A" : `\u65E0\u6CD5\u8BBF\u95EE registry.npmmirror.com\uFF08${npmmirrorProbe.error ?? "timeout"}\uFF09\uFF0C\u8BF7\u68C0\u67E5\u4E0A\u65B9\u4EE3\u7406\u6B8B\u7559\u72B6\u6001`,
+    detailEn: npmmirrorProbe.ok ? `Reachable (${npmmirrorProbe.latencyMs}ms)` : `Unreachable (${npmmirrorProbe.error ?? "timeout"})`
+  });
+  checks.push({
+    id: "net-pypi",
+    group: "network",
+    titleZh: "\u6E05\u534E PyPI \u955C\u50CF\u6E90 (Python \u4F9D\u8D56)",
+    titleEn: "Tsinghua PyPI Mirror",
+    status: pypiProbe.ok ? "ok" : "warn",
+    value: pypiProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${pypiProbe.latencyMs}ms` : "\u8FDE\u63A5\u5931\u8D25",
+    detailZh: pypiProbe.ok ? "Python MCP \u4F9D\u8D56\u4E0E uvx \u5DE5\u5177\u56FD\u5185\u52A0\u901F\u7545\u901A" : `\u8BBF\u95EE\u5931\u8D25\uFF08${pypiProbe.error ?? "timeout"}\uFF09`,
+    detailEn: pypiProbe.ok ? `Reachable (${pypiProbe.latencyMs}ms)` : `Unreachable (${pypiProbe.error ?? "timeout"})`
+  });
+  checks.push({
+    id: "net-npmjs",
+    group: "network",
+    titleZh: "npm \u5B98\u65B9\u6E90 (npmjs.org)",
+    titleEn: "Official npm Registry",
+    status: npmjsProbe.ok ? "ok" : "warn",
+    value: npmjsProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${npmjsProbe.latencyMs}ms` : "\u8FDE\u63A5\u8F83\u6162/\u4E0D\u53EF\u8FBE",
+    detailZh: npmjsProbe.ok ? "\u53EF\u76F4\u8FDE\u5B98\u65B9 npm \u6E90" : "\u5B98\u65B9\u6E90\u4E0D\u53EF\u8FBE\u65F6\uFF0C\u76F4\u63A5\u4F7F\u7528\u300C\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u300D\u5373\u53EF\u6B63\u5E38\u5B89\u88C5",
+    detailEn: npmjsProbe.ok ? `Reachable (${npmjsProbe.latencyMs}ms)` : "Unavailable; use China mirror instead"
+  });
+  checks.push({
+    id: "net-github",
+    group: "network",
+    titleZh: "GitHub \u8FDE\u901A\u6027",
+    titleEn: "GitHub Reachability",
+    status: githubProbe.ok ? "ok" : "warn",
+    value: githubProbe.ok ? `\u8FDE\u901A\u6B63\u5E38 \xB7 ${githubProbe.latencyMs}ms` : "\u672A\u8FDE\u901A\uFF08\u56FD\u5185\u76F4\u8FDE\u5C5E\u6B63\u5E38\uFF09",
+    detailZh: githubProbe.ok ? "\u53EF\u76F4\u63A5\u901A\u8FC7 GitHub \u5730\u5740\u5B89\u88C5\u63D2\u4EF6\u548C\u4E0B\u8F7D\u9002\u914D\u5668\u6E90\u7801" : "\u65E0 VPN \u65F6\u53EF\u76F4\u63A5\u4F7F\u7528 npm \u5305\u540D\uFF08\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\uFF09\u6216\u79BB\u7EBF\u5305\u5B89\u88C5",
+    detailEn: githubProbe.ok ? `Reachable (${githubProbe.latencyMs}ms)` : "Not reachable; use npm China mirror or offline zip"
+  });
+  const okCount = checks.filter((c) => c.status === "ok").length;
+  const warnCount = checks.filter((c) => c.status === "warn").length;
+  const errorCount = checks.filter((c) => c.status === "error").length;
+  return {
+    checkedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    platform: process.platform,
+    summary: { okCount, warnCount, errorCount },
+    checks
+  };
+}
+function applyDoctorFix(action) {
+  if (action === "configure_npm_mirror") {
+    const res = runQuickCommand("npm", ["config", "set", "registry", NPMMIRROR_REGISTRY], 6e3);
+    return res.ok ? { ok: true, message: `\u5DF2\u5C06 npm \u9ED8\u8BA4\u955C\u50CF\u6E90\u5207\u6362\u4E3A ${NPMMIRROR_REGISTRY}` } : { ok: false, message: `\u914D\u7F6E npm \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 npm \u5DF2\u52A0\u5165 PATH"}` };
+  }
+  if (action === "configure_pip_mirror") {
+    const res = runQuickCommand("pip", ["config", "set", "global.index-url", TSINGHUA_PYPI], 6e3);
+    return res.ok ? { ok: true, message: `\u5DF2\u5C06 pip \u5168\u5C40\u6E90\u914D\u7F6E\u4E3A\u6E05\u534E\u955C\u50CF ${TSINGHUA_PYPI}` } : { ok: false, message: `\u914D\u7F6E pip \u955C\u50CF\u6E90\u5931\u8D25\uFF1A${res.stdout || "\u8BF7\u786E\u8BA4 pip \u5DF2\u5B89\u88C5"}` };
+  }
+  if (action === "configure_uv_mirror") {
+    try {
+      const uvTomlPath = resolveUvConfigPath();
+      mkdirSync9(dirname13(uvTomlPath), { recursive: true });
+      const existing = existsSync12(uvTomlPath) ? readFileSync11(uvTomlPath, "utf8") : "";
+      if (!/tuna\.tsinghua/i.test(existing)) {
+        const block = `
+[[index]]
+url = "${TSINGHUA_PYPI}"
+default = true
+`;
+        writeFileSync9(uvTomlPath, `${existing.trimEnd()}${existing.trim() ? "\n" : ""}${block.trimStart()}`, "utf8");
+      }
+      return { ok: true, message: `\u5DF2\u5C06\u6E05\u534E PyPI \u955C\u50CF\u5199\u5165 ${uvTomlPath}` };
+    } catch (err) {
+      return { ok: false, message: `\u5199\u5165 uv.toml \u5931\u8D25\uFF1A${err instanceof Error ? err.message : String(err)}` };
+    }
+  }
+  return { ok: false, message: `\u672A\u77E5\u4FEE\u590D\u64CD\u4F5C\uFF1A${action}` };
+}
+
+// packages/core/dist/dsh-skills.js
+import { existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync5, readFileSync as readFileSync12, renameSync, rmSync as rmSync3, writeFileSync as writeFileSync10 } from "node:fs";
+import { homedir as homedir8 } from "node:os";
+import { join as join13, resolve as resolve4 } from "node:path";
+var DSH_SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+var FREE_SKILL_TEMPLATES = [
+  {
+    name: "engineering-report-writer",
+    titleZh: "\u5DE5\u4E1A\u7EA7\u5DE5\u7A0B\u62A5\u544A\u6392\u7248\u89C4\u8303",
+    titleEn: "Engineering Report Writer",
+    category: "engineering",
+    description: "\u6309\u56FD\u6807/\u5DE5\u7A0B\u4EA4\u4ED8\u89C4\u8303\u64B0\u5199\u7ED3\u6784\u6E05\u6670\u3001\u6570\u636E\u4E25\u8C28\u7684\u4EFF\u771F\u5206\u6790\u62A5\u544A\u3001\u8BBE\u8BA1\u8BF4\u660E\u4E66\u4E0E\u6280\u672F\u8BC4\u5BA1\u6587\u6863\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u9700\u8981\u7F16\u5199\u4EFF\u771F\u62A5\u544A\u3001\u7ED3\u6784\u6821\u6838\u62A5\u544A\u3001\u8BBE\u8BA1\u8BC4\u5BA1\u6587\u6863\u6216\u6280\u672F\u603B\u7ED3\u65F6\u4F7F\u7528\u3002",
+    body: `# \u5DE5\u4E1A\u7EA7\u5DE5\u7A0B\u62A5\u544A\u64B0\u5199\u89C4\u8303
+
+## \u62A5\u544A\u6807\u51C6\u7AE0\u8282\u7ED3\u6784
+1. **\u5206\u6790\u76EE\u7684\u4E0E\u5DE5\u7A0B\u80CC\u666F**\uFF1A\u660E\u786E\u6821\u6838\u5BF9\u8C61\u3001\u5DE5\u51B5\u8FB9\u754C\u3001\u5224\u5B9A\u4F9D\u636E\uFF08\u5982\u5C48\u670D\u5B89\u5168\u7CFB\u6570\u3001\u6700\u5927\u5141\u8BB8\u53D8\u5F62\u3001\u6E29\u5347\u4E0A\u9650\uFF09\u3002
+2. **\u51E0\u4F55\u6A21\u578B\u4E0E\u6750\u6599\u5C5E\u6027**\uFF1A\u5217\u51FA\u5173\u952E\u5C3A\u5BF8\u3001\u7B80\u5316\u5047\u8BBE\u53CA\u6750\u6599\u53C2\u6570\u8868\uFF08\u5F39\u6027\u6A21\u91CF\u3001\u6CCA\u677E\u6BD4\u3001\u5BC6\u5EA6\u3001\u5C48\u670D\u5F3A\u5EA6\u3001\u5BFC\u70ED\u7CFB\u6570\u7B49\uFF0C\u6807\u660E\u5355\u4F4D\u5236\uFF09\u3002
+3. **\u7F51\u683C\u4E0E\u8FB9\u754C\u6761\u4EF6**\uFF1A\u8BF4\u660E\u5355\u5143\u7C7B\u578B\u3001\u7F51\u683C\u6570\u91CF\u3001\u52A0\u5BC6\u533A\u57DF\u3001\u63A5\u89E6/\u7EA6\u675F\u4E0E\u8F7D\u8377\u52A0\u8F7D\u65B9\u5F0F\u3002
+4. **\u8BA1\u7B97\u7ED3\u679C\u4E0E\u5173\u952E\u6307\u6807**\uFF1A\u7528\u5BF9\u6BD4\u8868\u683C\u6C47\u603B\u5404\u5DE5\u51B5\u6700\u5927\u5E94\u529B\u3001\u4F4D\u79FB\u3001\u5B89\u5168\u7CFB\u6570\u53CA\u8584\u5F31\u4F4D\u7F6E\uFF1B\u660E\u786E\u7ED9\u51FA\u300C\u901A\u8FC7 / \u4E0D\u901A\u8FC7\u300D\u7ED3\u8BBA\u3002
+5. **\u4F18\u5316\u5EFA\u8BAE\u4E0E\u98CE\u9669\u63D0\u793A**\uFF1A\u7ED9\u51FA\u53EF\u843D\u5730\u7684\u7ED3\u6784\u6539\u8FDB\u53C2\u6570\u5EFA\u8BAE\uFF08\u58C1\u539A\u3001\u52A0\u5F3A\u7B4B\u3001\u5012\u89D2\u3001\u6750\u6599\u66FF\u6362\u7B49\uFF09\u3002
+
+## \u4E25\u683C\u7EA6\u675F
+- \u6240\u6709\u6570\u503C\u5FC5\u987B\u9644\u5E26\u660E\u786E\u5355\u4F4D\uFF08\u5982 \`MPa\`\u3001\`mm\`\u3001\`N\xB7m\`\u3001\`\u2103\`\uFF09\uFF0C\u7981\u6B62\u51FA\u73B0\u65E0\u5355\u4F4D\u6570\u5B57\u3002
+- \u7981\u6B62\u7F16\u9020\u672A\u5B9E\u9645\u8BA1\u7B97\u6216\u672A\u5728\u8F93\u5165\u6570\u636E\u4E2D\u51FA\u73B0\u7684\u4EFF\u771F\u6570\u503C\uFF1B\u7F3A\u5C11\u6570\u636E\u65F6\u660E\u786E\u6807\u6CE8\u300C\u5F85\u8865\u5145\u300D\u3002
+- \u8F93\u51FA\u4F18\u5148\u4F7F\u7528 Markdown \u8868\u683C\u5C55\u793A\u53C2\u6570\u4E0E\u7ED3\u679C\u5BF9\u6BD4\u3002`
+  },
+  {
+    name: "cae-convergence-debugger",
+    titleZh: "CAE \u4EFF\u771F\u4E0D\u6536\u655B\u8BCA\u65AD\u52A9\u624B",
+    titleEn: "CAE Convergence Debugger",
+    category: "engineering",
+    description: "\u7CFB\u7EDF\u5316\u6392\u67E5 Abaqus / Ansys / COMSOL \u9759\u529B\u5B66\u3001\u975E\u7EBF\u6027\u63A5\u89E6\u4E0E CFD \u4EFF\u771F\u4E0D\u6536\u655B\u6216\u62A5\u9519\u95EE\u9898\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u63D0\u4F9B\u4EFF\u771F\u62A5\u9519\u4FE1\u606F\u3001.msg/.sta/.err \u65E5\u5FD7\u6216\u9047\u5230\u7F51\u683C\u7578\u53D8\u3001\u63A5\u89E6\u9707\u8361\u3001\u65F6\u95F4\u6B65\u8FC7\u5C0F\u65F6\u4F7F\u7528\u3002",
+    body: `# CAE \u4EFF\u771F\u4E0D\u6536\u655B\u6392\u67E5\u6D41\u7A0B
+
+\u5F53\u7528\u6237\u9047\u5230\u4EFF\u771F\u62A5\u9519\u6216\u4E0D\u6536\u655B\u65F6\uFF0C\u4E25\u683C\u6309\u4EE5\u4E0B 5 \u6B65\u5B9A\u4F4D\u5E76\u7ED9\u51FA\u53EF\u6267\u884C\u4FEE\u590D\u65B9\u6848\uFF1A
+
+1. **\u9519\u8BEF\u5206\u7C7B**\uFF1A\u5224\u65AD\u5C5E\u4E8E\u51E0\u4F55/\u7F51\u683C\u8D28\u91CF\uFF08\u8D1F\u96C5\u53EF\u6BD4\u3001\u957F\u5BBD\u6BD4\u8FC7\u5927\uFF09\u3001\u6B20\u7EA6\u675F\u521A\u4F53\u4F4D\u79FB\uFF08Zero Pivot / Numerical Singularity\uFF09\u3001\u63A5\u89E6\u7A7F\u900F/\u9707\u8361\u3001\u6750\u6599\u975E\u7EBF\u6027\u5C48\u670D\u5931\u7A33\uFF0C\u8FD8\u662F\u8F7D\u8377\u6B65\u8BBE\u7F6E\u8FC7\u5927\u3002
+2. **\u5B9A\u4F4D\u9996\u56E0**\uFF1A\u4ECE\u65E5\u5FD7\u4E2D\u63D0\u53D6**\u6700\u65E9\u51FA\u73B0**\u7684 Warning/Error \u8282\u70B9\u7F16\u53F7\u3001\u63A5\u89E6\u5BF9\u540D\u79F0\u4E0E\u8FED\u4EE3\u589E\u91CF\u6B65\uFF0C\u907F\u514D\u53EA\u770B\u6700\u540E\u4E00\u6761\u5D29\u6E83\u63D0\u793A\u3002
+3. **\u5FEB\u901F\u9A8C\u8BC1\u65B9\u6848**\uFF1A\u7ED9\u51FA\u6700\u5C0F\u4EE3\u4EF7\u8BCA\u65AD\u6B65\u9AA4\uFF08\u5982\u5148\u5207\u7EBF\u6027\u5F39\u6027/\u7ED1\u5B9A\u63A5\u89E6/\u65BD\u52A0\u5F31\u5F39\u7C27\u9A8C\u8BC1\u7EA6\u675F\u5B8C\u6574\u6027\uFF09\u3002
+4. **\u53C2\u6570\u5316\u4FEE\u590D\u6E05\u5355**\uFF1A
+   - \u63A5\u89E6\uFF1A\u8C03\u6574\u4E3B\u4ECE\u9762\uFF08\u521A\u5EA6\u5927/\u7C97\u7F51\u683C\u4F5C\u4E3B\u9762\uFF09\u3001\u5F00\u542F\u5C0F\u6ED1\u79FB\u6216\u8F6F\u63A5\u89E6/\u963B\u5C3C\u7A33\u5B9A\u5316\uFF08Stabilize\uFF09\uFF1B
+   - \u65F6\u95F4\u6B65\uFF1A\u7F29\u5C0F\u521D\u59CB\u589E\u91CF\u6B65\u81F3 \`0.01~0.05\`\uFF0C\u653E\u5BBD\u6700\u5C0F\u589E\u91CF\u6B65\u81F3 \`1e-6\`\uFF1B
+   - \u7F51\u683C\uFF1A\u5728\u5E94\u529B\u96C6\u4E2D\u4E0E\u63A5\u89E6\u5706\u89D2\u533A\u5C40\u90E8\u52A0\u5BC6\u5E76\u68C0\u67E5\u7578\u53D8\u5355\u5143\u3002
+5. **\u8F93\u51FA\u683C\u5F0F**\uFF1A\u6309\u300C\u6839\u56E0\u5224\u65AD \u2192 \u5173\u952E\u65E5\u5FD7\u8BC1\u636E \u2192 \u4F18\u5148\u4FEE\u6539\u7684 3 \u9879\u53C2\u6570 \u2192 \u9A8C\u8BC1\u65B9\u6CD5\u300D\u8F93\u51FA\u3002`
+  },
+  {
+    name: "bom-excel-auditor",
+    titleZh: "BOM \u7269\u6599\u6E05\u5355\u6838\u5BF9\u52A9\u624B",
+    titleEn: "BOM & Cost Auditor",
+    category: "engineering",
+    description: "\u81EA\u52A8\u6838\u5BF9\u673A\u68B0/\u7535\u5B50 BOM \u6E05\u5355\u4E2D\u7684\u91CD\u590D\u6599\u53F7\u3001\u7F3A\u5931\u89C4\u683C\u3001\u6570\u91CF\u5F02\u5E38\u4E0E\u7248\u672C\u5DEE\u5F02\u5BF9\u6BD4\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u9700\u8981\u5BA1\u6838 BOM \u8868\u683C\u3001\u5BF9\u6BD4\u65B0\u65E7\u7248\u672C BOM \u53D8\u66F4\u6216\u6C47\u603B\u7269\u6599\u6210\u672C\u65F6\u4F7F\u7528\u3002",
+    body: `# BOM \u7269\u6599\u6E05\u5355\u5BA1\u8BA1\u6E05\u5355
+
+1. **\u5B57\u6BB5\u5B8C\u6574\u6027\u68C0\u67E5**\uFF1A\u68C0\u67E5\u6BCF\u4E00\u884C\u662F\u5426\u9F50\u5168\u300C\u4F4D\u53F7/\u5E8F\u53F7\u3001\u7269\u6599\u7F16\u7801\u3001\u540D\u79F0\u3001\u89C4\u683C\u578B\u53F7\u3001\u6750\u8D28/\u8868\u9762\u5904\u7406\u3001\u5355\u53F0\u7528\u91CF\u3001\u5355\u4F4D\u3001\u4F9B\u5E94\u5546/\u54C1\u724C\u300D\u3002
+2. **\u5F02\u5E38\u9879\u626B\u63CF**\uFF1A
+   - \u91CD\u590D\u7269\u6599\u7F16\u7801\u4F46\u89C4\u683C\u63CF\u8FF0\u4E0D\u4E00\u81F4\uFF1B
+   - \u7528\u91CF\u4E3A 0\u3001\u8D1F\u6570\u3001\u975E\u6574\u6570\uFF08\u9488\u5BF9\u6807\u51C6\u4EF6/\u5143\u5668\u4EF6\uFF09\uFF1B
+   - \u7F3A\u5931\u5355\u4F4D\u6216\u4E2D\u82F1\u6587\u5355\u4F4D\u6DF7\u7528\uFF08\u5982 \`pcs\` / \`\u4E2A\` / \`\u5957\`\uFF09\u3002
+3. **\u7248\u672C\u5DEE\u5F02\u5BF9\u6BD4\uFF08ECN\uFF09**\uFF1A\u82E5\u63D0\u4F9B\u4E24\u7248 BOM\uFF0C\u8F93\u51FA\u6E05\u6670\u7684\u300C\u65B0\u589E\u9879 / \u5220\u9664\u9879 / \u6570\u91CF\u6216\u89C4\u683C\u53D8\u66F4\u9879\u300D\u4E09\u6BB5\u5F0F\u5BF9\u6BD4\u8868\u3002
+4. **\u8F93\u51FA\u89C4\u8303**\uFF1A\u5148\u7ED9\u51FA\u300C\u5F02\u5E38\u9AD8\u5371\u9879\u6C47\u603B\u300D\uFF0C\u518D\u7ED9\u51FA\u9010\u884C\u6838\u5BF9\u5EFA\u8BAE\uFF0C\u4FBF\u4E8E\u76F4\u63A5\u53D1\u7ED9\u91C7\u8D2D\u6216\u7814\u53D1\u4FEE\u6539\u3002`
+  },
+  {
+    name: "mechanical-tolerance-checker",
+    titleZh: "\u673A\u68B0\u516C\u5DEE\u914D\u5408\u4E0E GD&T \u6821\u6838",
+    titleEn: "Mechanical Tolerance & GD&T Checker",
+    category: "engineering",
+    description: "\u8F85\u52A9\u8FDB\u884C\u8F74\u5B54\u914D\u5408\uFF08\u57FA\u5B54\u5236/\u57FA\u8F74\u5236\uFF09\u3001\u5C3A\u5BF8\u94FE\u6781\u503C/RSS \u7D2F\u52A0\u8BA1\u7B97\u4E0E\u5F62\u4F4D\u516C\u5DEE\u6807\u6CE8\u68C0\u67E5\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u8FDB\u884C\u96F6\u4EF6\u914D\u5408\u8BBE\u8BA1\u3001\u95F4\u9699/\u8FC7\u76C8\u6821\u6838\u3001\u5C3A\u5BF8\u94FE\u7D2F\u52A0\u6216\u56FE\u7EB8\u8BC4\u5BA1\u65F6\u4F7F\u7528\u3002",
+    body: `# \u673A\u68B0\u516C\u5DEE\u914D\u5408\u4E0E\u5C3A\u5BF8\u94FE\u6821\u6838
+
+1. **\u660E\u786E\u914D\u5408\u76EE\u6807**\uFF1A\u786E\u8BA4\u5DE5\u4F5C\u6E29\u5EA6\u3001\u6DA6\u6ED1\u6761\u4EF6\u3001\u88C5\u914D\u65B9\u5F0F\u53CA\u6240\u9700\u6700\u5C0F/\u6700\u5927\u95F4\u9699\u6216\u8FC7\u76C8\u91CF\u3002
+2. **\u5C3A\u5BF8\u94FE\u8BA1\u7B97**\uFF1A
+   - \u5217\u51FA\u6240\u6709\u7EC4\u6210\u73AF\uFF08\u589E\u73AF / \u51CF\u73AF\uFF09\u4E0E\u516C\u79F0\u5C3A\u5BF8\u3001\u4E0A\u4E0B\u504F\u5DEE\uFF1B
+   - \u540C\u65F6\u7ED9\u51FA **\u6781\u503C\u6CD5\uFF08Worst-Case\uFF09** \u4E0E **\u65B9\u548C\u6839\u7EDF\u8BA1\u6CD5\uFF08RSS\uFF09** \u7684\u5C01\u95ED\u73AF\u7ED3\u679C\uFF1B
+   - \u660E\u786E\u6807\u51FA\u5BF9\u5C01\u95ED\u73AF\u8D21\u732E\u6700\u5927\u7684\u524D 2 \u4E2A\u5173\u952E\u654F\u611F\u5C3A\u5BF8\u3002
+3. **\u5DE5\u827A\u6027\u68C0\u67E5**\uFF1A\u68C0\u67E5\u516C\u5DEE\u7B49\u7EA7\u4E0E\u52A0\u5DE5\u65B9\u5F0F\u662F\u5426\u5339\u914D\uFF08\u5982 IT6 \u78E8\u524A\u3001IT7 \u7CBE\u8F66/\u94F0\u5B54\u3001IT8 \u666E\u901A\u8F66\u94E3\uFF09\uFF0C\u63D0\u9192\u8FC7\u9AD8\u516C\u5DEE\u5E26\u6765\u7684\u6210\u672C\u98CE\u9669\u3002`
+  },
+  {
+    name: "patent-disclosure-drafter",
+    titleZh: "\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u64B0\u5199\u52A9\u624B",
+    titleEn: "Patent Disclosure Drafter",
+    category: "office",
+    description: "\u5C06\u5DE5\u7A0B\u5E08\u7684\u521B\u65B0\u70B9\u3001\u7ED3\u6784\u8349\u56FE\u6216\u7B97\u6CD5\u601D\u8DEF\u5FEB\u901F\u6574\u7406\u4E3A\u89C4\u8303\u7684\u4E2D\u56FD\u53D1\u660E/\u5B9E\u7528\u65B0\u578B\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u9700\u8981\u6574\u7406\u7814\u53D1\u521B\u65B0\u70B9\u3001\u7F16\u5199\u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u6216\u63D0\u70BC\u6743\u5229\u8981\u6C42\u8981\u70B9\u65F6\u4F7F\u7528\u3002",
+    body: `# \u4E13\u5229\u6280\u672F\u4EA4\u5E95\u4E66\u64B0\u5199\u89C4\u8303
+
+\u6309\u6807\u51C6\u4E13\u5229\u4EE3\u7406\u4EA4\u4ED8\u7ED3\u6784\u8F93\u51FA\uFF1A
+1. **\u53D1\u660E\u540D\u79F0**\uFF1A\u7B80\u6D01\u51C6\u786E\u53CD\u6620\u6280\u672F\u4E3B\u9898\uFF0C\u4E0D\u542B\u5BA3\u4F20\u6027\u8BCD\u6C47\u3002
+2. **\u6280\u672F\u9886\u57DF**\uFF1A\u4E00\u53E5\u8BDD\u9650\u5B9A\u6240\u5C5E\u7EC6\u5206\u5DE5\u7A0B\u9886\u57DF\u3002
+3. **\u80CC\u666F\u6280\u672F\u4E0E\u73B0\u6709\u7F3A\u9677**\uFF1A\u5BA2\u89C2\u63CF\u8FF0 1~2 \u79CD\u73B0\u6709\u65B9\u6848\uFF0C\u5E76\u7CBE\u51C6\u6307\u51FA\u5176\u7ED3\u6784/\u6027\u80FD\u75DB\u70B9\uFF08\u4E0E\u672C\u53D1\u660E\u89E3\u51B3\u7684\u95EE\u9898\u4E00\u4E00\u5BF9\u5E94\uFF09\u3002
+4. **\u53D1\u660E\u5185\u5BB9**\uFF1A
+   - \u8981\u89E3\u51B3\u7684\u6280\u672F\u95EE\u9898\uFF1B
+   - \u6838\u5FC3\u6280\u672F\u65B9\u6848\uFF08\u62C6\u89E3\u4E3A\u72EC\u7ACB\u6A21\u5757/\u8FDE\u63A5\u5173\u7CFB/\u5DE5\u4F5C\u6B65\u9AA4\uFF09\uFF1B
+   - \u6709\u76CA\u6548\u679C\uFF08\u5C3D\u91CF\u7ED3\u5408\u91CF\u5316\u6307\u6807\u6216\u673A\u7406\u89E3\u91CA\uFF09\u3002
+5. **\u5177\u4F53\u5B9E\u65BD\u65B9\u5F0F\u4E0E\u9644\u56FE\u8BF4\u660E**\uFF1A\u7ED9\u51FA\u81F3\u5C11 1 \u4E2A\u5B8C\u6574\u5B9E\u65BD\u4F8B + \u53EF\u66FF\u4EE3\u53D8\u5F62\u65B9\u6848\uFF08\u6269\u5927\u4FDD\u62A4\u8303\u56F4\uFF09\uFF0C\u5E76\u5217\u51FA\u5EFA\u8BAE\u7ED8\u5236\u7684\u9644\u56FE\u6E05\u5355\u53CA\u6807\u53F7\u8868\u3002`
+  },
+  {
+    name: "weekly-project-summary",
+    titleZh: "\u7814\u53D1\u5468\u62A5\u4E0E\u4F1A\u8BAE\u7EAA\u8981\u6574\u7406",
+    titleEn: "Weekly R&D Summary & Minutes",
+    category: "office",
+    description: "\u5C06\u96F6\u6563\u7684\u5DE5\u4F5C\u8BB0\u5F55\u3001\u63D0\u4EA4\u65E5\u5FD7\u6216\u4F1A\u8BAE\u901F\u8BB0\u6574\u7406\u4E3A\u6761\u7406\u6E05\u6670\u3001\u7ED3\u8BBA\u660E\u786E\u7684\u5468\u62A5\u4E0E\u884C\u52A8\u6E05\u5355\u3002",
+    whenToUse: "\u5F53\u7528\u6237\u9700\u8981\u5199\u7814\u53D1\u5468\u62A5\u3001\u9879\u76EE\u8FDB\u5EA6\u6C47\u62A5\u6216\u6574\u7406\u4F1A\u8BAE\u7EAA\u8981\u65F6\u4F7F\u7528\u3002",
+    body: `# \u7814\u53D1\u5468\u62A5\u4E0E\u4F1A\u8BAE\u7EAA\u8981\u8F93\u51FA\u89C4\u8303
+
+- **\u7ED3\u8BBA\u5148\u884C**\uFF1A\u9876\u90E8\u7528 3 \u6761\u4EE5\u5185\u8981\u70B9\u603B\u7ED3\u672C\u5468\u6838\u5FC3\u91CC\u7A0B\u7891\u6216\u4F1A\u8BAE\u5173\u952E\u51B3\u8BAE\u3002
+- **\u672C\u5468\u8FDB\u5C55 / \u8BA8\u8BBA\u8981\u70B9**\uFF1A\u6309\u9879\u76EE\u6A21\u5757\u5F52\u7C7B\uFF0C\u6BCF\u6761\u7A81\u51FA\u300C\u5B8C\u6210\u7ED3\u679C + \u91CF\u5316\u4EA7\u51FA/\u5F71\u54CD\u300D\uFF0C\u907F\u514D\u6D41\u6C34\u8D26\u3002
+- **\u98CE\u9669\u4E0E\u963B\u585E\u9879**\uFF1A\u660E\u786E\u5217\u51FA\u9700\u8981\u8DE8\u90E8\u95E8\u534F\u8C03\u7684\u95EE\u9898\u3001\u5F71\u54CD\u8303\u56F4\u4E0E\u5EFA\u8BAE\u65B9\u6848\u3002
+- **\u4E0B\u5468\u8BA1\u5212 / Action Items**\uFF1A\u4F7F\u7528\u8868\u683C\u5217\u51FA\u300C\u4EFB\u52A1\u4E8B\u9879 | \u8D1F\u8D23\u4EBA | \u622A\u6B62\u65E5\u671F | \u4EA4\u4ED8\u6807\u51C6\u300D\u3002`
+  }
+];
+function resolveAgentsHomeDir() {
+  const override = process.env.DSH_AGENTS_HOME?.trim();
+  if (override)
+    return resolve4(override);
+  return join13(homedir8(), ".agents");
+}
+function resolveSkillRootDir(scope, customDshHome, customAgentsHome) {
+  if (scope === "agents") {
+    return join13(customAgentsHome ? resolve4(customAgentsHome) : resolveAgentsHomeDir(), "skills");
+  }
+  return join13(customDshHome ? resolve4(customDshHome) : resolveDshHomeDir(), "skills");
+}
+function unquoteYamlScalar(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') || trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\n/g, "\n");
+  }
+  return trimmed;
+}
+function quoteYamlScalar(value) {
+  const singleLine = value.replace(/\r?\n/g, " ").trim();
+  if (/^[A-Za-z0-9_.\-\u4e00-\u9fff ]+$/.test(singleLine) && !/^(?:true|false|null|~|\d)/i.test(singleLine)) {
+    return singleLine;
+  }
+  return JSON.stringify(singleLine);
+}
+function parseSkillMarkdown(raw, fallbackName) {
+  const normalized = raw.replace(/\r\n/g, "\n");
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(normalized);
+  if (!match) {
+    return {
+      name: fallbackName,
+      description: "",
+      userInvocable: true,
+      modelInvocable: true,
+      body: normalized.trim()
+    };
+  }
+  const fmText = match[1] ?? "";
+  const body = (match[2] ?? "").trim();
+  const fields = {};
+  for (const line of fmText.split("\n")) {
+    const m = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line.trim());
+    if (!m)
+      continue;
+    fields[m[1]] = unquoteYamlScalar(m[2] ?? "");
+  }
+  const name2 = fields.name || fallbackName;
+  const description = fields.description || "";
+  const whenToUse = fields.whenToUse || fields.when_to_use || void 0;
+  const userInvocable = fields["user-invocable"] !== void 0 ? fields["user-invocable"].toLowerCase() !== "false" : true;
+  const disableModel = fields["disable-model-invocation"] !== void 0 ? fields["disable-model-invocation"].toLowerCase() === "true" : false;
+  return {
+    name: name2,
+    description,
+    ...whenToUse ? { whenToUse } : {},
+    userInvocable,
+    modelInvocable: !disableModel,
+    body
+  };
+}
+function formatSkillMarkdown(input) {
+  const lines = [
+    "---",
+    `name: ${input.name}`,
+    `description: ${quoteYamlScalar(input.description)}`
+  ];
+  if (input.whenToUse && input.whenToUse.trim()) {
+    lines.push(`whenToUse: ${quoteYamlScalar(input.whenToUse)}`);
+  }
+  if (input.userInvocable === false) {
+    lines.push("user-invocable: false");
+  }
+  if (input.modelInvocable === false) {
+    lines.push("disable-model-invocation: true");
+  }
+  lines.push("---", "", input.body.trim(), "");
+  return lines.join("\n");
+}
+function listUserSkills(options = {}) {
+  const out = [];
+  const scopes = ["dsh", "agents"];
+  for (const scope of scopes) {
+    const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
+    if (!existsSync13(root))
+      continue;
+    let entries;
+    try {
+      entries = readdirSync5(root);
+    } catch {
+      continue;
+    }
+    for (const entryName of entries.sort()) {
+      if (entryName.startsWith("."))
+        continue;
+      const entryPath = join13(root, entryName);
+      const activeFile = join13(entryPath, "SKILL.md");
+      const disabledFile = join13(entryPath, "SKILL.md.disabled");
+      if (existsSync13(activeFile)) {
+        try {
+          const parsed = parseSkillMarkdown(readFileSync12(activeFile, "utf8"), entryName);
+          out.push({
+            ...parsed,
+            enabled: true,
+            scope,
+            filePath: activeFile
+          });
+        } catch {
+        }
+      } else if (existsSync13(disabledFile)) {
+        try {
+          const parsed = parseSkillMarkdown(readFileSync12(disabledFile, "utf8"), entryName);
+          out.push({
+            ...parsed,
+            enabled: false,
+            scope,
+            filePath: disabledFile
+          });
+        } catch {
+        }
+      }
+    }
+  }
+  return out;
+}
+function upsertUserSkill(input, options = {}) {
+  const name2 = input.name.trim().toLowerCase();
+  if (!DSH_SKILL_NAME_PATTERN.test(name2)) {
+    return { ok: false, error: `\u6280\u80FD\u6807\u8BC6 "${name2}" \u4E0D\u5408\u6CD5\uFF1A\u4EC5\u5141\u8BB8\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u548C\u8FDE\u5B57\u7B26\uFF08\u5982 my-engineering-skill\uFF09\u3002` };
+  }
+  const description = input.description.trim();
+  if (!description) {
+    return { ok: false, error: "\u8BF7\u586B\u5199\u6280\u80FD\u7B80\u4ECB\uFF08description\uFF09\uFF0C\u7528\u4E8E\u6A21\u578B\u81EA\u52A8\u8BC6\u522B\u4F55\u65F6\u89E6\u53D1\u8BE5\u6280\u80FD\u3002" };
+  }
+  const body = input.body.trim();
+  if (!body) {
+    return { ok: false, error: "\u8BF7\u586B\u5199\u6280\u80FD\u6B63\u6587\uFF08Markdown \u63D0\u793A\u8BCD\u4E0E\u6267\u884C\u6B65\u9AA4\uFF09\u3002" };
+  }
+  const scope = input.scope === "agents" ? "agents" : "dsh";
+  const root = resolveSkillRootDir(scope, options.dshHome, options.agentsHome);
+  const dir = join13(root, name2);
+  mkdirSync10(dir, { recursive: true });
+  const enabled = input.enabled !== false;
+  const activeFile = join13(dir, "SKILL.md");
+  const disabledFile = join13(dir, "SKILL.md.disabled");
+  const targetFile = enabled ? activeFile : disabledFile;
+  const staleFile = enabled ? disabledFile : activeFile;
+  const content = formatSkillMarkdown({
+    name: name2,
+    description,
+    whenToUse: input.whenToUse,
+    userInvocable: input.userInvocable,
+    modelInvocable: input.modelInvocable,
+    body
+  });
+  writeFileSync10(targetFile, content, "utf8");
+  if (existsSync13(staleFile)) {
+    rmSync3(staleFile, { force: true });
+  }
+  return {
+    ok: true,
+    skill: {
+      name: name2,
+      description,
+      ...input.whenToUse?.trim() ? { whenToUse: input.whenToUse.trim() } : {},
+      userInvocable: input.userInvocable !== false,
+      modelInvocable: input.modelInvocable !== false,
+      enabled,
+      scope,
+      filePath: targetFile,
+      body
+    }
+  };
+}
+function toggleUserSkill(name2, enabled, scope = "dsh", options = {}) {
+  const clean = name2.trim().toLowerCase();
+  if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
+    return { ok: false, error: `Invalid skill name: "${name2}"` };
+  }
+  const dir = join13(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  const activeFile = join13(dir, "SKILL.md");
+  const disabledFile = join13(dir, "SKILL.md.disabled");
+  if (enabled) {
+    if (existsSync13(activeFile))
+      return { ok: true };
+    if (!existsSync13(disabledFile))
+      return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
+    renameSync(disabledFile, activeFile);
+    return { ok: true };
+  }
+  if (existsSync13(disabledFile))
+    return { ok: true };
+  if (!existsSync13(activeFile))
+    return { ok: false, error: `Skill "${clean}" not found in ${scope}.` };
+  renameSync(activeFile, disabledFile);
+  return { ok: true };
+}
+function deleteUserSkill(name2, scope = "dsh", options = {}) {
+  const clean = name2.trim().toLowerCase();
+  if (!DSH_SKILL_NAME_PATTERN.test(clean)) {
+    return { ok: false, error: `Invalid skill name: "${name2}"` };
+  }
+  const dir = join13(resolveSkillRootDir(scope, options.dshHome, options.agentsHome), clean);
+  if (!existsSync13(dir))
+    return { ok: true };
+  rmSync3(dir, { recursive: true, force: true });
+  return { ok: true };
+}
+
 // packages/mcp-server/dist/mcp-server.js
-import { existsSync as existsSync12 } from "node:fs";
+import { existsSync as existsSync14 } from "node:fs";
 import { createInterface as createInterface2 } from "node:readline";
 
 // packages/mcp-server/dist/case-covers.js
@@ -6853,7 +7968,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.2.0";
+var CONNECTOR_VERSION = "1.3.0";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -8917,6 +10032,190 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       color: var(--ea-muted);
     }
 
+    /* MCP Store, Cross-Client Migration, Skills Manager & Environment Doctor */
+    .subtab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .store-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 720px) {
+      .store-grid { grid-template-columns: 1fr; }
+    }
+    .store-card {
+      border-radius: 13px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.14s ease;
+    }
+    .store-card:hover { border-color: var(--ea-border-strong); }
+    .store-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .store-card-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--ea-text);
+      line-height: 1.35;
+    }
+    .store-card-desc {
+      font-size: 12.2px;
+      color: var(--ea-muted);
+      line-height: 1.48;
+      flex: 1;
+    }
+    .store-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 4px;
+      flex-wrap: wrap;
+    }
+    .migrate-host-card {
+      border-radius: 13px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .migrate-srv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .migrate-srv-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      cursor: pointer;
+    }
+    .migrate-srv-item input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+    .migrate-srv-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .migrate-srv-cmd {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      color: var(--ea-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .doc-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 600px) {
+      .doc-summary-grid { grid-template-columns: 1fr; }
+    }
+    .doc-stat-card {
+      border-radius: 12px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-surface);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .doc-stat-num {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .doc-stat-num.ok { color: var(--ea-ok); }
+    .doc-stat-num.warn { color: var(--ea-warn); }
+    .doc-stat-num.err { color: #dc2626; }
+    html[data-theme="dark"] .doc-stat-num.err { color: #f87171; }
+    .doc-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--ea-border);
+      background: var(--ea-bg);
+      flex-wrap: wrap;
+    }
+    .doc-row-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      flex: 1;
+      min-width: 220px;
+    }
+    .doc-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+    .doc-dot.ok { background: var(--ea-ok); }
+    .doc-dot.warn { background: var(--ea-warn); }
+    .doc-dot.error { background: #dc2626; }
+    html[data-theme="dark"] .doc-dot.error { background: #f87171; }
+    .doc-row-title {
+      font-size: 13.2px;
+      font-weight: 600;
+      color: var(--ea-text);
+    }
+    .doc-row-val {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      margin-top: 2px;
+      word-break: break-all;
+    }
+    .doc-row-detail {
+      font-size: 12px;
+      color: var(--ea-muted);
+      margin-top: 3px;
+      line-height: 1.45;
+    }
+    .skill-body-preview {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--ea-muted);
+      background: var(--ea-bg);
+      border: 1px solid var(--ea-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      max-height: 76px;
+      overflow: hidden;
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+
     /* Narrow Auxiliary Pane responsive overrides (placed last to override base widths) */
     html, body, .workspace {
       max-width: 100%;
@@ -8983,11 +10282,20 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/><path d="M11 7h6M11 17h6"/></svg>
           <span id="navMcpManagerLabel">MCP \u7BA1\u7406</span>
           <span class="sb-nav-count" id="sbMcpCount">0</span>
+        </button>
+        <button type="button" class="sb-nav-btn" id="navSkills" data-nav="skills">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3L20.5 9l-4.2 4.1 1 5.9L12 16.2 6.7 19l1-5.9L3.5 9l5.9-.7L12 3z"/></svg>
+          <span id="navSkillsLabel">\u6280\u80FD\u7BA1\u7406</span>
+          <span class="sb-nav-count" id="sbSkillsCount">0</span>
         </button>` : ""}
         <button type="button" class="sb-nav-btn" id="navCases" data-nav="cases">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>
           <span id="navCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
           <span class="sb-nav-count" id="sbCasesCount">0</span>
+        </button>
+        <button type="button" class="sb-nav-btn" id="navDoctor" data-nav="doctor">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span id="navDoctorLabel">\u73AF\u5883\u4F53\u68C0</span>
         </button>
         <button type="button" class="sb-nav-btn" id="navSettings" data-nav="settings">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
@@ -9012,10 +10320,17 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <button type="button" class="mobile-nav-btn" id="mNavMcpManager" data-mobile-nav="mcp-manager">
             <span id="mNavMcpManagerLabel">MCP \u7BA1\u7406</span>
             <span class="sb-nav-count" id="mMcpCount">0</span>
+          </button>
+          <button type="button" class="mobile-nav-btn" id="mNavSkills" data-mobile-nav="skills">
+            <span id="mNavSkillsLabel">\u6280\u80FD</span>
+            <span class="sb-nav-count" id="mSkillsCount">0</span>
           </button>` : ""}
           <button type="button" class="mobile-nav-btn" id="mNavCases" data-mobile-nav="cases">
             <span id="mNavCasesLabel">\u6848\u4F8B\u7A7A\u95F4</span>
             <span class="sb-nav-count" id="mCasesCount">0</span>
+          </button>
+          <button type="button" class="mobile-nav-btn" id="mNavDoctor" data-mobile-nav="doctor">
+            <span id="mNavDoctorLabel">\u4F53\u68C0</span>
           </button>
           <button type="button" class="mobile-nav-btn" id="mNavSettings" data-mobile-nav="settings">
             <span id="mNavSettingsLabel">\u6388\u6743\u4E0E\u8BBE\u7F6E</span>
@@ -9104,13 +10419,65 @@ function renderMcpAppHtml(edition, surface, options = {}) {
             </div>
           </div>
 
-          <div class="filter-bar">
-            <div class="filter-pills" id="mcpFilterPills"></div>
+          <div class="subtab-bar">
+            <div class="layout-seg" id="mcpSubtabs" role="tablist">
+              <button type="button" class="layout-seg-btn active" data-mcp-subtab="installed" id="tabMcpInstalled">\u5DF2\u5B89\u88C5 MCP</button>
+              <button type="button" class="layout-seg-btn" data-mcp-subtab="store" id="tabMcpStore">\u7CBE\u9009\u4E00\u952E\u5546\u5E97</button>
+              <button type="button" class="layout-seg-btn" data-mcp-subtab="migrate" id="tabMcpMigrate">\u8DE8\u5BA2\u6237\u7AEF\u642C\u5BB6 / \u540C\u6B65</button>
+            </div>
             <div class="summary-hint" id="mcpSummaryHint"></div>
           </div>
 
-          <div id="mcpServersContainer">
-            <div class="empty">\u6B63\u5728\u8BFB\u53D6 DeepSeek Harness MCP \u670D\u52A1...</div>
+          <div id="mcpPaneInstalled">
+            <div class="filter-bar">
+              <div class="filter-pills" id="mcpFilterPills"></div>
+            </div>
+            <div id="mcpServersContainer">
+              <div class="empty">\u6B63\u5728\u8BFB\u53D6 DeepSeek Harness MCP \u670D\u52A1...</div>
+            </div>
+          </div>
+
+          <div id="mcpPaneStore" class="hidden">
+            <div class="filter-bar">
+              <div class="filter-pills" id="mcpStoreFilterPills"></div>
+              <div class="summary-hint" id="mcpStoreSummary"></div>
+            </div>
+            <div id="mcpStoreContainer"></div>
+          </div>
+
+          <div id="mcpPaneMigrate" class="hidden">
+            <div id="mcpMigrateContainer"></div>
+          </div>
+        </section>
+
+        <!-- View 1.6: Visual DSH Skills Manager & Free Templates (DSH-only, Free) -->
+        <section class="view hidden" id="viewSkills">
+          <div class="page-header">
+            <div>
+              <div class="page-title-row">
+                <h1 class="page-title" id="skillsPageTitle">\u6280\u80FD\u7BA1\u7406</h1>
+                <span class="free-pill" id="skillsFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528</span>
+              </div>
+              <p class="page-subtitle" id="skillsPageSubtitle">\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548\uFF0C\u5185\u7F6E\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F\u4E00\u952E\u5B89\u88C5</p>
+            </div>
+            <div class="header-controls">
+              <button type="button" class="icon-btn" id="btnSkillsRefresh" title="\u5237\u65B0\u6280\u80FD\u5217\u8868" aria-label="\u5237\u65B0\u6280\u80FD\u5217\u8868">
+                <svg id="skillsRefreshIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              </button>
+              <button type="button" class="btn primary sm" id="btnSkillAdd">+ \u65B0\u5EFA\u6280\u80FD</button>
+            </div>
+          </div>
+
+          <div class="subtab-bar">
+            <div class="layout-seg" id="skillsSubtabs" role="tablist">
+              <button type="button" class="layout-seg-btn active" data-skills-subtab="mine" id="tabSkillsMine">\u6211\u7684\u6280\u80FD</button>
+              <button type="button" class="layout-seg-btn" data-skills-subtab="templates" id="tabSkillsTemplates">\u514D\u8D39\u6A21\u677F\u5E93</button>
+            </div>
+            <div class="summary-hint" id="skillsSummaryHint"></div>
+          </div>
+
+          <div id="skillsContainer">
+            <div class="empty">\u6B63\u5728\u626B\u63CF\u7528\u6237\u6280\u80FD\u76EE\u5F55...</div>
           </div>
         </section>` : ""}
         <section class="view hidden" id="viewCases">
@@ -9148,6 +10515,26 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           <div class="case-lic-bar" id="caseLicenseBar"></div>
 
           <div id="caseSpaceContainer"></div>
+        </section>
+
+        <!-- View 2.5: Free Environment Doctor (All 4 Hosts, Zero License) -->
+        <section class="view hidden" id="viewDoctor">
+          <div class="page-header">
+            <div>
+              <div class="page-title-row">
+                <h1 class="page-title" id="doctorPageTitle">\u8FD0\u884C\u73AF\u5883\u4F53\u68C0</h1>
+                <span class="free-pill" id="doctorFreeBadge">\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39</span>
+              </div>
+              <p class="page-subtitle" id="doctorPageSubtitle">\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u56FD\u5185\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001</p>
+            </div>
+            <div class="header-controls">
+              <button type="button" class="btn primary sm" id="btnRunDoctor">\u91CD\u65B0\u4F53\u68C0</button>
+            </div>
+          </div>
+
+          <div id="doctorContainer">
+            <div class="empty">\u70B9\u51FB\u300C\u91CD\u65B0\u4F53\u68C0\u300D\u5F00\u59CB\u68C0\u6D4B\u672C\u673A\u8FD0\u884C\u73AF\u5883\u3001\u4EE3\u7406\u72B6\u6001\u4E0E\u955C\u50CF\u6E90\u8FDE\u901A\u6027...</div>
+          </div>
         </section>
 
         <!-- View 3: License & Settings -->
@@ -9259,6 +10646,16 @@ function renderMcpAppHtml(edition, surface, options = {}) {
   <!-- Universal DSH MCP Batch Import Modal -->
   <div class="modal-backdrop" id="mcpImportBackdrop" aria-hidden="true">
     <div class="modal" id="mcpImportModal" role="dialog" aria-modal="true" style="max-width:560px"></div>
+  </div>
+
+  <!-- DSH MCP Store 1-Click Install Modal -->
+  <div class="modal-backdrop" id="mcpStoreInstallBackdrop" aria-hidden="true">
+    <div class="modal" id="mcpStoreInstallModal" role="dialog" aria-modal="true" style="max-width:540px"></div>
+  </div>
+
+  <!-- DSH Skill Create/Edit Modal -->
+  <div class="modal-backdrop" id="skillEditorBackdrop" aria-hidden="true">
+    <div class="modal" id="skillEditorModal" role="dialog" aria-modal="true" style="max-width:620px"></div>
   </div>` : ""}
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -9301,13 +10698,28 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       let toolsBySoftware = {};
       let bridgeFeedbackBySoftware = {};
       let mcpManagerData = null;
+      let mcpSubtab = 'installed';
       let mcpFilter = 'all';
+      let mcpStoreCategory = 'all';
+      let mcpStoreModalState = null;
+      let mcpExternalHostsData = null;
+      let mcpExternalLoading = false;
+      let mcpMigrateSelected = {};
       let mcpBusyNames = new Set();
       let mcpProbedTools = {};
       let mcpConfirmDeleteName = null;
       let mcpConfirmDeleteTimer = null;
       let mcpEditorState = null;
       let mcpImportOpen = false;
+      let dshSkillsData = null;
+      let skillsSubtab = 'mine';
+      let skillBusyNames = new Set();
+      let skillConfirmDeleteKey = null;
+      let skillConfirmDeleteTimer = null;
+      let skillEditorState = null;
+      let doctorData = null;
+      let doctorLoading = false;
+      let doctorFixingAction = null;
       let hostConnected = false;
       let nextRpcId = 1;
       const pending = new Map();
@@ -9331,6 +10743,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           sbTitle: '\u8F6F\u4EF6\u8FDE\u63A5',
           navConnections: '\u8FDE\u63A5',
           navMcpManager: 'MCP \u7BA1\u7406',
+          navSkills: '\u6280\u80FD\u7BA1\u7406',
+          navDoctor: '\u73AF\u5883\u4F53\u68C0',
           navCases: '\u6848\u4F8B\u7A7A\u95F4',
           navSettings: '\u6388\u6743\u4E0E\u8BBE\u7F6E',
           mcpMgrTitle: 'MCP \u7BA1\u7406',
@@ -9487,6 +10901,8 @@ function renderMcpAppHtml(edition, surface, options = {}) {
           sbTitle: 'Connections',
           navConnections: 'Connections',
           navMcpManager: 'MCP Manager',
+          navSkills: 'Skills',
+          navDoctor: 'Doctor',
           navCases: 'Case Space',
           navSettings: 'License & Settings',
           mcpMgrTitle: 'MCP Manager',
@@ -9708,14 +11124,50 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         document.getElementById('navSettingsLabel').textContent = t('navSettings');
         const navMcpLbl = document.getElementById('navMcpManagerLabel');
         if (navMcpLbl) navMcpLbl.textContent = t('navMcpManager');
+        const navSkillsLbl = document.getElementById('navSkillsLabel');
+        if (navSkillsLbl) navSkillsLbl.textContent = t('navSkills');
+        const navDocLbl = document.getElementById('navDoctorLabel');
+        if (navDocLbl) navDocLbl.textContent = t('navDoctor');
         const mConn = document.getElementById('mNavConnectionsLabel');
         const mMcp = document.getElementById('mNavMcpManagerLabel');
+        const mSkills = document.getElementById('mNavSkillsLabel');
+        const mDoc = document.getElementById('mNavDoctorLabel');
         const mCases = document.getElementById('mNavCasesLabel');
         const mSettings = document.getElementById('mNavSettingsLabel');
         if (mConn) mConn.textContent = t('navConnections');
         if (mMcp) mMcp.textContent = t('navMcpManager');
+        if (mSkills) mSkills.textContent = t('navSkills');
+        if (mDoc) mDoc.textContent = t('navDoctor');
         if (mCases) mCases.textContent = t('navCases');
         if (mSettings) mSettings.textContent = t('navSettings');
+        const docTitle = document.getElementById('doctorPageTitle');
+        const docFree = document.getElementById('doctorFreeBadge');
+        const docSub = document.getElementById('doctorPageSubtitle');
+        const docBtn = document.getElementById('btnRunDoctor');
+        if (docTitle) docTitle.textContent = isZh ? '\u8FD0\u884C\u73AF\u5883\u4F53\u68C0' : 'Environment Doctor';
+        if (docFree) docFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39' : 'Free \xB7 No License';
+        if (docSub) docSub.textContent = isZh ? '\u4E00\u952E\u68C0\u6D4B Node / Python / uv / Git\u3001\u6B8B\u7559\u4EE3\u7406\u7AEF\u53E3\u3001\u56FD\u5185\u955C\u50CF\u6E90\u8FDE\u901A\u6027\u4E0E\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u517C\u5BB9\u5C31\u7EEA\u72B6\u6001' : 'Check Node, Python, uv, Git, stale proxy ports, mirror reachability, and local engineering software readiness';
+        if (docBtn) docBtn.textContent = isZh ? '\u91CD\u65B0\u4F53\u68C0' : 'Run Check';
+        if (IS_DSH_HOST) {
+          const skTitle = document.getElementById('skillsPageTitle');
+          const skFree = document.getElementById('skillsFreeBadge');
+          const skSub = document.getElementById('skillsPageSubtitle');
+          const skAdd = document.getElementById('btnSkillAdd');
+          const tInst = document.getElementById('tabMcpInstalled');
+          const tStore = document.getElementById('tabMcpStore');
+          const tMig = document.getElementById('tabMcpMigrate');
+          const tSkMine = document.getElementById('tabSkillsMine');
+          const tSkTpl = document.getElementById('tabSkillsTemplates');
+          if (skTitle) skTitle.textContent = isZh ? '\u6280\u80FD\u7BA1\u7406' : 'Skills Manager';
+          if (skFree) skFree.textContent = isZh ? '\u514D\u6FC0\u6D3B \xB7 \u514D\u8D39\u901A\u7528' : 'Free \xB7 Universal';
+          if (skSub) skSub.textContent = isZh ? '\u53EF\u89C6\u5316\u7BA1\u7406 ~/.dsh/skills \u4E0E ~/.agents/skills \u4E2D\u7684\u7528\u6237\u6280\u80FD\uFF0C\u4FEE\u6539\u5373\u70ED\u751F\u6548\uFF0C\u5185\u7F6E\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6A21\u677F\u4E00\u952E\u5B89\u88C5' : 'Manage ~/.dsh/skills and ~/.agents/skills visually with instant live reload and free templates';
+          if (skAdd) skAdd.textContent = isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill';
+          if (tInst) tInst.textContent = isZh ? '\u5DF2\u5B89\u88C5 MCP' : 'Installed';
+          if (tStore) tStore.textContent = isZh ? '\u7CBE\u9009\u4E00\u952E\u5546\u5E97' : 'MCP Store';
+          if (tMig) tMig.textContent = isZh ? '\u8DE8\u5BA2\u6237\u7AEF\u642C\u5BB6 / \u540C\u6B65' : 'Migrate / Sync';
+          if (tSkMine) tSkMine.textContent = isZh ? '\u6211\u7684\u6280\u80FD' : 'My Skills';
+          if (tSkTpl) tSkTpl.textContent = isZh ? '\u514D\u8D39\u6A21\u677F\u5E93' : 'Free Templates';
+        }
         if (IS_DSH_HOST) {
           const elTitle = document.getElementById('mcpMgrTitle');
           const elFree = document.getElementById('mcpMgrFreeBadge');
@@ -9996,30 +11448,50 @@ function renderMcpAppHtml(edition, surface, options = {}) {
       }
 
       function setView(view) {
-        activeView = (view === 'settings' || view === 'cases' || (IS_DSH_HOST && view === 'mcp-manager')) ? view : 'connections';
+        activeView = (view === 'settings' || view === 'cases' || view === 'doctor' || (IS_DSH_HOST && (view === 'mcp-manager' || view === 'skills'))) ? view : 'connections';
         document.getElementById('viewConnections').classList.toggle('hidden', activeView !== 'connections');
         const viewMcp = document.getElementById('viewMcpManager');
         if (viewMcp) viewMcp.classList.toggle('hidden', activeView !== 'mcp-manager');
+        const viewSkills = document.getElementById('viewSkills');
+        if (viewSkills) viewSkills.classList.toggle('hidden', activeView !== 'skills');
         document.getElementById('viewCases').classList.toggle('hidden', activeView !== 'cases');
+        const viewDoctor = document.getElementById('viewDoctor');
+        if (viewDoctor) viewDoctor.classList.toggle('hidden', activeView !== 'doctor');
         document.getElementById('viewSettings').classList.toggle('hidden', activeView !== 'settings');
         document.getElementById('navConnections').classList.toggle('active', activeView === 'connections');
         const navMcp = document.getElementById('navMcpManager');
         if (navMcp) navMcp.classList.toggle('active', activeView === 'mcp-manager');
+        const navSkills = document.getElementById('navSkills');
+        if (navSkills) navSkills.classList.toggle('active', activeView === 'skills');
         document.getElementById('navCases').classList.toggle('active', activeView === 'cases');
+        const navDoctor = document.getElementById('navDoctor');
+        if (navDoctor) navDoctor.classList.toggle('active', activeView === 'doctor');
         document.getElementById('navSettings').classList.toggle('active', activeView === 'settings');
         const mConn = document.getElementById('mNavConnections');
         const mMcp = document.getElementById('mNavMcpManager');
+        const mSkills = document.getElementById('mNavSkills');
         const mCases = document.getElementById('mNavCases');
+        const mDoctor = document.getElementById('mNavDoctor');
         const mSettings = document.getElementById('mNavSettings');
         if (mConn) mConn.classList.toggle('active', activeView === 'connections');
         if (mMcp) mMcp.classList.toggle('active', activeView === 'mcp-manager');
+        if (mSkills) mSkills.classList.toggle('active', activeView === 'skills');
         if (mCases) mCases.classList.toggle('active', activeView === 'cases');
+        if (mDoctor) mDoctor.classList.toggle('active', activeView === 'doctor');
         if (mSettings) mSettings.classList.toggle('active', activeView === 'settings');
         document.getElementById('btnOpenSettings').classList.toggle('active', activeView === 'settings');
         if (activeView === 'cases') renderCaseSpace();
+        if (activeView === 'doctor') {
+          renderDoctorView();
+          if (!doctorData && !doctorLoading) void runDoctorScan();
+        }
         if (activeView === 'mcp-manager' && IS_DSH_HOST) {
           renderMcpManager();
           void refreshDshMcpList(true);
+        }
+        if (activeView === 'skills' && IS_DSH_HOST) {
+          renderSkillsView();
+          void refreshDshSkills(true);
         }
       }
 
@@ -10029,9 +11501,15 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         if (IS_DSH_HOST && next.dshMcp && Array.isArray(next.dshMcp.servers)) {
           mcpManagerData = next.dshMcp;
         }
+        if (IS_DSH_HOST && next.dshSkills && Array.isArray(next.dshSkills.skills)) {
+          dshSkillsData = next.dshSkills;
+        }
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
         render();
-        if (IS_DSH_HOST) renderMcpManager();
+        if (IS_DSH_HOST) {
+          renderMcpManager();
+          renderSkillsView();
+        }
         updateModelContext();
         void autoProbeMissingToolCounts();
       }
@@ -11725,10 +13203,750 @@ function renderMcpAppHtml(edition, surface, options = {}) {
         }
       }
 
+      function setMcpSubtab(tab) {
+        mcpSubtab = (tab === 'store' || tab === 'migrate') ? tab : 'installed';
+        const pInst = document.getElementById('mcpPaneInstalled');
+        const pStore = document.getElementById('mcpPaneStore');
+        const pMig = document.getElementById('mcpPaneMigrate');
+        if (pInst) pInst.classList.toggle('hidden', mcpSubtab !== 'installed');
+        if (pStore) pStore.classList.toggle('hidden', mcpSubtab !== 'store');
+        if (pMig) pMig.classList.toggle('hidden', mcpSubtab !== 'migrate');
+        const seg = document.getElementById('mcpSubtabs');
+        if (seg) {
+          seg.querySelectorAll('button[data-mcp-subtab]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-mcp-subtab') === mcpSubtab);
+          });
+        }
+        if (mcpSubtab === 'store') renderMcpStore();
+        if (mcpSubtab === 'migrate') {
+          renderMcpMigrate();
+          if (!mcpExternalHostsData && !mcpExternalLoading) void scanExternalHosts(true);
+        }
+      }
+
+      function renderMcpStore() {
+        if (!IS_DSH_HOST) return;
+        const pillsEl = document.getElementById('mcpStoreFilterPills');
+        const sumEl = document.getElementById('mcpStoreSummary');
+        const container = document.getElementById('mcpStoreContainer');
+        if (!pillsEl || !sumEl || !container) return;
+
+        const catalog = (mcpManagerData && Array.isArray(mcpManagerData.storeCatalog)) ? mcpManagerData.storeCatalog : [];
+        const cats = [
+          { key: 'all', label: isZh ? '\u5168\u90E8 (' + catalog.length + ')' : 'All (' + catalog.length + ')' },
+          { key: 'popular', label: isZh ? '\u70ED\u95E8\u63A8\u8350' : 'Popular' },
+          { key: 'files', label: isZh ? '\u6587\u4EF6\u4E0E\u6587\u6863' : 'Files & Docs' },
+          { key: 'browser', label: isZh ? '\u6D4F\u89C8\u5668\u4E0E\u641C\u7D22' : 'Browser & Web' },
+          { key: 'dev', label: isZh ? '\u5F00\u53D1\u4E0E\u6570\u636E' : 'Dev & Data' },
+          { key: 'productivity', label: isZh ? '\u6548\u7387\u4E0E\u8BB0\u5FC6' : 'Productivity' },
+          { key: 'china', label: isZh ? '\u4E2D\u6587\u751F\u6001' : 'China' },
+        ];
+        pillsEl.innerHTML = cats.map(function (c) {
+          return '<button type="button" class="filter-pill' + (mcpStoreCategory === c.key ? ' active' : '') + '" data-store-cat="' + c.key + '">' + esc(c.label) + '</button>';
+        }).join('');
+
+        const q = (document.getElementById('mcpSearchInput') ? document.getElementById('mcpSearchInput').value : '').trim().toLowerCase();
+        const filtered = catalog.filter(function (item) {
+          if (mcpStoreCategory === 'popular' && !item.popular) return false;
+          if (mcpStoreCategory !== 'all' && mcpStoreCategory !== 'popular' && item.category !== mcpStoreCategory) return false;
+          if (q) {
+            const hay = [item.id, item.nameZh, item.nameEn, item.taglineZh, item.taglineEn].join(' ').toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+
+        const installedCount = catalog.filter(function (x) { return x.installed; }).length;
+        sumEl.textContent = isZh
+          ? ('\u5DF2\u5B89\u88C5 ' + installedCount + ' / ' + catalog.length + ' \xB7 \u5185\u7F6E\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u52A0\u901F')
+          : (installedCount + ' / ' + catalog.length + ' installed');
+
+        if (filtered.length === 0) {
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6CA1\u6709\u5339\u914D\u7684\u7CBE\u9009 MCP \u670D\u52A1' : 'No matching MCP store items') + '</div>';
+          return;
+        }
+        const writable = mcpManagerData ? mcpManagerData.writable !== false : true;
+        container.innerHTML = '<div class="store-grid">' + filtered.map(function (item) {
+          const title = isZh ? item.nameZh : item.nameEn;
+          const desc = isZh ? item.taglineZh : item.taglineEn;
+          const rtBadge = item.runtime === 'python' ? 'uvx' : (item.runtime === 'http' ? 'HTTP' : 'npx');
+          const needsParam = Array.isArray(item.fields) && item.fields.length > 0;
+          return '<div class="store-card">'
+            + '<div class="store-card-top">'
+            + '<div class="store-card-title">' + esc(title) + '</div>'
+            + '<div style="display:flex;gap:5px;flex-shrink:0">'
+            + '<span class="mcp-pill transport">' + esc(rtBadge) + '</span>'
+            + (item.installed ? '<span class="mcp-pill ok">' + esc(isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') + '</span>' : '')
+            + '</div>'
+            + '</div>'
+            + '<div class="store-card-desc">' + esc(desc) + '</div>'
+            + '<div class="store-card-foot">'
+            + '<span class="mcp-hint">' + esc(needsParam ? (isZh ? '\u9700\u586B 1 \u9879\u914D\u7F6E' : 'Requires config') : (isZh ? '\u96F6\u914D\u7F6E\u5373\u88C5\u5373\u7528' : 'Zero-config')) + '</span>'
+            + '<button type="button" class="btn sm ' + (item.installed ? '' : 'primary') + '" data-store-install="' + esc(item.id) + '"' + (!writable ? ' disabled' : '') + '>'
+            + esc(item.installed ? (isZh ? '\u91CD\u65B0\u914D\u7F6E' : 'Reconfigure') : (isZh ? '\u4E00\u952E\u5B89\u88C5' : 'Install'))
+            + '</button>'
+            + '</div>'
+            + '</div>';
+        }).join('') + '</div>';
+      }
+
+      function openMcpStoreInstallModal(storeId) {
+        const catalog = (mcpManagerData && Array.isArray(mcpManagerData.storeCatalog)) ? mcpManagerData.storeCatalog : [];
+        const item = catalog.find(function (x) { return x.id === storeId; });
+        if (!item) return;
+        const values = {};
+        (item.fields || []).forEach(function (f) { values[f.key] = f.defaultValue || ''; });
+        mcpStoreModalState = {
+          item: item,
+          serverName: item.id,
+          values: values,
+          useChinaMirror: true,
+          saving: false,
+          error: '',
+        };
+        renderMcpStoreInstallModal();
+      }
+
+      function renderMcpStoreInstallModal() {
+        const backdrop = document.getElementById('mcpStoreInstallBackdrop');
+        const modal = document.getElementById('mcpStoreInstallModal');
+        if (!backdrop || !modal) return;
+        if (!mcpStoreModalState) {
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const st = mcpStoreModalState;
+        const item = st.item;
+        const fieldsHtml = (item.fields || []).map(function (f) {
+          const lbl = isZh ? f.labelZh : f.labelEn;
+          return '<div class="mcp-field">'
+            + '<label class="mcp-label"><span>' + esc(lbl) + (f.required ? ' *' : '') + '</span><span class="mcp-hint">' + esc(f.key) + '</span></label>'
+            + '<input class="text-input" data-store-field="' + esc(f.key) + '" type="' + (f.secret ? 'password' : 'text') + '" value="' + esc(st.values[f.key] || '') + '" placeholder="' + esc(f.placeholder || '') + '" />'
+            + '</div>';
+        }).join('');
+
+        modal.innerHTML = ''
+          + '<div class="modal-head">'
+          + '<div class="modal-ident">'
+          + '<h2 class="modal-title">' + esc((isZh ? '\u5B89\u88C5 ' : 'Install ') + (isZh ? item.nameZh : item.nameEn)) + '</h2>'
+          + '<div class="modal-sub">' + esc(isZh ? item.taglineZh : item.taglineEn) + '</div>'
+          + '</div>'
+          + '<button type="button" class="icon-btn" data-close-store-modal="1" aria-label="Close">' + iconSvg('close') + '</button>'
+          + '</div>'
+          + '<div class="mcp-form-grid">'
+          + '<div class="mcp-field">'
+          + '<label class="mcp-label" for="storeServerName"><span>' + esc(isZh ? '\u670D\u52A1\u540D\u79F0 (serverName)' : 'Server Name') + '</span><span class="mcp-hint">A-Za-z0-9_-</span></label>'
+          + '<input id="storeServerName" class="text-input" type="text" value="' + esc(st.serverName) + '" />'
+          + '</div>'
+          + fieldsHtml
+          + (item.transport === 'stdio'
+            ? '<label class="mcp-check-row"><input id="storeChinaMirror" type="checkbox"' + (st.useChinaMirror ? ' checked' : '') + ' /><span>'
+              + esc(isZh ? '\u81EA\u52A8\u6CE8\u5165\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u52A0\u901F\uFF08npmmirror / \u6E05\u534E PyPI\uFF0C\u514D VPN \u66F4\u5FEB\u542F\u52A8\uFF09' : 'Use China mirror acceleration (npmmirror / Tsinghua PyPI)')
+              + '</span></label>'
+            : '')
+          + (st.error ? '<div class="mcp-err-box">' + esc(st.error) + '</div>' : '')
+          + '</div>'
+          + '<div class="modal-actions">'
+          + '<button type="button" class="btn primary" data-store-submit="1"' + (st.saving ? ' disabled' : '') + '>' + esc(st.saving ? (isZh ? '\u5B89\u88C5\u5E76\u8FDE\u63A5\u4E2D...' : 'Installing...') : (isZh ? '\u7ACB\u5373\u5B89\u88C5\u5E76\u70ED\u751F\u6548' : 'Install & Apply')) + '</button>'
+          + '<button type="button" class="btn" data-close-store-modal="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
+          + '</div>';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+
+      async function submitMcpStoreInstall() {
+        if (!mcpStoreModalState || mcpStoreModalState.saving) return;
+        const st = mcpStoreModalState;
+        const nameEl = document.getElementById('storeServerName');
+        if (nameEl) st.serverName = nameEl.value.trim();
+        const mirEl = document.getElementById('storeChinaMirror');
+        if (mirEl) st.useChinaMirror = Boolean(mirEl.checked);
+        document.querySelectorAll('#mcpStoreInstallModal input[data-store-field]').forEach(function (inp) {
+          st.values[inp.getAttribute('data-store-field')] = inp.value;
+        });
+        st.saving = true;
+        st.error = '';
+        renderMcpStoreInstallModal();
+        try {
+          const res = await callTool('dsh_mcp_store_install', {
+            store_id: st.item.id,
+            server_name: st.serverName,
+            values: st.values,
+            use_china_mirror: st.useChinaMirror,
+          });
+          if (res.isError || !(res.data && res.data.ok)) {
+            st.saving = false;
+            st.error = (res.data && res.data.error) || (isZh ? '\u5B89\u88C5\u5931\u8D25' : 'Install failed');
+            renderMcpStoreInstallModal();
+            return;
+          }
+          if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+          const installedName = res.data.installedName || st.serverName;
+          mcpStoreModalState = null;
+          renderMcpStoreInstallModal();
+          renderMcpManager();
+          renderMcpStore();
+          toast(isZh ? ('\u5DF2\u5B89\u88C5\u5E76\u70ED\u751F\u6548\uFF1A' + installedName) : ('Installed: ' + installedName));
+          appendLog('MCP \u5546\u5E97: \u5DF2\u4E00\u952E\u5B89\u88C5 ' + installedName);
+          void refreshStatus(true);
+        } catch (err) {
+          st.saving = false;
+          st.error = err && err.message ? err.message : String(err);
+          renderMcpStoreInstallModal();
+        }
+      }
+
+      async function scanExternalHosts(silent) {
+        if (!IS_DSH_HOST || mcpExternalLoading) return;
+        mcpExternalLoading = true;
+        renderMcpMigrate();
+        try {
+          const res = await callTool('dsh_mcp_scan_external_hosts', {});
+          if (res.data && Array.isArray(res.data.hosts)) {
+            mcpExternalHostsData = res.data;
+            mcpMigrateSelected = {};
+            res.data.hosts.forEach(function (h) {
+              const set = new Set();
+              (h.servers || []).forEach(function (s) { if (!s.alreadyInDsh) set.add(s.name); });
+              mcpMigrateSelected[h.hostId] = set;
+            });
+            if (!silent) toast(isZh ? ('\u5DF2\u626B\u63CF\u672C\u673A\u5176\u4ED6 AI \u5BA2\u6237\u7AEF\uFF0C\u5171\u53D1\u73B0 ' + res.data.totalServers + ' \u4E2A MCP') : ('Found ' + res.data.totalServers + ' MCP servers'));
+          }
+        } catch (err) {
+          if (!silent) toast(err && err.message ? err.message : String(err));
+        } finally {
+          mcpExternalLoading = false;
+          renderMcpMigrate();
+        }
+      }
+
+      function renderMcpMigrate() {
+        if (!IS_DSH_HOST) return;
+        const container = document.getElementById('mcpMigrateContainer');
+        if (!container) return;
+        if (mcpExternalLoading && !mcpExternalHostsData) {
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u626B\u63CF Cursor / ChatGPT / Claude / VS Code \u7B49\u672C\u673A\u5BA2\u6237\u7AEF\u914D\u7F6E...' : 'Scanning external desktop AI clients...') + '</div>';
+          return;
+        }
+        const hosts = (mcpExternalHostsData && Array.isArray(mcpExternalHostsData.hosts)) ? mcpExternalHostsData.hosts : [];
+        const withServers = hosts.filter(function (h) { return Array.isArray(h.servers) && h.servers.length > 0; });
+        const detectedTargets = hosts.filter(function (h) { return h.detected; });
+
+        const importHtml = withServers.length === 0
+          ? '<div class="mcp-empty-box"><div style="font-size:13.5px;font-weight:600;color:var(--ea-text)">'
+            + esc(isZh ? '\u6682\u672A\u5728\u5176\u4ED6\u5BA2\u6237\u7AEF\u4E2D\u53D1\u73B0\u53EF\u5BFC\u5165\u7684 MCP \u914D\u7F6E' : 'No external MCP servers detected')
+            + '</div><div style="font-size:12px">'
+            + esc(isZh ? '\u652F\u6301\u81EA\u52A8\u8BFB\u53D6 Cursor\u3001ChatGPT Desktop\u3001Claude Desktop\u3001Claude Code\u3001VS Code\u3001Antigravity\u3001WorkBuddy\u3001Windsurf \u4E0E Trae\u3002' : 'Supports Cursor, ChatGPT Desktop, Claude Desktop, Claude Code, VS Code, Antigravity, WorkBuddy, Windsurf, and Trae.')
+            + '</div></div>'
+          : '<div class="settings-stack">' + withServers.map(function (h) {
+              const selSet = mcpMigrateSelected[h.hostId] || new Set();
+              const selCount = selSet.size;
+              return '<div class="migrate-host-card">'
+                + '<div class="s-card-head">'
+                + '<div><h3 class="s-card-title">' + esc(isZh ? h.hostNameZh : h.hostName) + ' <span class="badge">' + h.servers.length + '</span></h3>'
+                + '<p class="s-card-desc" style="font-family:ui-monospace,Consolas,monospace;font-size:11px">' + esc(h.configPath) + '</p></div>'
+                + '<button type="button" class="btn primary sm" data-migrate-import-host="' + esc(h.hostId) + '"' + (selCount === 0 ? ' disabled' : '') + '>'
+                + esc(isZh ? ('\u5BFC\u5165\u9009\u4E2D (' + selCount + ') \u5230 DSH') : ('Import (' + selCount + ') to DSH'))
+                + '</button>'
+                + '</div>'
+                + '<div class="migrate-srv-list">'
+                + h.servers.map(function (s) {
+                    const checked = selSet.has(s.name);
+                    const preview = s.transport === 'streamable-http' ? (s.url || '') : ([s.command || ''].concat(s.args || []).join(' '));
+                    return '<label class="migrate-srv-item">'
+                      + '<input type="checkbox" data-migrate-check="1" data-migrate-host="' + esc(h.hostId) + '" data-migrate-srv="' + esc(s.name) + '"' + (checked ? ' checked' : '') + ' />'
+                      + '<div class="migrate-srv-info">'
+                      + '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+                      + '<span style="font-weight:600;font-size:12.5px;font-family:ui-monospace,Consolas,monospace">' + esc(s.name) + '</span>'
+                      + '<span class="mcp-pill transport">' + esc(s.transport === 'streamable-http' ? 'HTTP' : 'stdio') + '</span>'
+                      + (s.alreadyInDsh ? '<span class="mcp-pill ok">' + esc(isZh ? 'DSH \u4E2D\u5DF2\u6709' : 'In DSH') + '</span>' : '')
+                      + '</div>'
+                      + '<div class="migrate-srv-cmd">' + esc(preview) + '</div>'
+                      + '</div>'
+                      + '</label>';
+                  }).join('')
+                + '</div>'
+                + '</div>';
+            }).join('') + '</div>';
+
+        const reverseHtml = '<div class="s-card" style="margin-top:16px">'
+          + '<div class="s-card-head">'
+          + '<div><h3 class="s-card-title">' + esc(isZh ? '\u53CD\u5411\u540C\u6B65\uFF1A\u5C06 DSH \u5DF2\u542F\u7528\u7684\u5168\u90E8\u901A\u7528 MCP \u540C\u6B65\u5230\u5176\u4ED6\u5BA2\u6237\u7AEF' : 'Reverse Sync: Export Enabled DSH MCP Servers to Other Clients') + '</h3>'
+          + '<p class="s-card-desc">' + esc(isZh ? '\u4E00\u6B21\u914D\u7F6E\u3001\u5168\u5BA2\u6237\u7AEF\u5171\u4EAB\uFF08\u514D\u8D39\u540C\u6B65\u6240\u6709\u5728 DSH \u4E2D\u542F\u7528\u7684\u81EA\u5B9A\u4E49\u4E0E\u5DE5\u7A0B MCP\uFF09' : 'Sync all enabled DSH MCP servers to other detected desktop AI clients') + '</p></div>'
+          + '<button type="button" class="btn sm" data-migrate-rescan="1">' + esc(isZh ? '\u91CD\u65B0\u626B\u63CF\u672C\u673A\u5BA2\u6237\u7AEF' : 'Rescan Clients') + '</button>'
+          + '</div>'
+          + '<div class="host-grid">'
+          + (detectedTargets.length > 0 ? detectedTargets : hosts.slice(0, 6)).map(function (h) {
+              return '<div class="host-row' + (h.detected ? ' detected' : ' undetected') + '">'
+                + '<div class="host-row-main"><div class="host-badge">' + esc(h.badge) + '</div>'
+                + '<div class="host-meta"><div class="host-name">' + esc(isZh ? h.hostNameZh : h.hostName) + '</div>'
+                + '<div style="font-size:11px;color:var(--ea-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(h.configPath) + '</div></div></div>'
+                + '<button type="button" class="btn sm" data-migrate-sync-out="' + esc(h.hostId) + '">' + esc(isZh ? '\u540C\u6B65\u8FC7\u53BB' : 'Sync') + '</button>'
+                + '</div>';
+            }).join('')
+          + '</div></div>';
+
+        container.innerHTML = '<div class="s-card" style="margin-bottom:14px">'
+          + '<div class="s-card-head">'
+          + '<div><h3 class="s-card-title">' + esc(isZh ? '\u4ECE\u5176\u4ED6 AI \u684C\u9762\u7AEF\u4E00\u952E\u642C\u5BB6\u5230 DeepSeek Harness' : 'Import MCP Servers from Other AI Clients') + '</h3>'
+          + '<p class="s-card-desc">' + esc(isZh ? '\u81EA\u52A8\u8BC6\u522B\u5176\u4ED6\u5BA2\u6237\u7AEF\u91CC\u5DF2\u914D\u597D\u7684\u7B2C\u4E09\u65B9 MCP\uFF0C\u52FE\u9009\u540E\u4E00\u952E\u5199\u5165 DSH \u5E76\u70ED\u751F\u6548\uFF08\u514D\u6FC0\u6D3B\u514D\u8D39\u4F7F\u7528\uFF09' : 'Import existing MCP servers from Cursor, ChatGPT, Claude, VS Code, etc. into DSH live') + '</p></div>'
+          + '<button type="button" class="btn sm" data-migrate-rescan="1">' + esc(isZh ? '\u91CD\u65B0\u626B\u63CF' : 'Rescan') + '</button>'
+          + '</div>'
+          + importHtml
+          + '</div>'
+          + reverseHtml;
+      }
+
+      async function migrateFromExternalHost(hostId) {
+        const selSet = mcpMigrateSelected[hostId];
+        if (!selSet || selSet.size === 0) return;
+        const names = Array.from(selSet);
+        try {
+          const res = await callTool('dsh_mcp_migrate_from_host', { host_id: hostId, server_names: names, overwrite: true });
+          if (res.isError || !(res.data && res.data.ok)) {
+            toast((res.data && res.data.error) || (isZh ? '\u642C\u5BB6\u5BFC\u5165\u5931\u8D25' : 'Migration failed'));
+            return;
+          }
+          if (Array.isArray(res.data.servers)) mcpManagerData = res.data;
+          const imported = Array.isArray(res.data.imported) ? res.data.imported : [];
+          toast(isZh ? ('\u5DF2\u4ECE ' + hostId + ' \u642C\u5165 ' + imported.length + ' \u4E2A MCP\uFF1A' + imported.join(', ')) : ('Migrated ' + imported.length + ' servers from ' + hostId));
+          appendLog('\u8DE8\u7AEF\u642C\u5BB6: \u4ECE ' + hostId + ' \u5BFC\u5165 ' + imported.join(', '));
+          renderMcpManager();
+          void scanExternalHosts(true);
+          void refreshStatus(true);
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        }
+      }
+
+      async function syncDshMcpToExternalHost(hostId) {
+        try {
+          const res = await callTool('dsh_mcp_sync_to_host', { host_id: hostId });
+          if (res.isError || !(res.data && res.data.ok)) {
+            toast((res.data && res.data.error) || (isZh ? '\u540C\u6B65\u5931\u8D25' : 'Sync failed'));
+            return;
+          }
+          const updated = Array.isArray(res.data.updatedServers) ? res.data.updatedServers : [];
+          toast(isZh ? ('\u5DF2\u540C\u6B65 ' + updated.length + ' \u4E2A\u901A\u7528 MCP \u5230 ' + hostId) : ('Synced ' + updated.length + ' servers to ' + hostId));
+          appendLog('\u8DE8\u7AEF\u540C\u6B65: \u5DF2\u5411 ' + hostId + ' \u5199\u5165 ' + updated.join(', '));
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        }
+      }
+
+      // ---- Free Visual DSH Skills Manager (DSH-only) ----
+      function updateSkillsSidebarCount() {
+        if (!IS_DSH_HOST) return;
+        const count = (dshSkillsData && Array.isArray(dshSkillsData.skills)) ? dshSkillsData.skills.length : 0;
+        const sb = document.getElementById('sbSkillsCount');
+        const mb = document.getElementById('mSkillsCount');
+        if (sb) sb.textContent = String(count);
+        if (mb) mb.textContent = String(count);
+      }
+
+      async function refreshDshSkills(silent) {
+        if (!IS_DSH_HOST) return;
+        const btn = document.getElementById('btnSkillsRefresh');
+        const ico = document.getElementById('skillsRefreshIcon');
+        if (btn) btn.disabled = true;
+        if (ico) ico.classList.add('spin');
+        try {
+          const res = await callTool('dsh_skills_list', {});
+          if (res.data && Array.isArray(res.data.skills)) {
+            dshSkillsData = res.data;
+            renderSkillsView();
+            if (!silent) toast(isZh ? ('\u5DF2\u5237\u65B0 ' + res.data.skills.length + ' \u4E2A\u7528\u6237\u6280\u80FD') : ('Refreshed ' + res.data.skills.length + ' skills'));
+          }
+        } catch (err) {
+          if (!silent) toast(err && err.message ? err.message : String(err));
+        } finally {
+          if (btn) btn.disabled = false;
+          if (ico) ico.classList.remove('spin');
+        }
+      }
+
+      function renderSkillsView() {
+        if (!IS_DSH_HOST) return;
+        updateSkillsSidebarCount();
+        const container = document.getElementById('skillsContainer');
+        const summaryEl = document.getElementById('skillsSummaryHint');
+        const seg = document.getElementById('skillsSubtabs');
+        if (seg) {
+          seg.querySelectorAll('button[data-skills-subtab]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-skills-subtab') === skillsSubtab);
+          });
+        }
+        if (!container || !summaryEl) return;
+        const data = dshSkillsData || { skills: [], templates: [] };
+        const skills = Array.isArray(data.skills) ? data.skills : [];
+        const templates = Array.isArray(data.templates) ? data.templates : [];
+
+        if (skillsSubtab === 'templates') {
+          summaryEl.textContent = isZh ? ('\u5185\u7F6E ' + templates.length + ' \u5957\u514D\u8D39\u5DE5\u7A0B\u4E0E\u7814\u53D1\u6280\u80FD\u6A21\u677F \xB7 \u4E00\u952E\u5199\u5165 ~/.dsh/skills') : (templates.length + ' free built-in templates');
+          container.innerHTML = '<div class="store-grid">' + templates.map(function (tpl) {
+            return '<div class="store-card">'
+              + '<div class="store-card-top">'
+              + '<div class="store-card-title">' + esc(isZh ? tpl.titleZh : tpl.titleEn) + '</div>'
+              + '<span class="mcp-pill' + (tpl.installed ? ' ok' : '') + '">' + esc(tpl.installed ? (isZh ? '\u5DF2\u5B89\u88C5' : 'Installed') : tpl.name) + '</span>'
+              + '</div>'
+              + '<div class="store-card-desc">' + esc(tpl.description) + '</div>'
+              + '<div class="store-card-foot">'
+              + '<span class="mcp-hint" style="font-family:ui-monospace,Consolas,monospace">' + esc(tpl.name) + '</span>'
+              + '<button type="button" class="btn sm ' + (tpl.installed ? '' : 'primary') + '" data-skill-tpl="' + esc(tpl.name) + '">'
+              + esc(tpl.installed ? (isZh ? '\u91CD\u7F6E\u4E3A\u9ED8\u8BA4\u6A21\u677F' : 'Reinstall') : (isZh ? '\u4E00\u952E\u5B89\u88C5' : 'Install'))
+              + '</button>'
+              + '</div>'
+              + '</div>';
+          }).join('') + '</div>';
+          return;
+        }
+
+        const enabledCount = skills.filter(function (s) { return s.enabled; }).length;
+        summaryEl.textContent = isZh
+          ? ('\u5DF2\u542F\u7528 ' + enabledCount + ' / \u5171 ' + skills.length + ' \xB7 \u76EE\u5F55\uFF1A' + (data.dshSkillsDir || '~/.dsh/skills'))
+          : (enabledCount + ' / ' + skills.length + ' enabled');
+
+        if (skills.length === 0) {
+          container.innerHTML = '<div class="mcp-empty-box">'
+            + '<div style="font-size:14px;font-weight:600;color:var(--ea-text)">' + esc(isZh ? '\u5F53\u524D\u8FD8\u6CA1\u6709\u81EA\u5B9A\u4E49\u7528\u6237\u6280\u80FD' : 'No user skills yet') + '</div>'
+            + '<div style="font-size:12.5px;max-width:440px;line-height:1.5">' + esc(isZh ? '\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6280\u80FD\u300D\u521B\u5EFA\u4E13\u5C5E SKILL.md\uFF0C\u6216\u5207\u6362\u5230\u300C\u514D\u8D39\u6A21\u677F\u5E93\u300D\u4E00\u952E\u5B89\u88C5\u5DE5\u7A0B\u62A5\u544A\u3001CAE \u4E0D\u6536\u655B\u6392\u67E5\u3001BOM \u5BA1\u6838\u7B49\u6A21\u677F\u3002' : 'Create a custom SKILL.md or install a free template in 1 click.') + '</div>'
+            + '<div style="display:flex;gap:8px;margin-top:4px">'
+            + '<button type="button" class="btn primary sm" data-skill-empty-add="1">' + esc(isZh ? '+ \u65B0\u5EFA\u6280\u80FD' : '+ New Skill') + '</button>'
+            + '<button type="button" class="btn sm" data-skill-empty-tpl="1">' + esc(isZh ? '\u6D4F\u89C8\u514D\u8D39\u6A21\u677F\u5E93' : 'Browse Templates') + '</button>'
+            + '</div></div>';
+          return;
+        }
+
+        container.innerHTML = '<div class="mcp-list">' + skills.map(function (sk) {
+          const key = sk.scope + ':' + sk.name;
+          const busy = skillBusyNames.has(key);
+          const confirming = skillConfirmDeleteKey === key;
+          return '<div class="mcp-card">'
+            + '<div class="mcp-card-top">'
+            + '<div class="mcp-card-ident">'
+            + '<span class="mcp-server-name">' + esc(sk.name) + '</span>'
+            + '<span class="mcp-pill transport">' + esc(sk.scope === 'agents' ? '~/.agents' : '~/.dsh') + '</span>'
+            + '<span class="mcp-pill' + (sk.enabled ? ' ok' : '') + '">' + esc(sk.enabled ? (isZh ? '\u5DF2\u542F\u7528' : 'Enabled') : (isZh ? '\u5DF2\u505C\u7528' : 'Disabled')) + '</span>'
+            + '</div>'
+            + '<div class="mcp-card-actions">'
+            + '<button type="button" class="switch' + (sk.enabled ? ' on' : '') + '" data-skill-action="toggle" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '" data-skill-next="' + (sk.enabled ? '0' : '1') + '"' + (busy ? ' disabled' : '') + '></button>'
+            + '<button type="button" class="btn sm" data-skill-action="edit" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(isZh ? '\u7F16\u8F91' : 'Edit') + '</button>'
+            + '<button type="button" class="btn sm danger" data-skill-action="delete" data-skill-name="' + esc(sk.name) + '" data-skill-scope="' + esc(sk.scope) + '"' + (busy ? ' disabled' : '') + '>' + esc(confirming ? (isZh ? '\u786E\u8BA4\u5220\u9664\uFF1F' : 'Confirm?') : (isZh ? '\u5220\u9664' : 'Delete')) + '</button>'
+            + '</div>'
+            + '</div>'
+            + '<div style="font-size:12.5px;color:var(--ea-text);line-height:1.45">' + esc(sk.description || (isZh ? '\uFF08\u65E0\u7B80\u4ECB\uFF09' : '(no description)')) + '</div>'
+            + (sk.body ? '<div class="skill-body-preview">' + esc(sk.body.slice(0, 260)) + '</div>' : '')
+            + '</div>';
+        }).join('') + '</div>';
+      }
+
+      function openSkillEditorModal(existing) {
+        skillEditorState = {
+          mode: existing ? 'edit' : 'add',
+          name: existing ? existing.name : '',
+          scope: existing ? existing.scope : 'dsh',
+          description: existing ? existing.description : '',
+          whenToUse: existing ? (existing.whenToUse || '') : '',
+          body: existing ? existing.body : '# \u6280\u80FD\u6267\u884C\u89C4\u8303\\n\\n\u8BF7\u6309\u4EE5\u4E0B\u6B65\u9AA4\u5B8C\u6210\u4EFB\u52A1\uFF1A\\n1. ',
+          userInvocable: existing ? existing.userInvocable !== false : true,
+          modelInvocable: existing ? existing.modelInvocable !== false : true,
+          enabled: existing ? existing.enabled !== false : true,
+          saving: false,
+          error: '',
+        };
+        renderSkillEditorModal();
+      }
+
+      function renderSkillEditorModal() {
+        const backdrop = document.getElementById('skillEditorBackdrop');
+        const modal = document.getElementById('skillEditorModal');
+        if (!backdrop || !modal) return;
+        if (!skillEditorState) {
+          backdrop.classList.remove('open');
+          backdrop.setAttribute('aria-hidden', 'true');
+          return;
+        }
+        const ed = skillEditorState;
+        modal.innerHTML = ''
+          + '<div class="modal-head">'
+          + '<div class="modal-ident">'
+          + '<h2 class="modal-title">' + esc(ed.mode === 'edit' ? ((isZh ? '\u7F16\u8F91\u6280\u80FD \xB7 ' : 'Edit Skill \xB7 ') + ed.name) : (isZh ? '\u65B0\u5EFA DSH \u7528\u6237\u6280\u80FD' : 'New DSH User Skill')) + '</h2>'
+          + '<div class="modal-sub">' + esc(isZh ? '\u4FDD\u5B58\u4E3A\u6807\u51C6 SKILL.md\uFF0CDeepSeek Harness \u6587\u4EF6\u76D1\u542C\u5668\u81EA\u52A8\u70ED\u52A0\u8F7D\uFF0C\u514D\u91CD\u542F\u751F\u6548' : 'Saved as standard SKILL.md with instant live reload') + '</div>'
+          + '</div>'
+          + '<button type="button" class="icon-btn" data-close-skill-editor="1" aria-label="Close">' + iconSvg('close') + '</button>'
+          + '</div>'
+          + '<div class="mcp-form-grid">'
+          + '<div class="mcp-field-row">'
+          + '<div class="mcp-field"><label class="mcp-label" for="skEdName"><span>' + esc(isZh ? '\u6280\u80FD\u6807\u8BC6 (kebab-case)' : 'Skill Name') + '</span></label>'
+          + '<input id="skEdName" class="text-input" type="text" value="' + esc(ed.name) + '" placeholder="my-review-skill"' + (ed.mode === 'edit' ? ' readonly style="opacity:0.68"' : '') + ' /></div>'
+          + '<div class="mcp-field"><label class="mcp-label" for="skEdScope"><span>' + esc(isZh ? '\u4FDD\u5B58\u76EE\u5F55' : 'Scope') + '</span></label>'
+          + '<select id="skEdScope" class="select-input"' + (ed.mode === 'edit' ? ' disabled' : '') + '><option value="dsh"' + (ed.scope === 'dsh' ? ' selected' : '') + '>~/.dsh/skills (DSH \u4E13\u5C5E)</option><option value="agents"' + (ed.scope === 'agents' ? ' selected' : '') + '>~/.agents/skills (\u901A\u7528)</option></select></div>'
+          + '</div>'
+          + '<div class="mcp-field"><label class="mcp-label" for="skEdDesc"><span>' + esc(isZh ? '\u7B80\u4ECB (description)' : 'Description') + '</span></label>'
+          + '<input id="skEdDesc" class="text-input" type="text" value="' + esc(ed.description) + '" placeholder="' + esc(isZh ? '\u4E00\u53E5\u8BDD\u63CF\u8FF0\u8BE5\u6280\u80FD\u7684\u7528\u9014' : 'Short routing description') + '" /></div>'
+          + '<div class="mcp-field"><label class="mcp-label" for="skEdWhen"><span>' + esc(isZh ? '\u89E6\u53D1\u65F6\u673A (whenToUse\uFF0C\u53EF\u9009)' : 'When to Use (optional)') + '</span></label>'
+          + '<input id="skEdWhen" class="text-input" type="text" value="' + esc(ed.whenToUse) + '" placeholder="' + esc(isZh ? '\u5F53\u7528\u6237\u9700\u8981...\u65F6\u81EA\u52A8\u8C03\u7528' : 'Use when user asks for...') + '" /></div>'
+          + '<div class="mcp-field"><label class="mcp-label" for="skEdBody"><span>' + esc(isZh ? '\u6280\u80FD\u63D0\u793A\u8BCD\u6B63\u6587 (Markdown)' : 'Skill Instructions (Markdown)') + '</span></label>'
+          + '<textarea id="skEdBody" class="mcp-textarea" rows="9">' + esc(ed.body) + '</textarea></div>'
+          + '<div style="display:flex;gap:16px;flex-wrap:wrap">'
+          + '<label class="mcp-check-row"><input id="skEdUserInv" type="checkbox"' + (ed.userInvocable ? ' checked' : '') + ' /><span>' + esc(isZh ? '\u5141\u8BB8\u7528\u6237 /\u6280\u80FD\u540D \u8C03\u7528' : 'User invocable') + '</span></label>'
+          + '<label class="mcp-check-row"><input id="skEdModelInv" type="checkbox"' + (ed.modelInvocable ? ' checked' : '') + ' /><span>' + esc(isZh ? '\u5141\u8BB8\u6A21\u578B\u81EA\u52A8\u89E6\u53D1' : 'Model auto-trigger') + '</span></label>'
+          + '</div>'
+          + (ed.error ? '<div class="mcp-err-box">' + esc(ed.error) + '</div>' : '')
+          + '</div>'
+          + '<div class="modal-actions">'
+          + '<button type="button" class="btn primary" data-skill-save="1"' + (ed.saving ? ' disabled' : '') + '>' + esc(ed.saving ? (isZh ? '\u4FDD\u5B58\u4E2D...' : 'Saving...') : (isZh ? '\u4FDD\u5B58\u5E76\u70ED\u751F\u6548' : 'Save & Apply')) + '</button>'
+          + '<button type="button" class="btn" data-close-skill-editor="1">' + esc(isZh ? '\u53D6\u6D88' : 'Cancel') + '</button>'
+          + '</div>';
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+      }
+
+      async function saveSkillEditor() {
+        if (!skillEditorState || skillEditorState.saving) return;
+        const ed = skillEditorState;
+        const val = function (id) { const el = document.getElementById(id); return el ? el.value : ''; };
+        if (ed.mode === 'add') {
+          ed.name = val('skEdName').trim().toLowerCase();
+          ed.scope = val('skEdScope') === 'agents' ? 'agents' : 'dsh';
+        }
+        ed.description = val('skEdDesc').trim();
+        ed.whenToUse = val('skEdWhen').trim();
+        ed.body = val('skEdBody');
+        ed.userInvocable = Boolean(document.getElementById('skEdUserInv') && document.getElementById('skEdUserInv').checked);
+        ed.modelInvocable = Boolean(document.getElementById('skEdModelInv') && document.getElementById('skEdModelInv').checked);
+        ed.saving = true;
+        ed.error = '';
+        renderSkillEditorModal();
+        try {
+          const res = await callTool('dsh_skills_upsert', {
+            name: ed.name,
+            scope: ed.scope,
+            description: ed.description,
+            whenToUse: ed.whenToUse,
+            body: ed.body,
+            userInvocable: ed.userInvocable,
+            modelInvocable: ed.modelInvocable,
+            enabled: ed.enabled,
+          });
+          if (res.isError || !(res.data && res.data.ok)) {
+            ed.saving = false;
+            ed.error = (res.data && res.data.error) || (isZh ? '\u4FDD\u5B58\u6280\u80FD\u5931\u8D25' : 'Save failed');
+            renderSkillEditorModal();
+            return;
+          }
+          dshSkillsData = res.data;
+          skillEditorState = null;
+          renderSkillEditorModal();
+          renderSkillsView();
+          toast(isZh ? ('\u6280\u80FD\u5DF2\u4FDD\u5B58\u5E76\u70ED\u751F\u6548\uFF1A' + ed.name) : ('Skill saved: ' + ed.name));
+          appendLog('\u6280\u80FD\u7BA1\u7406: \u5DF2\u4FDD\u5B58 ' + ed.name);
+        } catch (err) {
+          ed.saving = false;
+          ed.error = err && err.message ? err.message : String(err);
+          renderSkillEditorModal();
+        }
+      }
+
+      async function runSkillAction(action, skillName, scope, extra) {
+        const key = scope + ':' + skillName;
+        if (skillBusyNames.has(key)) return;
+        if (action === 'edit') {
+          const sk = (dshSkillsData && Array.isArray(dshSkillsData.skills))
+            ? dshSkillsData.skills.find(function (x) { return x.name === skillName && x.scope === scope; })
+            : null;
+          if (sk) openSkillEditorModal(sk);
+          return;
+        }
+        if (action === 'delete') {
+          if (skillConfirmDeleteKey !== key) {
+            skillConfirmDeleteKey = key;
+            clearTimeout(skillConfirmDeleteTimer);
+            skillConfirmDeleteTimer = setTimeout(function () {
+              skillConfirmDeleteKey = null;
+              renderSkillsView();
+            }, 4000);
+            renderSkillsView();
+            return;
+          }
+          skillConfirmDeleteKey = null;
+          clearTimeout(skillConfirmDeleteTimer);
+        }
+        skillBusyNames.add(key);
+        renderSkillsView();
+        try {
+          if (action === 'toggle') {
+            const nextEn = extra === '1';
+            const res = await callTool('dsh_skills_toggle', { name: skillName, scope: scope, enabled: nextEn });
+            if (res.data && res.data.ok) {
+              dshSkillsData = res.data;
+              toast(skillName + (nextEn ? (isZh ? ' \u5DF2\u542F\u7528' : ' enabled') : (isZh ? ' \u5DF2\u505C\u7528' : ' disabled')));
+            } else {
+              toast((res.data && res.data.error) || 'Failed');
+            }
+          } else if (action === 'delete') {
+            const res = await callTool('dsh_skills_delete', { name: skillName, scope: scope });
+            if (res.data && res.data.ok) {
+              dshSkillsData = res.data;
+              toast(skillName + (isZh ? ' \u5DF2\u5220\u9664' : ' deleted'));
+            } else {
+              toast((res.data && res.data.error) || 'Failed');
+            }
+          }
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        } finally {
+          skillBusyNames.delete(key);
+          renderSkillsView();
+        }
+      }
+
+      async function installSkillTemplate(tplName) {
+        try {
+          const res = await callTool('dsh_skills_install_template', { template_name: tplName, scope: 'dsh' });
+          if (res.data && res.data.ok) {
+            dshSkillsData = res.data;
+            renderSkillsView();
+            toast(isZh ? ('\u5DF2\u4E00\u952E\u5B89\u88C5\u6280\u80FD\u6A21\u677F\uFF1A' + tplName) : ('Installed template: ' + tplName));
+            appendLog('\u6280\u80FD\u6A21\u677F: \u5DF2\u5B89\u88C5 ' + tplName);
+          } else {
+            toast((res.data && res.data.error) || 'Install failed');
+          }
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        }
+      }
+
+      // ---- Free Environment Doctor (All 4 Hosts) ----
+      async function runDoctorScan() {
+        if (doctorLoading) return;
+        doctorLoading = true;
+        const btn = document.getElementById('btnRunDoctor');
+        if (btn) btn.disabled = true;
+        renderDoctorView();
+        try {
+          const res = await callTool('connector_env_doctor', {});
+          if (res.data && Array.isArray(res.data.checks)) {
+            doctorData = res.data;
+            appendLog('\u73AF\u5883\u4F53\u68C0\u5B8C\u6210\uFF1A\u901A\u8FC7 ' + res.data.summary.okCount + ' / \u63D0\u793A ' + res.data.summary.warnCount + ' / \u5F02\u5E38 ' + res.data.summary.errorCount);
+          } else if (res.data && res.data.error) {
+            toast(res.data.error);
+          }
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        } finally {
+          doctorLoading = false;
+          if (btn) btn.disabled = false;
+          renderDoctorView();
+        }
+      }
+
+      async function applyDoctorQuickFix(action) {
+        if (doctorFixingAction) return;
+        doctorFixingAction = action;
+        renderDoctorView();
+        try {
+          const res = await callTool('connector_env_fix', { action: action });
+          if (res.data && Array.isArray(res.data.checks)) {
+            const prevSw = doctorData && doctorData.softwareReadiness;
+            doctorData = Object.assign({}, res.data, prevSw ? { softwareReadiness: prevSw } : {});
+          }
+          const msg = (res.data && res.data.fix && res.data.fix.message) || (res.data && res.data.error) || (isZh ? '\u64CD\u4F5C\u5B8C\u6210' : 'Done');
+          toast(msg);
+          appendLog('\u73AF\u5883\u4F53\u68C0\u4FEE\u590D: ' + msg);
+        } catch (err) {
+          toast(err && err.message ? err.message : String(err));
+        } finally {
+          doctorFixingAction = null;
+          renderDoctorView();
+        }
+      }
+
+      function renderDoctorView() {
+        const container = document.getElementById('doctorContainer');
+        if (!container) return;
+        if (doctorLoading && !doctorData) {
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u6B63\u5728\u5168\u9762\u4F53\u68C0 Node / Python / uv / Git / \u7CFB\u7EDF\u4EE3\u7406\u6B8B\u7559 / \u56FD\u5185\u955C\u50CF\u6E90\u4E0E\u5DE5\u7A0B\u8F6F\u4EF6\u73AF\u5883...' : 'Running Environment Doctor...') + '</div>';
+          return;
+        }
+        if (!doctorData || !Array.isArray(doctorData.checks)) {
+          container.innerHTML = '<div class="empty">' + esc(isZh ? '\u70B9\u51FB\u53F3\u4E0A\u89D2\u300C\u91CD\u65B0\u4F53\u68C0\u300D\u5F00\u59CB\u5168\u9762\u73AF\u5883\u68C0\u6D4B\u3002' : 'Click Run Check to start diagnostics.') + '</div>';
+          return;
+        }
+        const sum = doctorData.summary || { okCount: 0, warnCount: 0, errorCount: 0 };
+        const sw = doctorData.softwareReadiness;
+        const groups = [
+          { key: 'proxy', title: isZh ? '\u4EE3\u7406\u4E0E\u6B7B\u7AEF\u53E3\u68C0\u6D4B\uFF08\u6392\u67E5\u955C\u50CF\u6E90\u65E0\u6CD5\u8FDE\u63A5\uFF09' : 'Proxy & Stale Port Check' },
+          { key: 'network', title: isZh ? '\u4E2D\u56FD\u5927\u9646\u955C\u50CF\u6E90\u4E0E\u7F51\u7EDC\u8FDE\u901A\u6027' : 'China Mirrors & Network Reachability' },
+          { key: 'runtime', title: isZh ? '\u672C\u5730\u8FD0\u884C\u65F6\u4E0E\u5305\u7BA1\u7406\u5DE5\u5177' : 'Local Runtimes & Package Tools' },
+        ];
+
+        const swHtml = sw
+          ? '<div class="s-card" style="margin-bottom:14px">'
+            + '<div class="s-card-head">'
+            + '<div><h3 class="s-card-title">' + esc(isZh ? '\u672C\u673A\u5DE5\u7A0B\u8F6F\u4EF6\u8D2D\u524D\u517C\u5BB9\u6027\u68C0\u6D4B' : 'Local Engineering Software Readiness') + '</h3>'
+            + '<p class="s-card-desc">' + esc(isZh ? ('\u5DF2\u5728\u672C\u673A\u68C0\u6D4B\u5230 ' + sw.installedCount + ' \u6B3E\u53D7\u652F\u6301\u5DE5\u7A0B\u8F6F\u4EF6\uFF0C\u6FC0\u6D3B\u5BF9\u5E94\u5546\u4E1A\u6388\u6743\u540E\u5373\u53EF\u5728\u300C\u8FDE\u63A5\u300D\u9875\u4E00\u952E\u63A5\u5165\u3002') : (sw.installedCount + ' supported engineering apps detected locally.')) + '</p></div>'
+            + '<span class="badge ' + (sw.installedCount > 0 ? 'ok' : '') + '">' + esc(sw.installedCount + ' / ' + sw.totalCount) + '</span>'
+            + '</div>'
+            + (sw.installed && sw.installed.length > 0
+              ? '<div class="tools-grid">' + sw.installed.map(function (s) { return '<span class="tool-chip">' + esc(s.name) + '</span>'; }).join('') + '</div>'
+              : '')
+            + '</div>'
+          : '';
+
+        const groupsHtml = groups.map(function (g) {
+          const items = doctorData.checks.filter(function (c) { return c.group === g.key; });
+          if (items.length === 0) return '';
+          return '<div class="s-card" style="margin-bottom:14px">'
+            + '<div class="s-card-head"><h3 class="s-card-title">' + esc(g.title) + '</h3></div>'
+            + '<div style="display:flex;flex-direction:column;gap:8px">'
+            + items.map(function (c) {
+                const fixing = doctorFixingAction === c.fixAction;
+                return '<div class="doc-row">'
+                  + '<div class="doc-row-main">'
+                  + '<span class="doc-dot ' + esc(c.status) + '"></span>'
+                  + '<div style="min-width:0;flex:1">'
+                  + '<div class="doc-row-title">' + esc(isZh ? c.titleZh : c.titleEn) + '</div>'
+                  + '<div class="doc-row-val">' + esc(c.value) + '</div>'
+                  + '<div class="doc-row-detail">' + esc(isZh ? c.detailZh : c.detailEn) + '</div>'
+                  + '</div></div>'
+                  + (c.fixAction
+                    ? '<button type="button" class="btn sm primary" data-doc-fix="' + esc(c.fixAction) + '"' + (fixing ? ' disabled' : '') + '>'
+                      + esc(fixing ? (isZh ? '\u914D\u7F6E\u4E2D...' : 'Applying...') : (isZh ? c.fixLabelZh : c.fixLabelEn))
+                      + '</button>'
+                    : '')
+                  + '</div>';
+              }).join('')
+            + '</div></div>';
+        }).join('');
+
+        container.innerHTML = '<div class="doc-summary-grid">'
+          + '<div class="doc-stat-card"><span>' + esc(isZh ? '\u6B63\u5E38\u901A\u8FC7' : 'Passed') + '</span><span class="doc-stat-num ok">' + sum.okCount + '</span></div>'
+          + '<div class="doc-stat-card"><span>' + esc(isZh ? '\u53EF\u4F18\u5316\u63D0\u793A' : 'Warnings') + '</span><span class="doc-stat-num warn">' + sum.warnCount + '</span></div>'
+          + '<div class="doc-stat-card"><span>' + esc(isZh ? '\u5F02\u5E38\u9700\u5904\u7406' : 'Issues') + '</span><span class="doc-stat-num err">' + sum.errorCount + '</span></div>'
+          + '</div>'
+          + swHtml
+          + groupsHtml;
+      }
+
       // Event bindings
       document.getElementById('navConnections').addEventListener('click', function () { setView('connections'); });
       const navMcpBtn = document.getElementById('navMcpManager');
       if (navMcpBtn) navMcpBtn.addEventListener('click', function () { setView('mcp-manager'); });
+      const navSkillsBtn = document.getElementById('navSkills');
+      if (navSkillsBtn) navSkillsBtn.addEventListener('click', function () { setView('skills'); });
+      const navDoctorBtn = document.getElementById('navDoctor');
+      if (navDoctorBtn) navDoctorBtn.addEventListener('click', function () { setView('doctor'); });
+      const btnRunDoctorEl = document.getElementById('btnRunDoctor');
+      if (btnRunDoctorEl) btnRunDoctorEl.addEventListener('click', function () { void runDoctorScan(); });
+      const doctorContainerEl = document.getElementById('doctorContainer');
+      if (doctorContainerEl) {
+        doctorContainerEl.addEventListener('click', function (e) {
+          const btn = e.target.closest('button[data-doc-fix]');
+          if (btn) void applyDoctorQuickFix(btn.getAttribute('data-doc-fix'));
+        });
+      }
       document.getElementById('navCases').addEventListener('click', function () { setView('cases'); });
       document.getElementById('navSettings').addEventListener('click', function () { setView('settings'); });
       const mobileNavEl = document.getElementById('mobileNav');
@@ -11942,7 +14160,109 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       if (IS_DSH_HOST) {
         const mcpSearchEl = document.getElementById('mcpSearchInput');
-        if (mcpSearchEl) mcpSearchEl.addEventListener('input', renderMcpManager);
+        if (mcpSearchEl) mcpSearchEl.addEventListener('input', function () {
+          renderMcpManager();
+          if (mcpSubtab === 'store') renderMcpStore();
+        });
+        const mcpSubtabsEl = document.getElementById('mcpSubtabs');
+        if (mcpSubtabsEl) {
+          mcpSubtabsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-mcp-subtab]');
+            if (btn) setMcpSubtab(btn.getAttribute('data-mcp-subtab'));
+          });
+        }
+        const storePillsEl = document.getElementById('mcpStoreFilterPills');
+        if (storePillsEl) {
+          storePillsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-store-cat]');
+            if (!btn) return;
+            mcpStoreCategory = btn.getAttribute('data-store-cat') || 'all';
+            renderMcpStore();
+          });
+        }
+        const storeContEl = document.getElementById('mcpStoreContainer');
+        if (storeContEl) {
+          storeContEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-store-install]');
+            if (btn) openMcpStoreInstallModal(btn.getAttribute('data-store-install'));
+          });
+        }
+        const storeModalBd = document.getElementById('mcpStoreInstallBackdrop');
+        if (storeModalBd) {
+          storeModalBd.addEventListener('click', function (e) {
+            if (e.target === storeModalBd || e.target.closest('[data-close-store-modal]')) {
+              mcpStoreModalState = null;
+              renderMcpStoreInstallModal();
+              return;
+            }
+            if (e.target.closest('button[data-store-submit]')) {
+              void submitMcpStoreInstall();
+            }
+          });
+        }
+        const migContEl = document.getElementById('mcpMigrateContainer');
+        if (migContEl) {
+          migContEl.addEventListener('change', function (e) {
+            const cb = e.target.closest('input[data-migrate-check]');
+            if (!cb) return;
+            const hid = cb.getAttribute('data-migrate-host');
+            const sname = cb.getAttribute('data-migrate-srv');
+            if (!mcpMigrateSelected[hid]) mcpMigrateSelected[hid] = new Set();
+            if (cb.checked) mcpMigrateSelected[hid].add(sname);
+            else mcpMigrateSelected[hid].delete(sname);
+            renderMcpMigrate();
+          });
+          migContEl.addEventListener('click', function (e) {
+            if (e.target.closest('button[data-migrate-rescan]')) { void scanExternalHosts(false); return; }
+            const imp = e.target.closest('button[data-migrate-import-host]');
+            if (imp) { void migrateFromExternalHost(imp.getAttribute('data-migrate-import-host')); return; }
+            const outBtn = e.target.closest('button[data-migrate-sync-out]');
+            if (outBtn) { void syncDshMcpToExternalHost(outBtn.getAttribute('data-migrate-sync-out')); }
+          });
+        }
+        const skRefBtn = document.getElementById('btnSkillsRefresh');
+        if (skRefBtn) skRefBtn.addEventListener('click', function () { void refreshDshSkills(false); });
+        const skAddBtn = document.getElementById('btnSkillAdd');
+        if (skAddBtn) skAddBtn.addEventListener('click', function () { openSkillEditorModal(null); });
+        const skSubtabsEl = document.getElementById('skillsSubtabs');
+        if (skSubtabsEl) {
+          skSubtabsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-skills-subtab]');
+            if (!btn) return;
+            skillsSubtab = btn.getAttribute('data-skills-subtab') === 'templates' ? 'templates' : 'mine';
+            renderSkillsView();
+          });
+        }
+        const skContEl = document.getElementById('skillsContainer');
+        if (skContEl) {
+          skContEl.addEventListener('click', function (e) {
+            if (e.target.closest('button[data-skill-empty-add]')) { openSkillEditorModal(null); return; }
+            if (e.target.closest('button[data-skill-empty-tpl]')) { skillsSubtab = 'templates'; renderSkillsView(); return; }
+            const tplBtn = e.target.closest('button[data-skill-tpl]');
+            if (tplBtn) { void installSkillTemplate(tplBtn.getAttribute('data-skill-tpl')); return; }
+            const act = e.target.closest('button[data-skill-action]');
+            if (!act) return;
+            void runSkillAction(
+              act.getAttribute('data-skill-action'),
+              act.getAttribute('data-skill-name'),
+              act.getAttribute('data-skill-scope'),
+              act.getAttribute('data-skill-next')
+            );
+          });
+        }
+        const skModalBd = document.getElementById('skillEditorBackdrop');
+        if (skModalBd) {
+          skModalBd.addEventListener('click', function (e) {
+            if (e.target === skModalBd || e.target.closest('[data-close-skill-editor]')) {
+              skillEditorState = null;
+              renderSkillEditorModal();
+              return;
+            }
+            if (e.target.closest('button[data-skill-save]')) {
+              void saveSkillEditor();
+            }
+          });
+        }
         const mcpRefBtn = document.getElementById('btnMcpRefresh');
         if (mcpRefBtn) mcpRefBtn.addEventListener('click', function () { void refreshDshMcpList(false); });
         const mcpAddBtn = document.getElementById('btnMcpAdd');
@@ -12038,6 +14358,16 @@ function renderMcpAppHtml(edition, surface, options = {}) {
 
       window.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
+          if (mcpStoreModalState) {
+            mcpStoreModalState = null;
+            renderMcpStoreInstallModal();
+            return;
+          }
+          if (skillEditorState) {
+            skillEditorState = null;
+            renderSkillEditorModal();
+            return;
+          }
           if (mcpEditorState) {
             closeMcpEditorModal();
             return;
@@ -12152,7 +14482,13 @@ function renderMcpAppHtml(edition, surface, options = {}) {
                 applyStaticLabels();
                 render();
                 renderCaseSpace();
-                if (IS_DSH_HOST) renderMcpManager();
+                renderDoctorView();
+                if (IS_DSH_HOST) {
+                  renderMcpManager();
+                  if (mcpSubtab === 'store') renderMcpStore();
+                  if (mcpSubtab === 'migrate') renderMcpMigrate();
+                  renderSkillsView();
+                }
               }
             }
           } else if (msg.type === resultType && typeof msg.requestId === 'string') {
@@ -12308,9 +14644,9 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
   });
   server.requestTimeout = 0;
   server.headersTimeout = 0;
-  await new Promise((resolve5, reject) => {
+  await new Promise((resolve6, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve5());
+    server.listen(0, "127.0.0.1", () => resolve6());
   });
   const addr = server.address();
   const port = typeof addr === "object" && addr ? addr.port : 0;
@@ -12321,7 +14657,7 @@ async function startWorkBuddyLoopbackServer(edition, dispatcher) {
     origin,
     url,
     token,
-    close: () => new Promise((resolve5, reject) => server.close((err) => err ? reject(err) : resolve5()))
+    close: () => new Promise((resolve6, reject) => server.close((err) => err ? reject(err) : resolve6()))
   };
 }
 function escapeHtmlAttr(value) {
@@ -12518,11 +14854,18 @@ var ConnectorMcpServer = class {
   config;
   provisioner;
   dshBridge;
+  skillPathOptions;
+  externalHostPaths;
   workbuddyLoopback;
   constructor(config, options = {}) {
     this.config = config;
     this.provisioner = new ConnectorProvisioner(config);
     this.dshBridge = options.dshBridge;
+    this.skillPathOptions = {
+      ...options.dshHome ? { dshHome: options.dshHome } : {},
+      ...options.agentsHome ? { agentsHome: options.agentsHome } : {}
+    };
+    this.externalHostPaths = options.externalHostPaths;
   }
   ensureWorkBuddyLoopback() {
     if (!this.workbuddyLoopback) {
@@ -12921,6 +15264,33 @@ var ConnectorMcpServer = class {
           additionalProperties: false
         }
       },
+      {
+        name: "connector_env_doctor",
+        title: "Run Environment Doctor",
+        description: "Free Environment Doctor: check Node.js, npm/npx, Python, pip, uv/uvx, Git, stale proxy ports, China mirror reachability (npmmirror / Tsinghua PyPI), and local CAD/CAE/EDA readiness.",
+        inputSchema: {
+          type: "object",
+          properties: {},
+          additionalProperties: false
+        },
+        annotations: readOnlyAnnotations
+      },
+      {
+        name: "connector_env_fix",
+        title: "Apply Environment Mirror Fix",
+        description: "Free Environment Doctor helper: apply safe user-level China mirror configuration (npmmirror / Tsinghua PyPI / uv mirror).",
+        inputSchema: {
+          type: "object",
+          required: ["action"],
+          properties: {
+            action: {
+              type: "string",
+              enum: ["configure_npm_mirror", "configure_pip_mirror", "configure_uv_mirror"]
+            }
+          },
+          additionalProperties: false
+        }
+      },
       ...this.isDshPrimary() ? [
         {
           name: "dsh_mcp_list",
@@ -13020,6 +15390,135 @@ var ConnectorMcpServer = class {
             properties: {
               json: { type: "string", description: "Raw JSON string from mcp.json / claude_desktop_config.json / vscode mcp.json." },
               overwrite: { type: "boolean", description: "Whether to overwrite existing server names (default true)." }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_store_catalog",
+          title: "List Curated Free MCP Store Catalog",
+          description: "Free DSH MCP Store: list curated 1-click installable third-party MCP servers with live installation status.",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          annotations: readOnlyAnnotations
+        },
+        {
+          name: "dsh_mcp_store_install",
+          title: "Install Curated MCP Server from Store",
+          description: "Free DSH MCP Store: install a curated MCP server into DeepSeek Harness live with optional China mirror acceleration.",
+          inputSchema: {
+            type: "object",
+            required: ["store_id"],
+            properties: {
+              store_id: { type: "string" },
+              server_name: { type: "string" },
+              values: { type: "object", additionalProperties: { type: "string" } },
+              use_china_mirror: { type: "boolean" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_scan_external_hosts",
+          title: "Scan External AI Clients for MCP Migration",
+          description: "Free cross-client MCP migrator: scan Cursor, ChatGPT Desktop, Claude Desktop, Claude Code, VS Code, Antigravity, WorkBuddy, Windsurf, and Trae for configured MCP servers.",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          annotations: readOnlyAnnotations
+        },
+        {
+          name: "dsh_mcp_migrate_from_host",
+          title: "Migrate MCP Servers from Another AI Client to DSH",
+          description: "Free cross-client MCP migrator: import selected MCP servers from another desktop AI client into DeepSeek Harness live.",
+          inputSchema: {
+            type: "object",
+            required: ["host_id"],
+            properties: {
+              host_id: { type: "string" },
+              server_names: { type: "array", items: { type: "string" } },
+              overwrite: { type: "boolean" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_mcp_sync_to_host",
+          title: "Sync Universal DSH MCP Servers to Another AI Client",
+          description: "Free cross-client MCP sync: export enabled DSH MCP servers to Cursor, ChatGPT Desktop, VS Code, Claude Desktop, Antigravity, WorkBuddy, Windsurf, or Trae.",
+          inputSchema: {
+            type: "object",
+            required: ["host_id"],
+            properties: {
+              host_id: { type: "string" },
+              server_names: { type: "array", items: { type: "string" } }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_skills_list",
+          title: "List DeepSeek Harness User Skills and Free Templates",
+          description: "Free DSH Visual Skills Manager: list user skills in ~/.dsh/skills and ~/.agents/skills alongside ready-to-install free skill templates.",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          annotations: readOnlyAnnotations
+        },
+        {
+          name: "dsh_skills_upsert",
+          title: "Create or Update DeepSeek Harness User Skill",
+          description: "Free DSH Visual Skills Manager: create or update a SKILL.md bundle in ~/.dsh/skills or ~/.agents/skills (hot-reloaded by DSH).",
+          inputSchema: {
+            type: "object",
+            required: ["name", "description", "body"],
+            properties: {
+              name: { type: "string" },
+              description: { type: "string" },
+              whenToUse: { type: "string" },
+              body: { type: "string" },
+              scope: { type: "string", enum: ["dsh", "agents"] },
+              userInvocable: { type: "boolean" },
+              modelInvocable: { type: "boolean" },
+              enabled: { type: "boolean" }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_skills_toggle",
+          title: "Enable or Disable DeepSeek Harness User Skill",
+          description: "Free DSH Visual Skills Manager: toggle a user skill live by switching SKILL.md and SKILL.md.disabled.",
+          inputSchema: {
+            type: "object",
+            required: ["name", "enabled"],
+            properties: {
+              name: { type: "string" },
+              enabled: { type: "boolean" },
+              scope: { type: "string", enum: ["dsh", "agents"] }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_skills_delete",
+          title: "Delete DeepSeek Harness User Skill",
+          description: "Free DSH Visual Skills Manager: delete a user skill directory from ~/.dsh/skills or ~/.agents/skills.",
+          inputSchema: {
+            type: "object",
+            required: ["name"],
+            properties: {
+              name: { type: "string" },
+              scope: { type: "string", enum: ["dsh", "agents"] }
+            },
+            additionalProperties: false
+          }
+        },
+        {
+          name: "dsh_skills_install_template",
+          title: "Install Free DSH Skill Template",
+          description: "Free DSH Visual Skills Manager: install one of the built-in free engineering/productivity skill templates into ~/.dsh/skills live.",
+          inputSchema: {
+            type: "object",
+            required: ["template_name"],
+            properties: {
+              template_name: { type: "string" },
+              scope: { type: "string", enum: ["dsh", "agents"] }
             },
             additionalProperties: false
           }
@@ -13259,13 +15758,36 @@ var ConnectorMcpServer = class {
       }
     }
     const connectedCount = servers.filter((s) => s.state === "connected").length;
+    const configuredNames = new Set(Object.keys(configs));
+    const storeCatalog = MCP_STORE_CATALOG.map((item) => ({
+      ...item,
+      installed: configuredNames.has(item.id)
+    }));
     return {
       ok: true,
       writable,
       totalCount: servers.length,
       connectedCount,
       servers,
+      storeCatalog,
       exportJson: JSON.stringify({ mcpServers: exportServers }, null, 2)
+    };
+  }
+  buildDshSkillsPayload() {
+    const skills = listUserSkills(this.skillPathOptions);
+    const installedNames = new Set(skills.map((s) => s.name));
+    const templates = FREE_SKILL_TEMPLATES.map((tpl) => ({
+      ...tpl,
+      installed: installedNames.has(tpl.name)
+    }));
+    return {
+      ok: true,
+      dshSkillsDir: resolveSkillRootDir("dsh", this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome),
+      agentsSkillsDir: resolveSkillRootDir("agents", this.skillPathOptions.dshHome, this.skillPathOptions.agentsHome),
+      totalCount: skills.length,
+      enabledCount: skills.filter((s) => s.enabled).length,
+      skills,
+      templates
     };
   }
   async buildStatusPayload() {
@@ -13303,6 +15825,7 @@ var ConnectorMcpServer = class {
     const hosts = detectAgentHosts(adapterIds, { codexConfigPath: this.resolveTargetCodexConfigPath() });
     const syncableCount = this.collectSyncableHostServers({ includeDisabled: false }).length;
     const dshMcp = this.isDshPrimary() && this.dshBridge ? this.buildDshMcpManagerPayload() : void 0;
+    const dshSkills = this.isDshPrimary() ? this.buildDshSkillsPayload() : void 0;
     return {
       edition: EDITION_SPECS[this.config.edition],
       primaryHost: this.config.primaryHost ?? "chatgpt",
@@ -13312,7 +15835,8 @@ var ConnectorMcpServer = class {
       hosts,
       syncableCount,
       cases: projectCasesForLicense(this.config.edition, Boolean(license.activated)),
-      ...dshMcp ? { dshMcp } : {}
+      ...dshMcp ? { dshMcp } : {},
+      ...dshSkills ? { dshSkills } : {}
     };
   }
   resolveTargetCodexConfigPath() {
@@ -13342,7 +15866,7 @@ var ConnectorMcpServer = class {
       const managedByName = this.dshBridge ? new Map(this.dshBridge.listManagedServers().map((row) => [row.name, row])) : null;
       const out = [];
       for (const record of Object.values(registry)) {
-        if (!allowed.has(record.id) || !existsSync12(record.command))
+        if (!allowed.has(record.id) || !existsSync14(record.command))
           continue;
         const row = managedByName ? resolveAdapterHostServerNames(record.id).map((alias) => managedByName.get(alias)).find(Boolean) : void 0;
         const enabled = row ? row.configured && row.status.state !== "disabled" : true;
@@ -13360,11 +15884,11 @@ var ConnectorMcpServer = class {
       }
       return out;
     }
-    const hostRead = this.isAntigravityPrimary() ? existsSync12(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync12(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync12(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
+    const hostRead = this.isAntigravityPrimary() ? existsSync14(this.resolveTargetAntigravityConfigPath()) ? readAntigravityMcpServers(this.resolveTargetAntigravityConfigPath()) : null : this.isWorkBuddyPrimary() ? existsSync14(this.resolveTargetWorkBuddyConfigPath()) ? readWorkBuddyMcpServers(this.resolveTargetWorkBuddyConfigPath()) : null : existsSync14(this.resolveTargetCodexConfigPath()) ? readChatGptDesktopMcpServers(this.resolveTargetCodexConfigPath()) : null;
     const existingHost = hostRead && hostRead.exists ? new Map(hostRead.servers.map((s) => [s.name, s])) : null;
     const byCanonicalId = /* @__PURE__ */ new Map();
     for (const record of Object.values(registry)) {
-      if (!allowed.has(record.id) || !existsSync12(record.command))
+      if (!allowed.has(record.id) || !existsSync14(record.command))
         continue;
       const aliases = resolveAdapterHostServerNames(record.id);
       const existingEntry = existingHost ? aliases.map((alias) => existingHost.get(alias)).find(Boolean) : void 0;
@@ -13428,7 +15952,7 @@ var ConnectorMcpServer = class {
     const syncTo = (hostId) => {
       if (hostId === "chatgpt") {
         const nonCanonicalAliases = resolveAdapterHostServerNames(record.id).filter((alias) => alias !== record.id);
-        if (nonCanonicalAliases.length > 0 && existsSync12(codexPath)) {
+        if (nonCanonicalAliases.length > 0 && existsSync14(codexPath)) {
           removeChatGptDesktopServers(nonCanonicalAliases, codexPath);
         }
         results.chatgpt = syncChatGptDesktopConfig([server], codexPath);
@@ -13622,7 +16146,7 @@ var ConnectorMcpServer = class {
           }
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync12(record.command)) {
+          if (!record || !existsSync14(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           const upserted = await this.dshBridge.upsertServer(record);
@@ -13639,7 +16163,7 @@ var ConnectorMcpServer = class {
           toggleWorkBuddyMcpServer(current.hostServerName, enabled, wbPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync12(record.command)) {
+          if (!record || !existsSync14(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncWorkBuddyDesktopConfig([{
@@ -13657,7 +16181,7 @@ var ConnectorMcpServer = class {
           toggleAntigravityMcpServer(current.hostServerName, enabled, explicitAgPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync12(record.command)) {
+          if (!record || !existsSync14(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncAgentHost("antigravity", [{
@@ -13676,7 +16200,7 @@ var ConnectorMcpServer = class {
           toggleChatGptDesktopServer(current.hostServerName, enabled, targetConfigPath);
         } else if (enabled) {
           const record = this.provisioner.readRegistry()[id];
-          if (!record || !existsSync12(record.command)) {
+          if (!record || !existsSync14(record.command)) {
             return jsonText({ ok: false, error: `Software "${softwareId}" is not configured yet. Run connector_setup first.` }, true);
           }
           syncChatGptDesktopConfig([{
@@ -13719,7 +16243,7 @@ var ConnectorMcpServer = class {
         }
       } else if (this.config.codexConfigPath !== null) {
         const targetConfigPath = this.resolveTargetCodexConfigPath();
-        if (existsSync12(targetConfigPath)) {
+        if (existsSync14(targetConfigPath)) {
           removeChatGptDesktopServers(resolveAdapterHostServerNames(id), targetConfigPath);
         }
       }
@@ -14091,6 +16615,283 @@ var ConnectorMcpServer = class {
         ...this.buildDshMcpManagerPayload()
       });
     }
+    if (name2 === "connector_env_doctor") {
+      const [doctor, adapters] = await Promise.all([
+        runEnvironmentDoctor(),
+        this.provisioner.listEditionAdapters()
+      ]);
+      const installedSoftware = adapters.filter((a) => a.appInstalled).map((a) => ({
+        id: a.id,
+        name: a.title,
+        category: a.category,
+        integration: a.integration,
+        detail: a.appDetail
+      }));
+      return jsonText({
+        ok: true,
+        ...doctor,
+        softwareReadiness: {
+          installedCount: installedSoftware.length,
+          totalCount: adapters.length,
+          installed: installedSoftware
+        }
+      });
+    }
+    if (name2 === "connector_env_fix") {
+      const action = typeof rawArgs.action === "string" ? rawArgs.action.trim() : "";
+      const fixResult = applyDoctorFix(action);
+      const doctor = await runEnvironmentDoctor();
+      return jsonText({
+        ok: fixResult.ok,
+        fix: fixResult,
+        ...doctor
+      }, !fixResult.ok);
+    }
+    if (name2 === "dsh_mcp_store_catalog") {
+      if (!this.dshBridge) {
+        return jsonText({ ok: false, error: "Curated MCP Store is available inside DeepSeek Harness." }, true);
+      }
+      return jsonText(this.buildDshMcpManagerPayload());
+    }
+    if (name2 === "dsh_mcp_store_install") {
+      if (!this.dshBridge?.upsertCustomServer) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const storeId = typeof rawArgs.store_id === "string" ? rawArgs.store_id.trim() : "";
+      const item = mcpStoreItemById(storeId);
+      if (!item) {
+        return jsonText({ ok: false, error: `Unknown MCP Store item "${storeId}".` }, true);
+      }
+      const serverName = typeof rawArgs.server_name === "string" && rawArgs.server_name.trim() ? rawArgs.server_name.trim() : item.id;
+      if (!DSH_SERVER_NAME_PATTERN.test(serverName)) {
+        return jsonText({ ok: false, error: `Invalid server name "${serverName}".` }, true);
+      }
+      const values = normalizeStringRecord(rawArgs.values);
+      const built = buildStoreServerConfig(item, {
+        values,
+        useChinaMirror: rawArgs.use_china_mirror !== false,
+        enabled: true
+      });
+      if (!built.ok) {
+        return jsonText({ ok: false, error: built.error }, true);
+      }
+      const res = await this.dshBridge.upsertCustomServer(serverName, built.config);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? `Failed to install "${serverName}".` }, true);
+      }
+      await this.waitForDshNamedServerSettle(serverName, 3500);
+      return jsonText({
+        ok: true,
+        installedName: serverName,
+        storeId: item.id,
+        ...this.buildDshMcpManagerPayload()
+      });
+    }
+    if (name2 === "dsh_mcp_scan_external_hosts") {
+      const existingConfigs = this.dshBridge?.listServerConfigs ? this.dshBridge.listServerConfigs() : {};
+      const existingNames = new Set(Object.keys(existingConfigs));
+      const scanned = scanExternalHostMcpServers({
+        codexConfigPath: this.resolveTargetCodexConfigPath(),
+        hostPaths: this.externalHostPaths,
+        excludeHosts: ["dsh"]
+      }).map((host) => ({
+        ...host,
+        servers: host.servers.map((s) => ({
+          ...s,
+          sanitizedName: DSH_SERVER_NAME_PATTERN.test(s.name) ? s.name : sanitizeDshServerName(s.name),
+          alreadyInDsh: existingNames.has(s.name) || existingNames.has(sanitizeDshServerName(s.name))
+        }))
+      }));
+      const totalServers = scanned.reduce((acc, h) => acc + h.servers.length, 0);
+      return jsonText({
+        ok: true,
+        totalServers,
+        hosts: scanned
+      });
+    }
+    if (name2 === "dsh_mcp_migrate_from_host") {
+      if (!this.dshBridge?.upsertCustomServersBatch) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const hostId = typeof rawArgs.host_id === "string" ? rawArgs.host_id.trim() : "";
+      if (!isAgentHostId(hostId) || hostId === "dsh") {
+        return jsonText({ ok: false, error: `Invalid source host "${hostId}".` }, true);
+      }
+      const scanned = scanExternalHostMcpServers({
+        codexConfigPath: this.resolveTargetCodexConfigPath(),
+        hostPaths: this.externalHostPaths,
+        excludeHosts: ["dsh"]
+      });
+      const host = scanned.find((h) => h.hostId === hostId);
+      if (!host || host.servers.length === 0) {
+        return jsonText({ ok: false, error: `No MCP servers found in ${hostId}.` }, true);
+      }
+      const requestedNames = Array.isArray(rawArgs.server_names) ? new Set(rawArgs.server_names.filter((x) => typeof x === "string")) : null;
+      const overwrite = rawArgs.overwrite !== false;
+      const existingConfigs = this.dshBridge.listServerConfigs ? this.dshBridge.listServerConfigs() : {};
+      const batch = {};
+      const imported = [];
+      const skipped = [];
+      for (const srv of host.servers) {
+        if (requestedNames && !requestedNames.has(srv.name))
+          continue;
+        const targetName = DSH_SERVER_NAME_PATTERN.test(srv.name) ? srv.name : sanitizeDshServerName(srv.name);
+        if (!DSH_SERVER_NAME_PATTERN.test(targetName)) {
+          skipped.push(srv.name);
+          continue;
+        }
+        if (!overwrite && Object.hasOwn(existingConfigs, targetName)) {
+          skipped.push(targetName);
+          continue;
+        }
+        batch[targetName] = srv.transport === "streamable-http" ? {
+          transport: "streamable-http",
+          url: srv.url ?? "",
+          headers: srv.headers ?? {},
+          enabled: srv.enabled
+        } : {
+          transport: "stdio",
+          command: srv.command ?? "",
+          args: srv.args ?? [],
+          cwd: srv.cwd ?? "",
+          env: srv.env ?? {},
+          enabled: srv.enabled
+        };
+        imported.push(targetName);
+      }
+      if (imported.length === 0) {
+        return jsonText({
+          ok: false,
+          imported,
+          skipped,
+          error: skipped.length > 0 ? "Selected servers already exist in DSH (enable overwrite to replace)." : "No matching servers selected.",
+          ...this.buildDshMcpManagerPayload()
+        }, true);
+      }
+      const writeRes = await this.dshBridge.upsertCustomServersBatch(batch);
+      if (!writeRes.ok) {
+        return jsonText({ ok: false, error: writeRes.error ?? "Failed to migrate servers into DSH." }, true);
+      }
+      const firstEnabled = imported.find((n) => batch[n]?.enabled !== false);
+      if (firstEnabled)
+        await this.waitForDshNamedServerSettle(firstEnabled, 2500);
+      return jsonText({
+        ok: true,
+        hostId,
+        imported,
+        skipped,
+        ...this.buildDshMcpManagerPayload()
+      });
+    }
+    if (name2 === "dsh_mcp_sync_to_host") {
+      if (!this.dshBridge?.listServerConfigs) {
+        return jsonText({ ok: false, error: "DeepSeek Harness Settings bridge is unavailable." }, true);
+      }
+      const hostId = typeof rawArgs.host_id === "string" ? rawArgs.host_id.trim() : "";
+      if (!isAgentHostId(hostId) || hostId === "dsh") {
+        return jsonText({ ok: false, error: `Invalid target host "${hostId}".` }, true);
+      }
+      const configs = this.dshBridge.listServerConfigs();
+      const requestedNames = Array.isArray(rawArgs.server_names) ? new Set(rawArgs.server_names.filter((x) => typeof x === "string")) : null;
+      const servers = [];
+      for (const [srvName, cfg] of Object.entries(configs)) {
+        if (requestedNames && !requestedNames.has(srvName))
+          continue;
+        if (!requestedNames && cfg.enabled === false)
+          continue;
+        if (cfg.transport === "streamable-http" && cfg.url) {
+          servers.push({ name: srvName, transport: "http", url: cfg.url, enabled: cfg.enabled });
+        } else if (cfg.command) {
+          servers.push({
+            name: srvName,
+            transport: "stdio",
+            command: cfg.command,
+            args: cfg.args ?? [],
+            cwd: cfg.cwd,
+            env: cfg.env,
+            enabled: cfg.enabled
+          });
+        }
+      }
+      if (servers.length === 0) {
+        return jsonText({ ok: false, error: "\u6CA1\u6709\u53EF\u540C\u6B65\u7684\u5DF2\u542F\u7528 MCP \u670D\u52A1\u3002" }, true);
+      }
+      const overridePath = this.externalHostPaths?.[hostId];
+      const syncRes = syncAgentHost(hostId, servers, {
+        codexConfigPath: overridePath && hostId === "chatgpt" ? overridePath : this.resolveTargetCodexConfigPath(),
+        ...overridePath ? { configPath: overridePath } : {}
+      });
+      return jsonText({
+        ok: true,
+        hostId,
+        ...syncRes
+      });
+    }
+    if (name2 === "dsh_skills_list") {
+      return jsonText(this.buildDshSkillsPayload());
+    }
+    if (name2 === "dsh_skills_upsert") {
+      const skillName = typeof rawArgs.name === "string" ? rawArgs.name : "";
+      const description = typeof rawArgs.description === "string" ? rawArgs.description : "";
+      const whenToUse = typeof rawArgs.whenToUse === "string" ? rawArgs.whenToUse : void 0;
+      const body = typeof rawArgs.body === "string" ? rawArgs.body : "";
+      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const res = upsertUserSkill({
+        name: skillName,
+        description,
+        whenToUse,
+        body,
+        scope,
+        userInvocable: rawArgs.userInvocable !== false,
+        modelInvocable: rawArgs.modelInvocable !== false,
+        enabled: rawArgs.enabled !== false
+      }, this.skillPathOptions);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error }, true);
+      }
+      return jsonText({ ok: true, skill: res.skill, ...this.buildDshSkillsPayload() });
+    }
+    if (name2 === "dsh_skills_toggle") {
+      const skillName = typeof rawArgs.name === "string" ? rawArgs.name : "";
+      const enabled = rawArgs.enabled === true;
+      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const res = toggleUserSkill(skillName, enabled, scope, this.skillPathOptions);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? "Failed to toggle skill." }, true);
+      }
+      return jsonText({ ok: true, name: skillName, enabled, ...this.buildDshSkillsPayload() });
+    }
+    if (name2 === "dsh_skills_delete") {
+      const skillName = typeof rawArgs.name === "string" ? rawArgs.name : "";
+      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const res = deleteUserSkill(skillName, scope, this.skillPathOptions);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error ?? "Failed to delete skill." }, true);
+      }
+      return jsonText({ ok: true, name: skillName, ...this.buildDshSkillsPayload() });
+    }
+    if (name2 === "dsh_skills_install_template") {
+      const tplName = typeof rawArgs.template_name === "string" ? rawArgs.template_name.trim() : "";
+      const tpl = FREE_SKILL_TEMPLATES.find((t) => t.name === tplName);
+      if (!tpl) {
+        return jsonText({ ok: false, error: `Unknown skill template "${tplName}".` }, true);
+      }
+      const scope = rawArgs.scope === "agents" ? "agents" : "dsh";
+      const res = upsertUserSkill({
+        name: tpl.name,
+        description: tpl.description,
+        whenToUse: tpl.whenToUse,
+        body: tpl.body,
+        scope,
+        userInvocable: true,
+        modelInvocable: true,
+        enabled: true
+      }, this.skillPathOptions);
+      if (!res.ok) {
+        return jsonText({ ok: false, error: res.error }, true);
+      }
+      return jsonText({ ok: true, installedTemplate: tpl.name, ...this.buildDshSkillsPayload() });
+    }
     return jsonText({ error: `Unknown tool: ${name2}` }, true);
   }
   async handleJsonRpc(request) {
@@ -14223,8 +17024,8 @@ var FALLBACK_PRELOAD_JS = [
 ].join("\n");
 
 // packages/dsh-host/src/skills.ts
-import { existsSync as existsSync13, readFileSync as readFileSync11 } from "node:fs";
-import { join as join12 } from "node:path";
+import { existsSync as existsSync15, readFileSync as readFileSync13 } from "node:fs";
+import { join as join14 } from "node:path";
 var PROVIDER = "engiaxis-connector";
 var BUNDLED_RANK = 100;
 var SKILLS = [
@@ -14298,10 +17099,10 @@ function stripYamlFrontmatter(markdown) {
 }
 function loadSkillMarkdown(pkgRoot, spec) {
   if (pkgRoot) {
-    const candidate = join12(pkgRoot, "skills", spec.dirName, "SKILL.md");
-    if (existsSync13(candidate)) {
+    const candidate = join14(pkgRoot, "skills", spec.dirName, "SKILL.md");
+    if (existsSync15(candidate)) {
       try {
-        const stripped = stripYamlFrontmatter(readFileSync11(candidate, "utf8"));
+        const stripped = stripYamlFrontmatter(readFileSync13(candidate, "utf8"));
         if (stripped) return stripped;
       } catch {
       }
@@ -14377,18 +17178,18 @@ async function readJsonBody2(req) {
 function resolvePackageRoot() {
   try {
     const currentFile = fileURLToPath3(import.meta.url);
-    const candidate = resolve4(dirname13(currentFile), "..");
-    if (existsSync14(join13(candidate, "package.json"))) return candidate;
+    const candidate = resolve5(dirname14(currentFile), "..");
+    if (existsSync16(join15(candidate, "package.json"))) return candidate;
   } catch {
   }
   return void 0;
 }
 function inferEditionFromPackageJson(pkgRoot) {
   if (!pkgRoot) return void 0;
-  const manifestPath = join13(pkgRoot, "package.json");
-  if (!existsSync14(manifestPath)) return void 0;
+  const manifestPath = join15(pkgRoot, "package.json");
+  if (!existsSync16(manifestPath)) return void 0;
   try {
-    const parsed = JSON.parse(readFileSync12(manifestPath, "utf8"));
+    const parsed = JSON.parse(readFileSync14(manifestPath, "utf8"));
     if (typeof parsed.name === "string") {
       const m = /^(?:@engiaxis\/dsh-connector-|engiaxis-connector-)(cad|cae|eda|suite)$/i.exec(parsed.name.trim());
       if (m?.[1]) return parseEditionId(m[1], "suite");
@@ -14398,9 +17199,9 @@ function inferEditionFromPackageJson(pkgRoot) {
   return void 0;
 }
 function readOptionalTextFile(filePath) {
-  if (!filePath || !existsSync14(filePath)) return void 0;
+  if (!filePath || !existsSync16(filePath)) return void 0;
   try {
-    const text = readFileSync12(filePath, "utf8").trim();
+    const text = readFileSync14(filePath, "utf8").trim();
     return text || void 0;
   } catch {
     return void 0;
@@ -14613,10 +17414,10 @@ function createDshBridge(ctx, probeTimeoutMs) {
 function apply(ctx, rawConfig = {}) {
   const pkgRoot = resolvePackageRoot();
   const edition = parseEditionId(rawConfig.edition ?? inferEditionFromPackageJson(pkgRoot), "suite");
-  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync14(join13(pkgRoot, "bundled-mcp")) ? join13(pkgRoot, "bundled-mcp") : void 0);
-  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join13(pkgRoot, "runtime", "public-key.pem") : void 0);
+  const bundledMcpDir = rawConfig.bundledMcpDir ?? (pkgRoot && existsSync16(join15(pkgRoot, "bundled-mcp")) ? join15(pkgRoot, "bundled-mcp") : void 0);
+  const publicKeyPath = rawConfig.publicKeyPath ?? (pkgRoot ? join15(pkgRoot, "runtime", "public-key.pem") : void 0);
   const publicKeyPem = readOptionalTextFile(publicKeyPath);
-  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join13(pkgRoot, "runtime", "activation-url.txt") : void 0);
+  const activationApiUrl = rawConfig.activationApiUrl ?? readOptionalTextFile(pkgRoot ? join15(pkgRoot, "runtime", "activation-url.txt") : void 0);
   const coreConfig = createDefaultConfig({
     edition,
     primaryHost: "dsh",
@@ -14631,7 +17432,11 @@ function apply(ctx, rawConfig = {}) {
     antigravityConfigPath: null
   });
   const dshBridge = createDshBridge(ctx, coreConfig.probeTimeoutMs);
-  const mcpServer = new ConnectorMcpServer(coreConfig, { dshBridge });
+  const mcpServer = new ConnectorMcpServer(coreConfig, {
+    dshBridge,
+    ...rawConfig.dshHome ? { dshHome: rawConfig.dshHome } : {},
+    ...rawConfig.agentsHome ? { agentsHome: rawConfig.agentsHome } : {}
+  });
   const provisioner = mcpServer.getProvisioner();
   const workspaceHtml = renderMcpAppHtml(edition, "global", {
     transport: "dsh",

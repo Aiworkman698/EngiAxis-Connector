@@ -1,6 +1,6 @@
 # EngiAxis Connector — CAD Edition
 
-> Version `v1.2.0` · SKU `EA-CONN-CAD` · Package `engiaxis-connector-cad`
+> Version `v1.3.0` · SKU `EA-CONN-CAD` · Package `engiaxis-connector-cad`
 
 EngiAxis Connector integrates local industrial CAD, CAE, and EDA engineering software directly into **DeepSeek Harness** (Web & Desktop) through a native sidebar workspace, live `mcp-manager` fleet orchestration, in-process agent tools, and curated reproducible Case Space workflows.
 
