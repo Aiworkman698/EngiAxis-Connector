@@ -2,22 +2,8 @@
   "mcpServers": {
     "engiaxis-connector-suite": {
       "type": "stdio",
-      "command": "node",
-      "args": [
-        "<PLUGIN_ROOT>/runtime/connector.mjs",
-        "mcp",
-        "--edition",
-        "suite",
-        "--primary-host",
-        "doubao"
-      ],
-      "cwd": "<PLUGIN_ROOT>",
-      "env": {
-        "ENGIAXIS_PRIMARY_HOST": "doubao",
-        "ENGIAXIS_PLUGIN_ROOT": "<PLUGIN_ROOT>",
-        "ENGIAXIS_BUNDLED_MCP_DIR": "<PLUGIN_ROOT>/bundled-mcp",
-        "ENGIAXIS_PUBLIC_KEY_PATH": "<PLUGIN_ROOT>/runtime/public-key.pem"
-      }
+      "command": "<PLUGIN_ROOT>/engiaxis-doubao.cmd",
+      "args": []
     }
   }
 }

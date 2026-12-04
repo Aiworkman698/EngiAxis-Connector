@@ -6589,11 +6589,92 @@ function detectAgentHosts(allowedAdapters, options = {}) {
 }
 
 // packages/core/dist/hosts/doubao.js
-import { existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync5, writeFileSync as writeFileSync8 } from "node:fs";
+import { chmodSync as chmodSync2, existsSync as existsSync12, mkdirSync as mkdirSync9, readdirSync as readdirSync4, readFileSync as readFileSync10, statSync as statSync5, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { dirname as dirname13, isAbsolute as isAbsolute4, join as join12, resolve as resolve5 } from "node:path";
 var DOUBAO_DEFAULT_UI_PORT = 48766;
 var DOUBAO_HUB_CONFIG_FILENAME = "doubao-hub.json";
+var DOUBAO_LAUNCHER_CMD_NAME = "engiaxis-doubao.cmd";
+var DOUBAO_LAUNCHER_SH_NAME = "engiaxis-doubao.sh";
+var DOUBAO_ENTRY_MJS_NAME = "doubao-mcp.mjs";
+function renderDoubaoEntryMjs(edition) {
+  return [
+    "// Zero-arg, zero-env MCP entry for Doubao Desktop.",
+    "import { dirname, join } from 'node:path'",
+    "import { fileURLToPath, pathToFileURL } from 'node:url'",
+    "",
+    "const pluginRoot = dirname(fileURLToPath(import.meta.url))",
+    "process.env.ENGIAXIS_PRIMARY_HOST ||= 'doubao'",
+    "process.env.ENGIAXIS_PLUGIN_ROOT ||= pluginRoot",
+    "process.env.ENGIAXIS_BUNDLED_MCP_DIR ||= join(pluginRoot, 'bundled-mcp')",
+    "process.env.ENGIAXIS_PUBLIC_KEY_PATH ||= join(pluginRoot, 'runtime', 'public-key.pem')",
+    `process.argv.splice(2, 0, 'mcp', '--edition', ${JSON.stringify(edition)}, '--primary-host', 'doubao')`,
+    "await import(pathToFileURL(join(pluginRoot, 'runtime', 'connector.mjs')).href)",
+    ""
+  ].join("\n");
+}
+function renderDoubaoLauncherCmd(nodeExecutable) {
+  const trimmed = nodeExecutable?.trim();
+  if (!trimmed) {
+    return [
+      "@echo off",
+      "setlocal",
+      `node "%~dp0${DOUBAO_ENTRY_MJS_NAME}"`,
+      ""
+    ].join("\r\n");
+  }
+  const escaped = trimmed.replaceAll("%", "%%");
+  const lines = ["@echo off", "setlocal"];
+  if (/[^\x00-\x7F]/.test(trimmed)) {
+    lines.push("chcp 65001 >nul");
+  }
+  lines.push(`set "NODE_EXE=${escaped}"`, 'if not exist "%NODE_EXE%" set "NODE_EXE=node"', `"%NODE_EXE%" "%~dp0${DOUBAO_ENTRY_MJS_NAME}"`, "");
+  return lines.join("\r\n");
+}
+function renderDoubaoLauncherSh(nodeExecutable) {
+  const trimmed = nodeExecutable?.trim();
+  if (!trimmed) {
+    return [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      'DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+      `exec node "$DIR/${DOUBAO_ENTRY_MJS_NAME}"`,
+      ""
+    ].join("\n");
+  }
+  const singleQuoted = trimmed.replaceAll("'", "'\\''");
+  return [
+    "#!/usr/bin/env bash",
+    "set -euo pipefail",
+    'DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+    `NODE_BIN='${singleQuoted}'`,
+    'if [[ ! -x "$NODE_BIN" ]]; then NODE_BIN="node"; fi',
+    `exec "$NODE_BIN" "$DIR/${DOUBAO_ENTRY_MJS_NAME}"`,
+    ""
+  ].join("\n");
+}
+function ensureDoubaoLaunchers(pluginRoot, edition, options = {}) {
+  const root = resolve5(pluginRoot);
+  mkdirSync9(root, { recursive: true });
+  const entryMjsPath = join12(root, DOUBAO_ENTRY_MJS_NAME);
+  const cmdPath = join12(root, DOUBAO_LAUNCHER_CMD_NAME);
+  const shPath = join12(root, DOUBAO_LAUNCHER_SH_NAME);
+  writeFileSync8(entryMjsPath, renderDoubaoEntryMjs(edition), "utf8");
+  const nodeExe = options.nodeExecutable?.trim() || process.execPath;
+  const existingCmd = existsSync12(cmdPath) ? readFileSync10(cmdPath, "utf8") : "";
+  if (options.overwriteLaunchers || !existingCmd || !existingCmd.includes("NODE_EXE=")) {
+    writeFileSync8(cmdPath, renderDoubaoLauncherCmd(nodeExe), "utf8");
+  }
+  const existingSh = existsSync12(shPath) ? readFileSync10(shPath, "utf8") : "";
+  if (options.overwriteLaunchers || !existingSh || !existingSh.includes("NODE_BIN=")) {
+    writeFileSync8(shPath, renderDoubaoLauncherSh(nodeExe), "utf8");
+    try {
+      chmodSync2(shPath, 493);
+    } catch {
+    }
+  }
+  return { entryMjsPath, cmdPath, shPath };
+}
 function readJsonObject2(filePath) {
   if (!existsSync12(filePath))
     return {};
@@ -6821,7 +6902,7 @@ function removeDoubaoHubMcpServers(serverNames, configPath = resolveDoubaoHubCon
 // packages/core/dist/managed-runtime.js
 import { createHash as createHash2 } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync as chmodSync2, existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync5, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
+import { chmodSync as chmodSync3, existsSync as existsSync13, mkdirSync as mkdirSync10, readdirSync as readdirSync5, readFileSync as readFileSync11, writeFileSync as writeFileSync9 } from "node:fs";
 import { mkdir as mkdir2, rename, rm } from "node:fs/promises";
 import { createConnection as createConnection3 } from "node:net";
 import { homedir as homedir7 } from "node:os";
@@ -7459,10 +7540,10 @@ function installManagedUv(homeDir, options = {}) {
           continue;
         }
         if (process.platform !== "win32") {
-          chmodSync2(stagedExe, 493);
+          chmodSync3(stagedExe, 493);
           const stagedUvx = join13(stagingDir, "uvx");
           if (existsSync13(stagedUvx))
-            chmodSync2(stagedUvx, 493);
+            chmodSync3(stagedUvx, 493);
         }
         const verify2 = probeSimpleVersion(stagedExe, ["--version"]);
         if (!verify2.ok) {
@@ -7569,7 +7650,7 @@ function installManagedPython(homeDir, options = {}) {
         };
       }
       if (process.platform !== "win32") {
-        chmodSync2(stagedExe, 493);
+        chmodSync3(stagedExe, 493);
       }
       const verify2 = probePythonCandidate(stagedExe, [], 10);
       if (!verify2.ok || !verify2.version) {
@@ -10285,7 +10366,7 @@ async function applyPluginUpdate(options) {
       if (preservedDoubaoLocalUrl !== void 0 && existsSync17(join17(pluginRoot, "doubao-extension"))) {
         writeFileSync13(join17(pluginRoot, "doubao-extension", "local-url.json"), preservedDoubaoLocalUrl, "utf8");
       }
-      const hostFiles = primaryHost === "antigravity" ? ["plugin.json", "package.json", "README.md", "install.ps1", "uninstall.ps1", "install.sh", "uninstall.sh"] : primaryHost === "doubao" ? ["plugin.json", "mcp-config.template.json", "Install-Doubao.ps1", "Uninstall-Doubao.ps1", "install.sh", "uninstall.sh", "README.md", "README.txt"] : ["Install-WorkBuddy.ps1", "Uninstall-WorkBuddy.ps1", "install.sh", "uninstall.sh", "README.md", "README.txt"];
+      const hostFiles = primaryHost === "antigravity" ? ["plugin.json", "package.json", "README.md", "install.ps1", "uninstall.ps1", "install.sh", "uninstall.sh"] : primaryHost === "doubao" ? ["plugin.json", "doubao-mcp.mjs", "mcp-config.template.json", "Install-Doubao.ps1", "Uninstall-Doubao.ps1", "install.sh", "uninstall.sh", "README.md", "README.txt"] : ["Install-WorkBuddy.ps1", "Uninstall-WorkBuddy.ps1", "install.sh", "uninstall.sh", "README.md", "README.txt"];
       for (const fileName of hostFiles) {
         copyIfExists(join17(payloadDir, fileName), join17(pluginRoot, fileName));
       }
@@ -10300,6 +10381,7 @@ async function applyPluginUpdate(options) {
     } else if (primaryHost === "workbuddy") {
       syncWorkBuddyBaseSkills(pluginRoot, options.workbuddyHome);
     } else if (primaryHost === "doubao") {
+      ensureDoubaoLaunchers(pluginRoot, edition);
       syncDoubaoBaseSkills(pluginRoot, options.doubaoHome);
     }
     clearUpdateCheckCache();
@@ -10396,7 +10478,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/dist/mcp-app-ui.js
-var CONNECTOR_VERSION = "1.6.2";
+var CONNECTOR_VERSION = "1.6.3";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
@@ -23651,10 +23733,22 @@ var ConnectorMcpServer = class {
       });
     }
     const rl = createInterface3({ input: process.stdin, crlfDelay: Infinity });
+    let inFlight = 0;
+    let stdinClosed = false;
+    let shutdownStarted = false;
+    const maybeShutdown = () => {
+      if (!stdinClosed || inFlight > 0 || shutdownStarted)
+        return;
+      shutdownStarted = true;
+      void this.close().finally(() => {
+        process.exit(0);
+      });
+    };
     rl.on("line", (line) => {
       const trimmed = line.trim();
       if (!trimmed)
         return;
+      inFlight += 1;
       void (async () => {
         try {
           const req = JSON.parse(trimmed);
@@ -23667,9 +23761,26 @@ var ConnectorMcpServer = class {
           const msg = err instanceof Error ? err.message : String(err);
           process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: msg } })}
 `);
+        } finally {
+          inFlight -= 1;
+          maybeShutdown();
         }
       })();
     });
+    rl.on("close", () => {
+      stdinClosed = true;
+      maybeShutdown();
+    });
+    const onSignal = () => {
+      if (shutdownStarted)
+        return;
+      shutdownStarted = true;
+      void this.close().finally(() => {
+        process.exit(0);
+      });
+    };
+    process.once("SIGINT", onSignal);
+    process.once("SIGTERM", onSignal);
   }
 };
 

@@ -1,6 +1,6 @@
 {
   "name": "engiaxis-connector-suite",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "sku": "EA-CONN-SUITE",
   "edition": "suite",
   "host": "doubao",
@@ -14,5 +14,8 @@
   "license": "Commercial",
   "hubMode": "single-entry-mcp-proxy",
   "defaultUiPort": 48766,
+  "launcherWindows": "./engiaxis-doubao.cmd",
+  "launcherUnix": "./engiaxis-doubao.sh",
+  "entryModule": "./doubao-mcp.mjs",
   "sidePanelExtensionDir": "./doubao-extension"
 }

@@ -27,39 +27,55 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const [pluginRoot, connectorJs, bundledDir, pubKey, userData, serverName, edition] = process.argv.slice(1);
+const [pluginRoot, connectorJs, bundledDir, pubKey, userData, serverName, edition] = process.argv.slice(2);
 const homeDir = process.env.ENGIAXIS_CONNECTOR_HOME || path.join(os.homedir(), '.engiaxis-connector');
 fs.mkdirSync(homeDir, { recursive: true });
 
-// 1. Generate concrete single-entry MCP JSON config for Doubao Custom Connector
+// 1. Materialize zero-arg, zero-env Doubao launcher (.cmd + doubao-mcp.mjs) pinned to current node.exe
+const entryMjsPath = path.join(pluginRoot, 'doubao-mcp.mjs');
+const entryMjs = [
+  '// Zero-arg, zero-env MCP entry for Doubao Desktop.',
+  "import { dirname, join } from 'node:path'",
+  "import { fileURLToPath, pathToFileURL } from 'node:url'",
+  'const pluginRoot = dirname(fileURLToPath(import.meta.url))',
+  "process.env.ENGIAXIS_PRIMARY_HOST ||= 'doubao'",
+  'process.env.ENGIAXIS_PLUGIN_ROOT ||= pluginRoot',
+  "process.env.ENGIAXIS_BUNDLED_MCP_DIR ||= join(pluginRoot, 'bundled-mcp')",
+  "process.env.ENGIAXIS_PUBLIC_KEY_PATH ||= join(pluginRoot, 'runtime', 'public-key.pem')",
+  `process.argv.splice(2, 0, 'mcp', '--edition', ${JSON.stringify(edition)}, '--primary-host', 'doubao')`,
+  "await import(pathToFileURL(join(pluginRoot, 'runtime', 'connector.mjs')).href)",
+  ''
+].join('\n');
+fs.writeFileSync(entryMjsPath, entryMjs, 'utf8');
+const nodeExe = process.execPath;
+const escapedNode = nodeExe.replace(/%/g, '%%');
+const cmdLines = ['@echo off', 'setlocal'];
+if (/[^\x00-\x7F]/.test(nodeExe)) cmdLines.push('chcp 65001 >nul');
+cmdLines.push(`set "NODE_EXE=${escapedNode}"`, 'if not exist "%NODE_EXE%" set "NODE_EXE=node"', '"%NODE_EXE%" "%~dp0doubao-mcp.mjs"', '');
+const launcherCmdPath = path.join(pluginRoot, 'engiaxis-doubao.cmd');
+fs.writeFileSync(launcherCmdPath, cmdLines.join('\r\n'), 'utf8');
+
+// 2. Generate simplified single-command MCP JSON reference (0 args, 0 env vars)
 const mcpEntry = {
   mcpServers: {
     [serverName]: {
       type: 'stdio',
-      command: 'node',
-      args: [connectorJs, 'mcp', '--edition', edition, '--primary-host', 'doubao'],
-      cwd: pluginRoot,
-      env: {
-        ENGIAXIS_PRIMARY_HOST: 'doubao',
-        ENGIAXIS_PLUGIN_ROOT: pluginRoot,
-        ENGIAXIS_BUNDLED_MCP_DIR: bundledDir,
-        ENGIAXIS_PUBLIC_KEY_PATH: pubKey
-      }
+      command: launcherCmdPath,
+      args: []
     }
   }
 };
 const mcpOutPath = path.join(pluginRoot, 'doubao-mcp-config.json');
-const mcpJsonText = JSON.stringify(mcpEntry, null, 2) + '\n';
-fs.writeFileSync(mcpOutPath, mcpJsonText, 'utf8');
+fs.writeFileSync(mcpOutPath, JSON.stringify(mcpEntry, null, 2) + '\n', 'utf8');
 
-// 2. Ensure persistent fixed UI token & write doubao-extension/local-url.json
+// 3. Ensure persistent fixed UI token & write doubao-extension/local-url.json
 const fixedUrl = execFileSync(process.execPath, [connectorJs, 'doubao-url', '--edition', edition], { encoding: 'utf8' }).trim();
 const extDir = path.join(pluginRoot, 'doubao-extension');
 if (fs.existsSync(extDir) && fixedUrl) {
   fs.writeFileSync(path.join(extDir, 'local-url.json'), JSON.stringify({ url: fixedUrl }, null, 2) + '\n', 'utf8');
 }
 
-// 3. Sync portable SKILL.md folders into Doubao active profile(s) .user_skills
+// 4. Sync portable SKILL.md folders into Doubao active profile(s) .user_skills
 const skillsSrc = path.join(pluginRoot, 'skills');
 const syncedTargets = [];
 if (fs.existsSync(skillsSrc) && fs.existsSync(userData)) {
@@ -91,27 +107,34 @@ if (fs.existsSync(skillsSrc) && fs.existsSync(userData)) {
     syncedTargets.push(dstRoot);
   }
 }
-console.log(JSON.stringify({ mcpOutPath, fixedUrl, extDir, syncedTargets }));
+console.log(JSON.stringify({ launcherCmdPath, entryMjsPath, mcpOutPath, fixedUrl, extDir, syncedTargets }));
 '@
-& node -e $SetupScript -- $PluginRoot $ConnectorJs $BundledDir $PubKey $UserData "engiaxis-connector-cae" "cae" | Set-Variable -Name SetupOut
+$SetupOut = ($SetupScript | & node - $PluginRoot $ConnectorJs $BundledDir $PubKey $UserData "engiaxis-connector-cae" "cae") -join "`n"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $Parsed = $SetupOut | ConvertFrom-Json
 
 if (-not $NoClipboard) {
   try {
-    Get-Content -LiteralPath $Parsed.mcpOutPath -Raw -Encoding UTF8 | Set-Clipboard
-    Write-Host "[OK] Copied Doubao single-entry MCP JSON to clipboard." -ForegroundColor Green
+    Set-Clipboard -Value $Parsed.launcherCmdPath
+    Write-Host "[OK] Copied 1-line Doubao STDIO command to clipboard (0 args, 0 env vars)." -ForegroundColor Green
   } catch {}
 }
 
 Write-Host "[OK] Prepared engiaxis-connector-cae for Doubao Desktop." -ForegroundColor Green
-Write-Host ("  MCP JSON file : " + $Parsed.mcpOutPath) -ForegroundColor Cyan
-Write-Host ("  Fixed UI URL  : " + $Parsed.fixedUrl) -ForegroundColor Cyan
-Write-Host ("  MV3 SidePanel : " + $Parsed.extDir) -ForegroundColor Cyan
+Write-Host ("  1-Line Command : " + $Parsed.launcherCmdPath) -ForegroundColor Cyan
+Write-Host ("  Fallback Entry : node " + $Parsed.entryMjsPath + " (0 env vars)") -ForegroundColor DarkCyan
+Write-Host ("  MCP JSON file  : " + $Parsed.mcpOutPath) -ForegroundColor Cyan
+Write-Host ("  Fixed UI URL   : " + $Parsed.fixedUrl) -ForegroundColor Cyan
+Write-Host ("  MV3 SidePanel  : " + $Parsed.extDir) -ForegroundColor Cyan
 if ($Parsed.syncedTargets.Count -gt 0) {
-  Write-Host ("  Synced Skills : " + ($Parsed.syncedTargets -join ", ")) -ForegroundColor Green
+  Write-Host ("  Synced Skills  : " + ($Parsed.syncedTargets -join ", ")) -ForegroundColor Green
 }
-Write-Host "Next step: Paste the JSON once into Doubao Custom Connector, then open the Fixed UI URL (or load doubao-extension in doubao://extensions)." -ForegroundColor Yellow
+Write-Host ""
+Write-Host "In Doubao Desktop (Local PC mode) -> Connectors -> Add Custom Connector (STDIO):" -ForegroundColor Yellow
+Write-Host "  1. Name      : engiaxis-connector-cae" -ForegroundColor Yellow
+Write-Host "  2. Transport : STDIO" -ForegroundColor Yellow
+Write-Host ("  3. Command   : " + $Parsed.launcherCmdPath + "  (already copied -> Ctrl+V)") -ForegroundColor Yellow
+Write-Host "  4. Args / Env: Leave ALL empty!" -ForegroundColor Yellow
 
 if ($OpenWizard) {
   Start-Process "http://127.0.0.1:48760"

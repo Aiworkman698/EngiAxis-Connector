@@ -1,7 +1,7 @@
 ====================================================================
 EngiAxis Connector — All-in-One Suite (CAD + CAE + EDA)
 EngiAxis 工程连接器 · 全能版（CAD + CAE + EDA）
-SKU: EA-CONN-SUITE | Version: v1.6.2 | Target: doubao
+SKU: EA-CONN-SUITE | Version: v1.6.3 | Target: doubao
 ====================================================================
 
 Included Engineering Software Adapters:
@@ -32,7 +32,7 @@ Included Engineering Software Adapters:
   - Keysight ADS (Keysight ADS (先进设计系统)) [ads]
 
 Quick Start:
-  1. Run .\Install-Doubao.ps1 (generates doubao-mcp-config.json, fixed UI URL, and syncs .user_skills), paste once into Doubao Custom Connector, and optionally load doubao-extension/ in doubao://extensions
+  1. Run .\Install-Doubao.ps1 (creates 0-arg engiaxis-doubao.cmd & copies the 1-line path to clipboard), paste into Doubao -> Custom Connector (STDIO, leave Args & Env empty!), and open the Fixed UI URL or load doubao-extension/
   2. Activate your offline license key (EA1.xxx) in the Setup Wizard or ask the AI to call connector_activate_license.
   3. Run Setup on your installed CAD / CAE / EDA software.
 
