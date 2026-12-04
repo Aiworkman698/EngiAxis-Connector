@@ -113,8 +113,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/Solidworks`,
-    prerequisitesEn: "Licensed Windows SolidWorks running under the same user and integrity level (COM automation).",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows SolidWorks\uFF0C\u5E76\u4EE5\u76F8\u540C\u7528\u6237\u6743\u9650\u901A\u8FC7 COM \u63A5\u53E3\u9644\u7740\u5230\u8FD0\u884C\u5B9E\u4F8B\u3002",
+    prerequisitesEn: "Installed Windows SolidWorks running under the same user and integrity level (COM automation).",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows SolidWorks\uFF0C\u5E76\u4EE5\u76F8\u540C\u7528\u6237\u6743\u9650\u901A\u8FC7 COM \u63A5\u53E3\u9644\u7740\u5230\u8FD0\u884C\u5B9E\u4F8B\u3002",
     capabilities: ["Part modeling", "Assemblies", "Drawings", "STEP / STL / PDF export", "Mass properties"],
     iconFile: "solidworks.png",
     source: {
@@ -145,8 +145,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/CATIA`,
-    prerequisitesEn: "Licensed Windows CATIA V5 with COM automation enabled.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows CATIA V5 \u5E76\u542F\u7528 COM \u81EA\u52A8\u5316\u63A5\u53E3\u3002",
+    prerequisitesEn: "Installed Windows CATIA V5 with COM automation enabled.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows CATIA V5 \u5E76\u542F\u7528 COM \u81EA\u52A8\u5316\u63A5\u53E3\u3002",
     capabilities: ["PartDesign & Sketcher", "Product assemblies", "Drafting", "Parameters & STEP export"],
     iconFile: "catia.png",
     source: {
@@ -177,8 +177,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/UG`,
     bridgePort: 48161,
-    prerequisitesEn: "Licensed Siemens NX. One-Click Connect automatically deploys the user-level NX auto-start remoting DLL (UGII_USER_DIR, port 48161); restart NX once to activate.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Siemens NX\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 NX \u81EA\u542F\u52A8\u6865\u63A5 DLL\uFF08\u7AEF\u53E3 48161\uFF09\uFF0C\u91CD\u542F NX \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\uFF1B\u9ED8\u8BA4\u5173\u95ED\u4EFB\u610F\u4EE3\u7801\u6267\u884C\u3002",
+    prerequisitesEn: "Installed Siemens NX. One-Click Connect automatically deploys the user-level NX auto-start remoting DLL (UGII_USER_DIR, port 48161); restart NX once to activate.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Siemens NX\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 NX \u81EA\u542F\u52A8\u6865\u63A5 DLL\uFF08\u7AEF\u53E3 48161\uFF09\uFF0C\u91CD\u542F NX \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\uFF1B\u9ED8\u8BA4\u5173\u95ED\u4EFB\u610F\u4EE3\u7801\u6267\u884C\u3002",
     capabilities: ["NXOpen modeling", "Assemblies", "Expressions & features", "STEP / JT export"],
     iconFile: "nx.png",
     source: {
@@ -210,8 +210,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/Creo`,
     bridgePort: 9056,
-    prerequisitesEn: "Licensed Windows PTC Creo Parametric (Creo 7\u201313+) with J-Link enabled. EngiAxis Connector automatically provisions and starts the local CREOSON bridge (port 9056) in the background when Creo MCP runs. Creo MCP v0.8.0 provides 134 built-in CREOSON/Windchill tools and unlocks up to 188 tools with optional --provider and --toolkit-skeleton-helper native Toolkit backends.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows PTC Creo Parametric\uFF08Creo 7\u201313+\uFF0C\u542B J-Link \u7EC4\u4EF6\uFF09\u3002EngiAxis \u8FDE\u63A5\u5668\u4F1A\u5728\u914D\u7F6E\u53CA\u91CD\u542F\u540E\u5BF9\u8BDD\u542F\u52A8 Creo MCP \u65F6\u81EA\u52A8\u5728\u540E\u53F0\u6258\u7BA1\u5E76\u62C9\u8D77\u672C\u5730 CREOSON \u6865\u63A5\u670D\u52A1\uFF08\u7AEF\u53E3 9056\uFF09\u3002Creo MCP v0.8.0 \u5185\u7F6E 134 \u4E2A CREOSON / Windchill \u5DE5\u5177\uFF0C\u53EF\u9009\u914D\u7F6E --provider \u4E0E Pro/TOOLKIT \u52A9\u624B\u89E3\u9501\u6700\u9AD8 188 \u4E2A\u539F\u751F\u5EFA\u6A21\u3001\u66F2\u9762\u3001\u9AA8\u67B6\u4E0E\u5DE5\u7A0B\u56FE\u5DE5\u5177\u3002",
+    prerequisitesEn: "Installed Windows PTC Creo Parametric (Creo 7\u201313+) with J-Link enabled. EngiAxis Connector automatically provisions and starts the local CREOSON bridge (port 9056) in the background when Creo MCP runs. Creo MCP v0.8.0 provides 134 built-in CREOSON/Windchill tools and unlocks up to 188 tools with optional --provider and --toolkit-skeleton-helper native Toolkit backends.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows PTC Creo Parametric\uFF08Creo 7\u201313+\uFF0C\u542B J-Link \u7EC4\u4EF6\uFF09\u3002EngiAxis \u8FDE\u63A5\u5668\u4F1A\u5728\u914D\u7F6E\u53CA\u91CD\u542F\u540E\u5BF9\u8BDD\u542F\u52A8 Creo MCP \u65F6\u81EA\u52A8\u5728\u540E\u53F0\u6258\u7BA1\u5E76\u62C9\u8D77\u672C\u5730 CREOSON \u6865\u63A5\u670D\u52A1\uFF08\u7AEF\u53E3 9056\uFF09\u3002Creo MCP v0.8.0 \u5185\u7F6E 134 \u4E2A CREOSON / Windchill \u5DE5\u5177\uFF0C\u53EF\u9009\u914D\u7F6E --provider \u4E0E Pro/TOOLKIT \u52A9\u624B\u89E3\u9501\u6700\u9AD8 188 \u4E2A\u539F\u751F\u5EFA\u6A21\u3001\u66F2\u9762\u3001\u9AA8\u67B6\u4E0E\u5DE5\u7A0B\u56FE\u5DE5\u5177\u3002",
     capabilities: [
       "Creo MCP v0.8.0 (134 built-in / up to 188 tools)",
       "CREOSON parts, assemblies, drawings & Windchill",
@@ -303,8 +303,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAD_REPO}/EPLAN`,
-    prerequisitesEn: "Licensed Windows EPLAN Electric P8 (2.9 baseline) with the local named-pipe C# Add-in when native project inspection is required; defaults to read-only review profile.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows EPLAN Electric P8\uFF082.9 \u57FA\u7EBF\uFF09\u53CA\u672C\u5730\u547D\u540D\u7BA1\u9053 C# Add-in\uFF1B\u9ED8\u8BA4\u542F\u7528\u53EA\u8BFB\u5BA1\u67E5\u6A21\u5F0F\u3002",
+    prerequisitesEn: "Installed Windows EPLAN Electric P8 (2.9 baseline) with the local named-pipe C# Add-in when native project inspection is required; defaults to read-only review profile.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows EPLAN Electric P8\uFF082.9 \u57FA\u7EBF\uFF09\u53CA\u672C\u5730\u547D\u540D\u7BA1\u9053 C# Add-in\uFF1B\u9ED8\u8BA4\u542F\u7528\u53EA\u8BFB\u5BA1\u67E5\u6A21\u5F0F\u3002",
     capabilities: ["Electrical schematics", "BOM & terminal strips", "Three-phase & rule audit", "Local help search"],
     iconFile: null,
     source: {
@@ -336,8 +336,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: false,
     sourceUrl: `${CAE_REPO}/Abaqus`,
     bridgePort: 48152,
-    prerequisitesEn: "Licensed Abaqus/CAE. One-Click Connect automatically installs the user-level Abaqus MCP plugin into ~/abaqus_plugins and ~/abaqus_v6.env (port 48152); restart Abaqus/CAE to enable.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Abaqus/CAE\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 Abaqus \u8F6F\u4EF6\u5185\u63D2\u4EF6\uFF08~/abaqus_plugins \u4E0E ~/abaqus_v6.env\uFF0C\u7AEF\u53E3 48152\uFF09\uFF0C\u91CD\u542F Abaqus/CAE \u5373\u53EF\u751F\u6548\u3002",
+    prerequisitesEn: "Installed Abaqus/CAE. One-Click Connect automatically installs the user-level Abaqus MCP plugin into ~/abaqus_plugins and ~/abaqus_v6.env (port 48152); restart Abaqus/CAE to enable.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Abaqus/CAE\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u90E8\u7F72\u7528\u6237\u7EA7 Abaqus \u8F6F\u4EF6\u5185\u63D2\u4EF6\uFF08~/abaqus_plugins \u4E0E ~/abaqus_v6.env\uFF0C\u7AEF\u53E3 48152\uFF09\uFF0C\u91CD\u542F Abaqus/CAE \u5373\u53EF\u751F\u6548\u3002",
     capabilities: ["Geometry & mesh", "Materials & BCs", "Job submission", "ODB field/history extraction"],
     iconFile: "abaqus.png",
     source: {
@@ -369,8 +369,8 @@ var SOFTWARE_CATALOG = [
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/Ansys/Workbench%20MCP`,
     bridgePort: 9885,
-    prerequisitesEn: "Licensed Ansys Workbench/Mechanical. One-Click Connect automatically deploys the WorkbenchMCP ACT extension into %APPDATA%\\Ansys\\<ver>\\ACT\\extensions (port 9885); restart Mechanical to load.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Ansys Workbench/Mechanical\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u5C06 WorkbenchMCP ACT \u6269\u5C55\u90E8\u7F72\u5230 %APPDATA%\\Ansys\\<\u7248\u672C>\\ACT\\extensions\uFF08\u9ED8\u8BA4\u7AEF\u53E3 9885\uFF09\uFF0C\u91CD\u542F Mechanical \u81EA\u52A8\u52A0\u8F7D\u3002",
+    prerequisitesEn: "Installed Ansys Workbench/Mechanical. One-Click Connect automatically deploys the WorkbenchMCP ACT extension into %APPDATA%\\Ansys\\<ver>\\ACT\\extensions (port 9885); restart Mechanical to load.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Ansys Workbench/Mechanical\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u5C06 WorkbenchMCP ACT \u6269\u5C55\u90E8\u7F72\u5230 %APPDATA%\\Ansys\\<\u7248\u672C>\\ACT\\extensions\uFF08\u9ED8\u8BA4\u7AEF\u53E3 9885\uFF09\uFF0C\u91CD\u542F Mechanical \u81EA\u52A8\u52A0\u8F7D\u3002",
     capabilities: ["Project schematic", "Mechanical mesh & loads", "Static/modal/thermal solve", "Result probes"],
     iconFile: "ansys-workbench.png",
     source: {
@@ -401,8 +401,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: false,
     sourceUrl: `${CAE_REPO}/Ansys/Fluent%20MCP`,
-    prerequisitesEn: "Licensed Ansys Fluent with a compatible PyFluent session or launch environment.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Ansys Fluent \u5E76\u652F\u6301 PyFluent \u8FDE\u63A5\u3002",
+    prerequisitesEn: "Installed Ansys Fluent with a compatible PyFluent session or launch environment.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Ansys Fluent \u5E76\u652F\u6301 PyFluent \u8FDE\u63A5\u3002",
     capabilities: ["CFD mesh & case setup", "Turbulence & boundary conditions", "Solver control", "Field & report post-processing"],
     iconFile: "ansys-fluent.png",
     source: {
@@ -429,8 +429,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/Ansys/AEDT%20MCP`,
-    prerequisitesEn: "Licensed Ansys Electronics Desktop (HFSS / Maxwell / Icepak) with PyAEDT.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Ansys Electronics Desktop\uFF08HFSS / Maxwell / Icepak \u7B49\uFF09\u53CA PyAEDT \u517C\u5BB9\u73AF\u5883\u3002",
+    prerequisitesEn: "Installed Ansys Electronics Desktop (HFSS / Maxwell / Icepak) with PyAEDT.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Ansys Electronics Desktop\uFF08HFSS / Maxwell / Icepak \u7B49\uFF09\u53CA PyAEDT \u517C\u5BB9\u73AF\u5883\u3002",
     capabilities: ["HFSS / Maxwell / Icepak", "3D EM geometry", "Excitations & sweeps", "S-parameters & fields"],
     iconFile: "ansys-aedt.png",
     source: {
@@ -457,8 +457,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: false,
     sourceUrl: `${CAE_REPO}/COMSOL`,
-    prerequisitesEn: "Licensed COMSOL Multiphysics installation with compatible Java/MPh desktop bridge.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 COMSOL Multiphysics \u53CA\u5BF9\u5E94\u7684 Java/MPh \u6865\u63A5\u73AF\u5883\u3002",
+    prerequisitesEn: "Installed COMSOL Multiphysics with compatible Java/MPh desktop bridge.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 COMSOL Multiphysics \u53CA\u5BF9\u5E94\u7684 Java/MPh \u6865\u63A5\u73AF\u5883\u3002",
     capabilities: ["Multiphysics geometry", "Materials & physics nodes", "Studies & sweeps", "Derived values & plots"],
     iconFile: "comsol.png",
     source: {
@@ -486,8 +486,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/CST`,
-    prerequisitesEn: "Licensed Windows CST Studio Suite with a compatible Python automation environment.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows CST Studio Suite \u4E0E\u517C\u5BB9\u7684 Python \u81EA\u52A8\u5316\u73AF\u5883\u3002",
+    prerequisitesEn: "Installed Windows CST Studio Suite with a compatible Python automation environment.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows CST Studio Suite \u4E0E\u517C\u5BB9\u7684 Python \u81EA\u52A8\u5316\u73AF\u5883\u3002",
     capabilities: ["RF / antenna modeling", "Ports & materials", "Time/frequency solvers", "S-parameter & far-field export"],
     iconFile: "cst.png",
     source: {
@@ -514,8 +514,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: false,
     sourceUrl: `${CAE_REPO}/ANSA`,
-    prerequisitesEn: "Licensed BETA CAE ANSA installation and the documented ANSA bridge.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 BETA CAE ANSA \u53CA\u5BF9\u5E94\u7684 ANSA \u6865\u63A5\u63D2\u4EF6\u3002",
+    prerequisitesEn: "Installed BETA CAE ANSA and the documented ANSA bridge.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 BETA CAE ANSA \u53CA\u5BF9\u5E94\u7684 ANSA \u6865\u63A5\u63D2\u4EF6\u3002",
     capabilities: ["CAD cleanup & topology", "Surface/volume meshing", "Solver deck export"],
     iconFile: "ansa.png",
     source: {
@@ -543,8 +543,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/HyperWorks`,
-    prerequisitesEn: "Licensed Altair HyperWorks/HyperMesh and optional OptiStruct/Radioss solvers; configure HYPERWORKS_HOME and enable the HyperWorks MCP Bridge extension for live GUI operations.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Altair HyperWorks/HyperMesh\uFF08\u53EF\u9009 OptiStruct/Radioss \u6C42\u89E3\u5668\uFF09\uFF0C\u914D\u7F6E HYPERWORKS_HOME \u5E76\u542F\u7528 HyperWorks MCP Bridge \u6269\u5C55\u3002",
+    prerequisitesEn: "Installed Altair HyperWorks/HyperMesh and optional OptiStruct/Radioss solvers; configure HYPERWORKS_HOME and enable the HyperWorks MCP Bridge extension for live GUI operations.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Altair HyperWorks/HyperMesh\uFF08\u53EF\u9009 OptiStruct/Radioss \u6C42\u89E3\u5668\uFF09\uFF0C\u914D\u7F6E HYPERWORKS_HOME \u5E76\u542F\u7528 HyperWorks MCP Bridge \u6269\u5C55\u3002",
     capabilities: ["HyperMesh pre-processing", "OptiStruct / Radioss", "HyperView post-processing", "Live GUI bridge"],
     iconFile: null,
     source: {
@@ -610,8 +610,8 @@ var SOFTWARE_CATALOG = [
     runtime: "python",
     platformWindowsOnly: true,
     sourceUrl: `${CAE_REPO}/Adams`,
-    prerequisitesEn: "Licensed Windows Hexagon Adams/View (2024.1 baseline, Python >= 3.11) with ADAMS_ROOT or ADAMS_LAUNCHER configured; start the localhost Command Server when live queries are needed.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Windows Hexagon Adams/View\uFF082024.1 \u57FA\u7EBF\uFF0CPython >= 3.11\uFF09\u5E76\u914D\u7F6E ADAMS_ROOT / ADAMS_LAUNCHER\uFF1B\u5B9E\u65F6\u67E5\u8BE2\u9700\u542F\u52A8\u672C\u5730 Command Server\u3002",
+    prerequisitesEn: "Installed Windows Hexagon Adams/View (2024.1 baseline, Python >= 3.11) with ADAMS_ROOT or ADAMS_LAUNCHER configured; start the localhost Command Server when live queries are needed.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Windows Hexagon Adams/View\uFF082024.1 \u57FA\u7EBF\uFF0CPython >= 3.11\uFF09\u5E76\u914D\u7F6E ADAMS_ROOT / ADAMS_LAUNCHER\uFF1B\u5B9E\u65F6\u67E5\u8BE2\u9700\u542F\u52A8\u672C\u5730 Command Server\u3002",
     capabilities: ["Multibody dynamics", "Joints & constraints", "Kinematic / dynamic simulation", "Result curves"],
     iconFile: null,
     source: {
@@ -745,8 +745,8 @@ var SOFTWARE_CATALOG = [
     sourceUrl: `${EDA_REPO}/ADS`,
     bridgePort: 48326,
     requiresBridgeTokenConfig: true,
-    prerequisitesEn: "Licensed Keysight ADS. One-Click Connect automatically registers the user-level ADS MCP Bridge Addon in ~/hpeesof/config/eesof_addons.xml with a shared token (port 48326); restart ADS to load.",
-    prerequisitesZh: "\u9700\u5B89\u88C5\u6B63\u7248 Keysight ADS\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u6CE8\u518C\u7528\u6237\u7EA7 ADS Addon \u5230 ~/hpeesof/config/eesof_addons.xml \u5E76\u540C\u6B65\u5171\u4EAB\u4EE4\u724C\uFF08\u7AEF\u53E3 48326\uFF09\uFF0C\u91CD\u542F ADS \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\u3002",
+    prerequisitesEn: "Installed Keysight ADS. One-Click Connect automatically registers the user-level ADS MCP Bridge Addon in ~/hpeesof/config/eesof_addons.xml with a shared token (port 48326); restart ADS to load.",
+    prerequisitesZh: "\u9700\u5B89\u88C5 Keysight ADS\u3002\u70B9\u51FB\u300C\u4E00\u952E\u914D\u7F6E\u63A5\u5165\u300D\u4F1A\u81EA\u52A8\u6CE8\u518C\u7528\u6237\u7EA7 ADS Addon \u5230 ~/hpeesof/config/eesof_addons.xml \u5E76\u540C\u6B65\u5171\u4EAB\u4EE4\u724C\uFF08\u7AEF\u53E3 48326\uFF09\uFF0C\u91CD\u542F ADS \u5373\u53EF\u81EA\u52A8\u52A0\u8F7D\u3002",
     capabilities: ["RF / Microwave schematic", "Harmonic balance & S-param", "Layout & EM co-simulation"],
     iconFile: null,
     source: {
@@ -10396,7 +10396,7 @@ function softwareIconsForEdition(edition) {
 }
 
 // packages/mcp-server/src/mcp-app-ui.ts
-var CONNECTOR_VERSION = "1.6.1";
+var CONNECTOR_VERSION = "1.6.2";
 var MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
 function mcpAppUrisForEdition(edition) {
   return {
